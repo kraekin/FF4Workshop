@@ -1,0 +1,276 @@
+"""Reading event scripts as plain sentences. Editing them comes in a later milestone."""
+
+import re
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from ff4workshop.codecs.script import Command, ScriptCodec
+from ff4workshop.errors import DataError
+from ff4workshop.model.maps import EventTrigger, GameMap, Npc
+from ff4workshop.services.maps import WORLDS, Maps
+from ff4workshop.services.verify import split_strings
+
+_EVENT = 0xFF
+_SWITCH_ON = 0xFE
+_HALF = 256
+_PARTY = 12
+
+_ACTIONS = (
+    "walks up", "walks right", "walks down", "walks left",
+    "faces up", "faces right", "faces down", "faces left", "appears or disappears",
+)  # fmt: skip
+_SIMPLE = {
+    "bigChocobo": "The big chocobo appears",
+    "command_D6": "Unknown command",
+    "door": "Open the door",
+    "moon": "Fly to or from the moon",
+    "namingway": "Namingway renames a character",
+    "screenBlur": "Blur the screen",
+    "screenFade": "Fade the screen out, or back in",
+    "screenFlash": "Flash the screen",
+    "screenShake": "Shake the screen",
+    "songFade": "Fade the music out, or back in",
+    "speed": "Turn fast movement on or off",
+    "end": "End",
+}
+
+
+@dataclass(frozen=True)
+class Step:
+    """One line of a script."""
+
+    text: str
+    kind: str = ""
+    data: bytes = b""
+    children: tuple["Step", ...] = ()
+    npc: int | None = None
+    """The position in the map's NPC list of the character this step moves."""
+
+
+@dataclass(frozen=True)
+class Clause:
+    """An event, and the switches that must be right for it to run."""
+
+    event: int
+    event_name: str
+    conditions: tuple[tuple[int, bool], ...]
+    text: str
+
+
+@dataclass(frozen=True)
+class Script:
+    name: str
+    source: EventTrigger | Npc
+    clauses: tuple[Clause, ...]
+    dialogue: tuple[str, ...] = field(default=())
+    """What an NPC can say on this map."""
+
+
+class Events:
+    def __init__(self, maps: Maps) -> None:
+        self._maps = maps
+        self._session = maps.session
+        self._labels = maps.labels
+        self._dialogue_lines: tuple[str, ...] = ()
+        self._codec = ScriptCodec(self._session.schema, "event")
+        self._describe: dict[str, Callable[[bytes, GameMap], str]] = {
+            "battle": self._battle,
+            "characterGraphics": lambda d, m: f"Change the leader's look to number {d[1]}",
+            "characterHP": lambda d, m: f"Restore {_amount(d[1])} HP to everyone",
+            "characterMP": lambda d, m: f"Restore {_amount(d[1])} MP to everyone",
+            "characterParty": self._party,
+            "characterStatus": lambda d, m: "Change the party's status",
+            "cinematic": lambda d, m: f"Play cutscene {d[1]}",
+            "eventDialog": self._dialogue,
+            "dialogYesNo": lambda d, m: f"Ask: {self._event_text(d[1] + _HALF)}",
+            "gp": lambda d, m: f"{'Give' if d[0] == 0xE5 else 'Take'} {d[1] * 100:,} GP",
+            "inn": self._inn,
+            "item": self._item,
+            "itemSelect": lambda d, m: f"Ask the player for {self._labels.item(d[1])}",
+            "map": self._map_change,
+            "mapDialog": lambda d, m: f"Say: {self.map_text(m.number, d[1])}",
+            "npcDialog": self._npc_line,
+            "screenTint": lambda d, m: "Turn the screen tint on or off",
+            "shop": lambda d, m: f"Open shop {d[1]}",
+            "song": lambda d, m: f"Play music: {self._labels.song(d[1])}",
+            "soundEffect": lambda d, m: f"Play sound {d[1]}",
+            "spell": lambda d, m: f"Teach {self._labels.of('spellNames', d[2])}",
+            "switch": self._switch,
+            "unknownFC": lambda d, m: "Unknown command",
+            "wait": lambda d, m: f"Wait {d[1]}",
+        }
+
+    # What runs on a map
+
+    def on_map(self, game_map: GameMap) -> list[Script]:
+        result = []
+        for item in game_map.objects:
+            if isinstance(item, EventTrigger):
+                data = self._session.entries("triggerScript")[item.script]
+                name = self._labels.of("triggerScript", item.script)
+                result.append(Script(name, item, self._clauses(data)))
+            elif isinstance(item, Npc):
+                data = self._session.entries("npcScript")[item.number]
+                if data:
+                    result.append(self._npc_script(item, data, game_map))
+        return result
+
+    def _npc_script(self, npc: Npc, data: bytes, game_map: GameMap) -> Script:
+        """An NPC's script ends with the numbers of the lines it can say."""
+        last = data.rfind(_EVENT)
+        body, lines = data[: last + 2], data[last + 2 :]
+        said = tuple(self.map_text(game_map.number, number) for number in lines)
+        return Script(self._labels.npc(npc.number), npc, self._clauses(body), said)
+
+    def _clauses(self, data: bytes) -> tuple[Clause, ...]:
+        result = []
+        conditions: list[tuple[int, bool]] = []
+        at = 0
+        while at < len(data):
+            value = data[at]
+            if value in (_EVENT, _SWITCH_ON) and at + 1 >= len(data):
+                break
+            if value == _EVENT:
+                result.append(self._clause(data[at + 1], tuple(conditions)))
+                conditions = []
+                at += 2
+            elif value == _SWITCH_ON:
+                conditions.append((data[at + 1], True))
+                at += 2
+            else:
+                conditions.append((value, False))
+                at += 1
+        return tuple(result)
+
+    def _clause(self, event: int, conditions: tuple[tuple[int, bool], ...]) -> Clause:
+        tests = [
+            f"{self._labels.switch(switch)} is {'on' if on else 'off'}" for switch, on in conditions
+        ]
+        text = f"When {' and '.join(tests)}" if tests else "Otherwise"
+        return Clause(event, self.name(event), conditions, text)
+
+    # Steps
+
+    def name(self, event: int) -> str:
+        return self._labels.of("eventScript", event)
+
+    def steps(
+        self, event: int, game_map: GameMap, dialogue: tuple[str, ...] = ()
+    ) -> tuple[Step, ...]:
+        """Describe an event. The dialogue is what the character who runs it can say."""
+        self._dialogue_lines = dialogue
+        data = self._session.entries("eventScript")[event]
+        # Bytes after the end belong to nothing.
+        try:
+            commands = self._codec.decode(data)
+        except DataError as error:
+            return (Step(str(error), data=data),)
+        end = next((i for i, c in enumerate(commands) if c.key == "end"), len(commands) - 1)
+        return tuple(self._group(commands[: end + 1], game_map))
+
+    def _group(self, commands: list[Command], game_map: GameMap) -> list[Step]:
+        """Put the steps a repeat covers inside it."""
+        result = []
+        at = 0
+        same_map = True
+        while at < len(commands):
+            command = commands[at]
+            at += 1
+            if command.key != "repeat":
+                result.append(self._step(command, game_map, same_map))
+                same_map = same_map and command.key != "map"
+                continue
+            times, left = command.data[1], command.data[2]
+            inside = []
+            while at < len(commands) and left > 0:
+                inside.append(self._step(commands[at], game_map, same_map))
+                left -= len(commands[at].data)
+                at += 1
+            text = "Together" if times == 1 else f"Together, {times} times"
+            result.append(Step(text, "repeat", command.data, tuple(inside)))
+        return result
+
+    def _step(self, command: Command, game_map: GameMap, same_map: bool) -> Step:
+        if command.key == "action":
+            return self._action(command, game_map, same_map)
+        text = _SIMPLE.get(command.key)
+        if text is None:
+            text = self._describe[command.key](command.data, game_map)
+        return Step(text, command.key, command.data)
+
+    def _action(self, command: Command, game_map: GameMap, same_map: bool) -> Step:
+        who, what = command.data[0] >> 4, command.data[0] & 15
+        action = _ACTIONS[what] if what < len(_ACTIONS) else f"does special action {what}"
+        if who == _PARTY:
+            return Step(f"The party {action}", "action", command.data)
+        name = f"Character {who + 1}"
+        npcs = [item for item in game_map.objects if isinstance(item, Npc)]
+        if same_map and who < len(npcs):
+            name = self._labels.npc(npcs[who].number)
+            return Step(f"{name} {action}", "action", command.data, npc=who)
+        return Step(f"{name} {action}", "action", command.data)
+
+    def _battle(self, data: bytes, game_map: GameMap) -> str:
+        number = data[1] + (_HALF if game_map.number >= _HALF else 0)
+        return f"Fight {self._labels.battle(number)}"
+
+    def _party(self, data: bytes, game_map: GameMap) -> str:
+        who = self._labels.of("CharInitEquip", data[1] - 1)
+        return f"{who} joins the party" if data[0] == 0xE7 else f"{who} leaves the party"
+
+    def _item(self, data: bytes, game_map: GameMap) -> str:
+        return f"{'Give' if data[0] == 0xE0 else 'Take'} {self._labels.item(data[1])}"
+
+    def _inn(self, data: bytes, game_map: GameMap) -> str:
+        prices = self._session.schema.scripts["event"]["commands"]["inn"]["layout"]["price"]
+        return f"Stay at the inn for {self._labels.of(prices['stringTable'], data[1])}"
+
+    def _switch(self, data: bytes, game_map: GameMap) -> str:
+        on = not data[0] & 1
+        if data[0] & 4:
+            number = data[1] + (_HALF if game_map.number >= _HALF else 0)
+            return f"{'Show' if on else 'Hide'} {self._labels.npc(number)}"
+        return f"Turn {'on' if on else 'off'}: {self._labels.switch(data[1])}"
+
+    def _map_change(self, data: bytes, game_map: GameMap) -> str:
+        if data[1] >= 0xFB:
+            world = data[1] - 0xFB
+            name = WORLDS[world] if world < len(WORLDS) else "the previous map"
+            return f"Go to {name} at {data[2]}, {data[3]}"
+        number = data[1] + (_HALF if data[4] & 0x80 else 0)
+        name = self._maps.name(number) if number < self._maps.count else f"map {number}"
+        return f"Go to {name} at {data[2] & 0x3F}, {data[3]}"
+
+    # Dialogue
+
+    def _dialogue(self, data: bytes, game_map: GameMap) -> str:
+        if data[0] == 0xF6:
+            return f"Say: {self._clean(self._labels.of('eventDialog2', data[1]))}"
+        return f"Say: {self._event_text(data[1] + (_HALF if data[0] == 0xF1 else 0))}"
+
+    def _npc_line(self, data: bytes, game_map: GameMap) -> str:
+        if data[1] < len(self._dialogue_lines):
+            return f"Say: {self._dialogue_lines[data[1]]}"
+        return f"Say the character's line {data[1] + 1}"
+
+    def _event_text(self, number: int) -> str:
+        return self._clean(self._labels.of("eventDialog1", number))
+
+    def map_text(self, map_number: int, line: int) -> str:
+        """A line from the map's own dialogue."""
+        lines = split_strings(
+            self._labels.dialogue_codec, self._session.entries("mapDialog")[map_number]
+        )
+        return self._clean(lines[line]) if line < len(lines) else f"(line {line + 1} is missing)"
+
+    def _clean(self, text: str) -> str:
+        """Show dialogue on one line, with names instead of codes."""
+        text = re.sub(
+            r"\{char(\d+)\}", lambda m: self._labels.of("characterNames", int(m.group(1))), text
+        )
+        text = re.sub(r"\{(wait|song):\d+\}|\{x[0-9A-F]{2}\}|\{(line|blank)\}", " ", text)
+        return " ".join(text.split())
+
+
+def _amount(value: int) -> str:
+    return "all" if value == 254 else str(value * 10)

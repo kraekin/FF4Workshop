@@ -36,6 +36,27 @@ CORRECTIONS = {
     "worldBattleProbability": {"item_length": 1},
 }
 
+# Small tables the drawing code uses, which the source has only as assembly. Each was found
+# in the 1.1 ROM by searching for its bytes. Fields: name, offset, entry length, count, format.
+ADDED = {
+    "npcFrames": ("NPC Sprite Frames", 0xA7846, 16, 21, None),
+    "playerPaletteNumbers": ("Character Palette Numbers", 0xAB2FA, 1, 18, None),
+    "mapAnimationSets": ("Animated Tiles For Each Tileset", 0xACB55, 1, 16, None),
+    "caveWaterRows": ("Cave Water Row Order", 0xA7C66, 1, 16, None),
+    "towerBlueLight": ("Tower Blue Light", 0xA77D6, 16, 1, "bgr555"),
+    "towerRedLight": ("Tower Red Light", 0xA77E6, 16, 1, "bgr555"),
+    "towerYellowLight": ("Tower Yellow Light", 0xA77F6, 16, 1, "bgr555"),
+    "towerBlueShift": ("Tower Moving Blue Light", 0xA7826, 32, 1, "bgr555"),
+    "undergroundLights": ("Underground Cave Lights", 0xA7BC6, 64, 1, "bgr555"),
+    "sylvanLights": ("Sylvan Cave Lights", 0xA7C06, 64, 1, "bgr555"),
+}
+
+
+def added(name: str, start: int, size: int, count: int, form: str | None) -> dict:
+    layout = {"type": "data"} | ({"format": form} if form else {})
+    result = {"name": name, "kind": "array", "offset": f"0x{start:06X}", "length": size * count}
+    return result | {"count": count, "item_length": size, "layout": layout}
+
 
 def offset(cpu: int) -> int:
     return ((cpu & 0xFF0000) >> 1) + (cpu & 0x7FFF)
@@ -176,7 +197,8 @@ def main() -> None:
         "tables": {
             key: table(value) | CORRECTIONS.get(key, {})
             for key, value in source["assembly"].items()
-        },
+        }
+        | {key: added(*value) for key, value in ADDED.items()},
         "characters": characters(source["charTable"]),
         "text": {key: value["charTable"] for key, value in source["textEncoding"].items()},
         "scripts": scripts(source["scriptEncoding"]),

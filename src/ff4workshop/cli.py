@@ -1,4 +1,4 @@
-"""Command line tools. The editor window arrives in milestone 2."""
+"""The ff4workshop command. Without a subcommand it opens the editor."""
 
 import argparse
 import sys
@@ -46,13 +46,24 @@ def _build(project: Path, output: Path) -> int:
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ff4workshop")
     parser.add_argument("--version", action="version", version=__version__)
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command")
     check = commands.add_parser("check", help="check a ROM and every table definition")
     check.add_argument("rom", type=Path)
     build = commands.add_parser("build", help="export a project to a .sfc ROM or .bps patch")
     build.add_argument("project", type=Path)
     build.add_argument("output", type=Path)
+    edit = commands.add_parser("edit", help="open a ROM or project in the editor")
+    edit.add_argument("file", type=Path, nargs="?")
+    edit.add_argument("--map", type=int, help="the map number to show first")
+    edit.add_argument("--mode", type=int, choices=(1, 2, 3), default=1)
     options = parser.parse_args(arguments)
+    if options.command in (None, "edit"):
+        # Imported here so that the other commands work without Qt.
+        from ff4workshop.ui.app import run
+
+        if options.command is None:
+            return run()
+        return run(options.file, options.map, options.mode - 1)
     try:
         if options.command == "check":
             return _check(options.rom)

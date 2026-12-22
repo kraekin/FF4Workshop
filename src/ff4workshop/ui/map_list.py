@@ -1,0 +1,87 @@
+"""The searchable list of maps, grouped by area."""
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
+from PySide6.QtWidgets import QLineEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+
+from ff4workshop.services.maps import OTHER_MAPS, UNUSED_MAPS, Maps
+from ff4workshop.ui.kit import COLORS, M, set_margins
+
+_NUMBER = Qt.ItemDataRole.UserRole
+
+
+class MapList(QWidget):
+    chosen = Signal(int)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.search = QLineEdit(placeholderText="Find a map", clearButtonEnabled=True)
+        self.search.textChanged.connect(self._filter)
+        self.search.returnPressed.connect(self._choose_first)
+        self.tree = QTreeWidget(headerHidden=True, uniformRowHeights=True, indentation=14)
+        self.tree.currentItemChanged.connect(self._changed)
+        layout = QVBoxLayout(self)
+        set_margins(layout, 0, M)
+        layout.addWidget(self.search)
+        layout.addWidget(self.tree, 1)
+        self._items: dict[int, QTreeWidgetItem] = {}
+
+    def load(self, maps: Maps) -> None:
+        self.tree.blockSignals(True)
+        self.tree.clear()
+        self._items.clear()
+        groups: dict[str, list[int]] = {}
+        for number in range(maps.count):
+            groups.setdefault(maps.group(number), []).append(number)
+        for name in (OTHER_MAPS, UNUSED_MAPS):
+            if name in groups:
+                groups[name] = groups.pop(name)
+        for name, numbers in groups.items():
+            parent: QTreeWidget | QTreeWidgetItem = self.tree
+            if len(numbers) > 1:
+                parent = QTreeWidgetItem(self.tree, [name])
+                parent.setFlags(Qt.ItemFlag.ItemIsEnabled)
+            for number in numbers:
+                text = maps.name(number)
+                short = text.removeprefix(f"{name}: ") if parent is not self.tree else text
+                item = QTreeWidgetItem(parent, [short])
+                item.setData(0, _NUMBER, number)
+                item.setToolTip(0, f"{text}\nMap {number}")
+                if name == UNUSED_MAPS:
+                    item.setForeground(0, QColor(COLORS["text_off"]))
+                self._items[number] = item
+        self.tree.blockSignals(False)
+
+    def select(self, number: int) -> None:
+        item = self._items.get(number)
+        if item and item is not self.tree.currentItem():
+            if item.isHidden():
+                self.search.clear()
+            self.tree.setCurrentItem(item)
+            self.tree.scrollToItem(item)
+
+    def _changed(self, item: QTreeWidgetItem | None) -> None:
+        number = item.data(0, _NUMBER) if item else None
+        if number is not None:
+            self.chosen.emit(number)
+
+    def _filter(self, text: str) -> None:
+        words = text.lower().split()
+        for number, item in self._items.items():
+            name = f"{item.toolTip(0)} {number}".lower()
+            item.setHidden(not all(word in name for word in words))
+        for i in range(self.tree.topLevelItemCount()):
+            group = self.tree.topLevelItem(i)
+            if group.childCount():
+                shown = any(not group.child(c).isHidden() for c in range(group.childCount()))
+                group.setHidden(not shown)
+                group.setExpanded(bool(words) and shown)
+        current = self.tree.currentItem()
+        if current and not words:
+            self.tree.scrollToItem(current)
+
+    def _choose_first(self) -> None:
+        for item in self._items.values():
+            if not item.isHidden():
+                self.tree.setCurrentItem(item)
+                return

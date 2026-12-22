@@ -81,7 +81,7 @@ check for indirect reads, before moving a table.
 
 ## Table layouts
 
-Source: ROM, from rebuilding all 165 stored tables. The code confirms the points marked so.
+Source: ROM, from rebuilding every stored table. The code confirms the points marked so.
 
 - Text, map and record formats in the disassembly's definitions match 1.1, apart from the
   fixes listed in `CORRECTIONS` in `tools/import_schema.py`.
@@ -103,12 +103,54 @@ Source: ROM, from rebuilding all 165 stored tables. The code confirms the points
 Each map palette set has 8 rows of 8 colours. The loader also copies the **following**
 set into colours 8-15 of each row. (Code)
 
+Row 0 is replaced by the text window's palette, so map tiles can only use rows 1-7. The
+colour behind everything is black. (Code)
+
+## Drawing a map
+
+All from the code, checked by rendering all 361 used maps.
+
+- Order, back to front: layer 2 back tiles, layer 1 back tiles, characters, layer 2 front
+  tiles, layer 1 front tiles. Bit 13 of a tile word means front.
+- Map property byte 9 bit 0 makes layer 2 see-through: half of it and half of what is
+  behind. Where nothing is behind, it is drawn in full.
+- Layer 2 drifts by itself when byte 9 has any of `$C0` set and none of `$06`.
+- The game always loads 384 graphics tiles (288 for the 4bpp sets 0 and 15), and reads
+  past the end of shorter sets into the next one.
+- Tiles 288-303 are animated: 4 groups of 4 tiles, 4 frames, 8 screen refreshes each.
+  `mapAnimationSets` picks the frames for each tileset.
+- Tileset 14's water is made by turning one pixel row of tiles 67-70 every 2 refreshes, in
+  the order of `caveWaterRows`.
+- Tilesets 8, 10 and 11 (tower) and 9 (underground) pulse colours instead. Tileset 9 uses
+  other colours with palette 15.
+- Map titles of `$79` and up are past the end of the title table.
+- Map numbers 27, 179, 180, 184, 187, 191, 221, 248-255, 297-299, 349-351 and 382 have no
+  layout, so they are free to use.
+
+## Characters
+
+All from the code.
+
+- Sprites below `$11` have 32 tiles, below `$30` 16, below `$46` 8, the rest 4. They are
+  drawn 4 pixels above their tile.
+- Sprites below `$0E` use a fixed palette from `playerPaletteNumbers`. Others use the
+  palettes chosen by the map.
+- Bit 3 of a tile's second flag byte hides the lower half of a character on it.
+- An NPC script is a list of clauses, each a set of switch conditions, `$FF` and an event
+  number. The dialogue lines this character can say follow the last clause.
+- Event command `$EE n` says the character's line n, and `$EF n` the map's line n.
+- On maps 256 and up, NPC, battle and show/hide numbers get 256 added.
+
 ## Triggers
 
 - 979 records of 5 bytes. The third byte is the type: `$FE` chest, `$FF` event, otherwise
   a destination. Values `$FB`-`$FD` are the world maps. (ROM, code)
 - **A map's chests must come first in its list.** A chest's number is the map's first
   chest number plus its position in the list. (Code)
+- Chest contents: `$40` means a battle (448 plus the low 5 bits, plus 32 on maps 256 and
+  up) and then an item. Otherwise `$80` means an item. Otherwise it is GP, times 10 or
+  1000. Items `$54`-`$5F` are given ten at a time. (Code)
+- Opening a chest swaps tile `$78` for `$77`. (Code)
 - **The search for doors and events has no end marker.** Stepping on a trigger tile with
   no record reads on through the table. The editor must block this. (Code)
 - Destinations are 8-bit. The current world decides whether they mean maps 0-255 or
@@ -129,8 +171,10 @@ More ROM space does not raise these.
 | NPCs on one map | Not confirmed | At most 12 |
 | Items | 256 | Not counted yet |
 
-Open question: chest numbers stored in the map properties run slightly ahead of a plain
-count from map `$A7` onward. Explain this before M6 renumbers anything.
+**Chest numbers.** The number of chests a map owns is the next map's first chest number
+minus its own. Eleven maps reserve numbers they do not use: `$A6`, `$AD`, `$AE`, `$FF`,
+`$11E`, `$139`, `$155`, `$160`, `$169`, `$16B` and `$17A`. That is why the numbers run ahead
+of a plain count. (ROM, code)
 
 ## Saves and starting the game
 

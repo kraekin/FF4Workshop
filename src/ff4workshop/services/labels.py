@@ -1,0 +1,56 @@
+"""Finding a readable name for a numbered thing, such as an item, map or switch."""
+
+from typing import Any
+
+from ff4workshop.codecs.text import TextCodec
+from ff4workshop.errors import DataError
+from ff4workshop.project.session import Session
+from ff4workshop.services.names import Names
+
+
+class Labels:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._names = Names(session)
+        self.dialogue_codec = TextCodec(session.schema, "dialog")
+
+    def of(self, source: Any, index: int) -> str:
+        """Name entry index of a table, or of a list of names in the schema."""
+        if isinstance(source, str):
+            table = self._session.schema.tables[source]
+            if table.layout["type"] in ("text", "assembly") and table.in_rom:
+                try:
+                    return self._names.get(source, index).replace("\n", " ").strip()
+                except (DataError, IndexError):
+                    pass
+            source = table.labels
+        if not source:
+            return str(index)
+        text = source.get("string", {}).get(str(index)) or source.get("default", "%i")
+        return text.replace("%i", str(index))
+
+    def has(self, table: str, index: int) -> bool:
+        labels = self._session.schema.tables[table].labels or {}
+        return str(index) in labels.get("string", {})
+
+    def item(self, index: int) -> str:
+        return self.of("itemNames", index) or "Nothing"
+
+    def switch(self, index: int) -> str:
+        if self.has("initEventSwitch", index):
+            return self.of("initEventSwitch", index)
+        return f"Event switch {index}"
+
+    def npc(self, number: int) -> str:
+        return self.of("initNPCSwitch", number)
+
+    def song(self, index: int) -> str:
+        return self.of("songScripts", index)
+
+    def battle(self, index: int) -> str:
+        """Name a battle by its monsters."""
+        if index >= len(self._session.entries("battleProperties")):
+            return f"Battle {index}"
+        data = self._session.entries("battleProperties")[index]
+        monsters = [self.of("monsterName", n) for n in data[1:4] if n != 0xFF]
+        return " and ".join(dict.fromkeys(monsters)) or f"Battle {index}"

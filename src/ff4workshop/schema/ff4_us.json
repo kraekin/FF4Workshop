@@ -9241,6 +9241,122 @@
      }
     }
    }
+  },
+  "npcFrames": {
+   "name": "NPC Sprite Frames",
+   "kind": "array",
+   "offset": "0x0A7846",
+   "length": 336,
+   "count": 21,
+   "item_length": 16,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "playerPaletteNumbers": {
+   "name": "Character Palette Numbers",
+   "kind": "array",
+   "offset": "0x0AB2FA",
+   "length": 18,
+   "count": 18,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "mapAnimationSets": {
+   "name": "Animated Tiles For Each Tileset",
+   "kind": "array",
+   "offset": "0x0ACB55",
+   "length": 16,
+   "count": 16,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "caveWaterRows": {
+   "name": "Cave Water Row Order",
+   "kind": "array",
+   "offset": "0x0A7C66",
+   "length": 16,
+   "count": 16,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "towerBlueLight": {
+   "name": "Tower Blue Light",
+   "kind": "array",
+   "offset": "0x0A77D6",
+   "length": 16,
+   "count": 1,
+   "item_length": 16,
+   "layout": {
+    "type": "data",
+    "format": "bgr555"
+   }
+  },
+  "towerRedLight": {
+   "name": "Tower Red Light",
+   "kind": "array",
+   "offset": "0x0A77E6",
+   "length": 16,
+   "count": 1,
+   "item_length": 16,
+   "layout": {
+    "type": "data",
+    "format": "bgr555"
+   }
+  },
+  "towerYellowLight": {
+   "name": "Tower Yellow Light",
+   "kind": "array",
+   "offset": "0x0A77F6",
+   "length": 16,
+   "count": 1,
+   "item_length": 16,
+   "layout": {
+    "type": "data",
+    "format": "bgr555"
+   }
+  },
+  "towerBlueShift": {
+   "name": "Tower Moving Blue Light",
+   "kind": "array",
+   "offset": "0x0A7826",
+   "length": 32,
+   "count": 1,
+   "item_length": 32,
+   "layout": {
+    "type": "data",
+    "format": "bgr555"
+   }
+  },
+  "undergroundLights": {
+   "name": "Underground Cave Lights",
+   "kind": "array",
+   "offset": "0x0A7BC6",
+   "length": 64,
+   "count": 1,
+   "item_length": 64,
+   "layout": {
+    "type": "data",
+    "format": "bgr555"
+   }
+  },
+  "sylvanLights": {
+   "name": "Sylvan Cave Lights",
+   "kind": "array",
+   "offset": "0x0A7C06",
+   "length": 64,
+   "count": 1,
+   "item_length": 64,
+   "layout": {
+    "type": "data",
+    "format": "bgr555"
+   }
   }
  },
  "characters": {
