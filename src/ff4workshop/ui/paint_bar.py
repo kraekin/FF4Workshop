@@ -83,6 +83,8 @@ class PaintBar(QToolBar):
     def set_active(self, on: bool) -> None:
         """Only in Tiles mode, so that its keys do nothing elsewhere."""
         self.setVisible(on)
+        for action in (self.copy, self.paste, self.select_all, self.deselect):
+            action.setVisible(on)
         self._active = on
         self.refresh()
 

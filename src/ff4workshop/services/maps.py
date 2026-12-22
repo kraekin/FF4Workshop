@@ -18,6 +18,7 @@ from ff4workshop.project.session import Session
 from ff4workshop.services.labels import Labels
 
 WORLDS = ("Overworld", "Underground", "Moon")
+NEW_ROOMS = "New rooms"
 OTHER_MAPS = "Other maps"
 UNUSED_MAPS = "Unused map numbers"
 _HALF = 256
@@ -46,6 +47,10 @@ class Maps:
         if self.labels.has("mapProperties", number):
             return self.labels.of("mapProperties", number)
         title = self.title(number)
+        hidden = self.map_fields["hideTitle"].read(self.session.entries("mapProperties")[number])
+        if hidden and self.is_new(number):
+            # A copied title that the game never shows would only be confusing.
+            return f"New room (map {number})"
         # Titles such as "D" and "1F" say too little on their own.
         return f"{title} (map {number})" if len(title) > 3 else f"Map {number}"
 
@@ -60,6 +65,8 @@ class Maps:
         """The area a map belongs to, taken from names such as "Fabul: 1F"."""
         if not self.is_used(number):
             return UNUSED_MAPS
+        if self.is_new(number):
+            return NEW_ROOMS
         if not self.labels.has("mapProperties", number):
             return OTHER_MAPS
         area = self.name(number).split(":")[0]
@@ -68,6 +75,10 @@ class Maps:
     def is_used(self, number: int) -> bool:
         """False for map numbers with no layout, which the game never loads."""
         return bool(self._layout(number, "layout1"))
+
+    def is_new(self, number: int) -> bool:
+        """Whether a map was made from a number that the original game does not use."""
+        return self.is_used(number) and not self._layout(number, "layout1", original=True)
 
     # Maps
 
@@ -94,7 +105,7 @@ class Maps:
             layer2_motion=data[self.map_fields["layer2Scroll"].begin] & 0xFE,
             can_warp=bool(value["spellFlags"] & 1),
             can_exit=bool(value["spellFlags"] & 2),
-            objects=(*self._triggers(number), *self._npcs(number, value)),
+            objects=(*self._triggers(number), *self.characters(number)),
             properties=data,
         )
 
@@ -109,10 +120,11 @@ class Maps:
             result.append(TileFlags(*bits, raw=data[at : at + 2]))
         return tuple(result)
 
-    def _layout(self, number: int, key: str) -> bytes:
-        data = self.session.entries("mapProperties")[number]
+    def _layout(self, number: int, key: str, *, original: bool = False) -> bytes:
+        read = self.session.original if original else self.session.entries
+        data = read("mapProperties")[number]
         high = number >= _HALF or self.map_fields["layoutMSB"].read(data)
-        layouts = self.session.entries("mapLayouts2" if high else "mapLayouts1")
+        layouts = read("mapLayouts2" if high else "mapLayouts1")
         index = self.map_fields[key].read(data)
         return layouts[index] if index < len(layouts) else b""
 
@@ -136,12 +148,18 @@ class Maps:
                 result.append(Door(index, x, y, target, None, a & 0x3F, b, Facing(a >> 6), raw))
         return result
 
-    def _npcs(self, number: int, value: dict[str, int]) -> list[MapObject]:
-        high = number >= _HALF or value["npcMSB"]
+    def npc_list(self, number: int) -> int:
+        """Which list of characters a map uses. From 256 on, their numbers get 256 added."""
+        data = self.session.entries("mapProperties")[number]
+        high = number >= _HALF or self.map_fields["npcMSB"].read(data)
+        return self.map_fields["npc"].read(data) + (_HALF if high else 0)
+
+    def characters(self, number: int) -> list[Npc]:
+        index = self.npc_list(number)
+        high = index >= _HALF
         lists = self.session.entries("npcProperties")
-        index = value["npc"] + (_HALF if high else 0)
         data = lists[index] if index < len(lists) else b""
-        result: list[MapObject] = []
+        result: list[Npc] = []
         for order, at in enumerate(range(0, len(data) - 3, 4)):
             raw = data[at : at + 4]
             if raw[0] == 0:

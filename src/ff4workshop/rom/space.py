@@ -46,6 +46,9 @@ def _original(name: str, tables: tuple[str, ...], end: int) -> Pool:
 
 
 _OVERWORLD = _original("Overworld map", ("worldLayout1",), 0xB4400)
+_TRIGGER_SCRIPTS = _original("Event trigger scripts", ("triggerScript",), 0x97660)
+_STAY = (_TRIGGER_SCRIPTS, _OVERWORLD)
+"""These are not full, or need more than a new address. They never move."""
 
 POOLS = (
     _original("Map layouts", ("mapLayouts1", "mapLayouts2"), 0xCFE60),
@@ -58,7 +61,7 @@ POOLS = (
     _original("Map dialogue", ("mapDialog",), 0x90000),
     _original("More event dialogue", ("eventDialog2",), 0x9D200),
     _original("Battle dialogue", ("battleDialog",), 0x78000),
-    _OVERWORLD,
+    *_STAY,
 )
 
 
@@ -111,10 +114,10 @@ EXPANDED_POOLS = (
     _single("Map dialogue, underground and moon", 0x29, "mapDialog", 128, 0x8100, first=256),
     _single("More event dialogue", 0x27, "eventDialog2", 256, 0x8200),
     _moved("Battle dialogue", 0x2A, 0x8174, _BATTLE),
-    _OVERWORLD,
+    *_STAY,
 )
 
-MOVED = tuple(pool for pool in POOLS if pool is not _OVERWORLD)
+MOVED = tuple(pool for pool in POOLS if pool not in _STAY)
 """The original pools that are empty once the ROM is expanded."""
 
 TEST_BANK = 0x3F

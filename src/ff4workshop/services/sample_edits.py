@@ -4,21 +4,31 @@ from collections.abc import Sequence
 from typing import Any
 
 from ff4workshop.errors import DataError
+from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc
 from ff4workshop.project.session import Session
+from ff4workshop.services import records
+from ff4workshop.services.events import Events
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
-from ff4workshop.services.painting import Pattern, block, paint
+from ff4workshop.services.new_rooms import NewRooms
+from ff4workshop.services.object_editing import ObjectEditor
+from ff4workshop.services.object_tiles import ObjectTiles
+from ff4workshop.services.painting import LAYER1, Pattern, block, paint
+from ff4workshop.services.random_battles import RandomBattles
+
+_KINDS = {"chest": Chest, "door": Door, "event": EventTrigger, "npc": Npc}
 
 
 def sample(session: Session, edits: Sequence[Sequence[Any]]) -> Maps:
     """Open the original game again and make some edits to it."""
     maps = Maps(Session.new(session.rom, "Sample"))
-    editor = MapEditor(maps)
+    things = _Things(maps)
     for name, *values in edits:
         try:
-            _EDITS[name](editor, *values)
+            edit = _EDITS.get(name) or _THINGS[name]
         except KeyError:
             raise DataError(f"There is no sample edit called {name}") from None
+        edit(things.editor if name in _EDITS else things, *values)
     return maps
 
 
@@ -34,6 +44,72 @@ def _look(editor: MapEditor, graphics: int, tile: int, source: int, place: int) 
         editor.set_tile_word(graphics, tile, corner, word, place)
 
 
+class _Things:
+    """Edits to the things on maps, with the tiles that go with them, as in the window."""
+
+    def __init__(self, maps: Maps) -> None:
+        self.maps = maps
+        self.editor = MapEditor(maps)
+        self.objects = ObjectEditor(maps, Events(maps), self.editor)
+        self.tiles = ObjectTiles(maps)
+
+    def _tiles(self, number: int, cells: dict[int, int]) -> None:
+        if cells:
+            self.editor.set_cells(number, LAYER1, cells)
+
+    def _add(self, number: int, kind: type[MapObject], x: int, y: int) -> MapObject:
+        self._tiles(number, self.tiles.placing(self.maps.get(number), kind, x, y))
+        return self.objects.add(number, kind, x, y)
+
+    def _item(self, number: int, kind: str, place: int) -> MapObject:
+        found = [o for o in self.maps.get(number).objects if isinstance(o, _KINDS[kind])]
+        return found[place]
+
+    def chest(self, number: int, x: int, y: int, contents: dict[str, int]) -> None:
+        chest = self._add(number, Chest, x, y)
+        self.objects.change(number, chest, records.refill(chest.raw, **contents))
+
+    def event(self, number: int, x: int, y: int, event: str) -> None:
+        trigger = self._add(number, EventTrigger, x, y)
+        script = self.objects.script_for(int(event, 16))
+        self.objects.change(number, trigger, records.run_event(trigger.raw, script))
+
+    def npc(self, number: int, x: int, y: int, sprite: int, event: str, line: int | None) -> None:
+        npc = self._add(number, Npc, x, y)
+        self.objects.characters.set_sprite(npc.number, sprite)
+        self.objects.characters.set_talk(npc.number, int(event, 16), line)
+
+    def door(
+        self, number: int, x: int, y: int, to: Sequence[int], facing: str,
+        back: Sequence[int] | None = None,
+    ) -> None:  # fmt: skip
+        door = self._add(number, Door, x, y)
+        record = records.door(x, y, number, *to, Facing[facing.upper()])
+        self.objects.change(number, door, record)
+        if back:
+            target = to[0]
+            self._tiles(target, self.tiles.placing(self.maps.get(target), Door, *back))
+            self.objects.add_way_back(self.objects.find(number, door), number, *back)
+
+    def room(self, number: int, like: int) -> None:
+        NewRooms(self.editor, self.objects).make(number, like)
+
+    def move(self, number: int, kind: str, place: int, x: int, y: int) -> None:
+        item = self._item(number, kind, place)
+        self._tiles(number, self.tiles.moving(self.maps.get(number), item, x, y))
+        self.objects.move(number, item, x, y)
+
+    def delete(self, number: int, kind: str, place: int) -> None:
+        item = self._item(number, kind, place)
+        self._tiles(number, self.tiles.removing(self.maps.get(number), item))
+        self.objects.delete(number, item)
+
+    def battles(self, number: int, rate: int, group: int) -> None:
+        battles = RandomBattles(self.maps)
+        battles.set_rate(number, rate)
+        battles.set_group(number, group)
+
+
 _EDITS = {
     "expand": MapEditor.expand,
     "paint": _paint,
@@ -42,4 +118,8 @@ _EDITS = {
     "motion": MapEditor.set_motion,
     "flag": MapEditor.set_tile_flag,
     "separate": MapEditor.separate,
+}
+_THINGS = {
+    name: getattr(_Things, name)
+    for name in ("chest", "event", "npc", "door", "room", "move", "delete", "battles")
 }

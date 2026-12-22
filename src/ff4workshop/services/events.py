@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from ff4workshop.codecs.script import Command, ScriptCodec
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import EventTrigger, GameMap, Npc
+from ff4workshop.services.details import title_of
 from ff4workshop.services.maps import WORLDS, Maps
 from ff4workshop.services.verify import split_strings
 
@@ -120,7 +121,7 @@ class Events:
         last = data.rfind(_EVENT)
         body, lines = data[: last + 2], data[last + 2 :]
         said = tuple(self.map_text(game_map.number, number) for number in lines)
-        return Script(self.labels.npc(npc.number), npc, self._clauses(body), said)
+        return Script(title_of(self._maps, npc), npc, self._clauses(body), said)
 
     def _clauses(self, data: bytes) -> tuple[Clause, ...]:
         result = []
@@ -159,6 +160,29 @@ class Events:
 
     def name(self, event: int) -> str:
         return self.labels.of("eventScript", event)
+
+    def said_line(self, event: int) -> int | None:
+        """The line of the map that an event says, if that is all it does."""
+        commands = self.commands(event)
+        only = len(commands) == 1 and commands[0].key == "mapDialog"
+        return commands[0].data[1] if only else None
+
+    def choices(self, map_number: int, *, lines: bool) -> tuple[list[str], list[int]]:
+        """The events that anything can run, by name. The first one does nothing.
+
+        lines includes the ones that only say a line of the map, by what they say.
+        """
+        names, values = ["Nothing"], [0]
+        said = self.map_lines(map_number)
+        for event in range(1, _EVENT):
+            if any(command.key == "npcDialog" for command in self.commands(event)):
+                continue
+            line = self.said_line(event)
+            if line is not None and (not lines or line >= len(said)):
+                continue
+            names.append(self.name(event) if line is None else f"Says: {said[line]}")
+            values.append(event)
+        return names, values
 
     def steps(
         self, event: int, game_map: GameMap, dialogue: tuple[str, ...] = ()
@@ -262,12 +286,15 @@ class Events:
     def _event_text(self, number: int) -> str:
         return self._clean(self.labels.of("eventDialog1", number))
 
+    def map_lines(self, map_number: int) -> list[str]:
+        """The map's own dialogue, which its characters can say."""
+        data = self._session.entries("mapDialog")[map_number]
+        return [self._clean(line) for line in split_strings(self.labels.dialogue_codec, data)]
+
     def map_text(self, map_number: int, line: int) -> str:
         """A line from the map's own dialogue."""
-        lines = split_strings(
-            self.labels.dialogue_codec, self._session.entries("mapDialog")[map_number]
-        )
-        return self._clean(lines[line]) if line < len(lines) else f"(line {line + 1} is missing)"
+        lines = self.map_lines(map_number)
+        return lines[line] if line < len(lines) else f"(line {line + 1} is missing)"
 
     def _clean(self, text: str) -> str:
         """Show dialogue on one line, with names instead of codes."""

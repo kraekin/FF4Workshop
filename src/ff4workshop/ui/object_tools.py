@@ -1,0 +1,289 @@
+"""Placing, moving, copying and deleting things on the map with the mouse and keys."""
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QObject, Qt, Signal
+from PySide6.QtWidgets import QMenu, QMessageBox
+
+from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc
+from ff4workshop.services.details import title_of
+from ff4workshop.services.object_editing import NAMES, ObjectEditor
+from ff4workshop.services.object_tiles import Cells, ObjectTiles
+from ff4workshop.services.painting import LAYER1
+from ff4workshop.services.scene import CELLS
+from ff4workshop.ui.door_dialog import DoorDialog
+from ff4workshop.ui.shared_question import EVERYWHERE, SEPARATE, ask_shared_characters
+
+if TYPE_CHECKING:
+    from ff4workshop.ui.map_view import MapView
+
+KINDS = (Chest, Door, EventTrigger, Npc)
+Work = Callable[[], MapObject | None]
+
+
+class ObjectTools(QObject):
+    changed = Signal()
+    """What can be done now is different: something was selected, copied or put away."""
+    hint = Signal(str)
+
+    def __init__(self, view: "MapView") -> None:
+        super().__init__(view)
+        self._view = view
+        self.editor: ObjectEditor | None = None
+        self.tiles: ObjectTiles | None = None
+        self.placing: type[MapObject] | None = None
+        """What the next click on the map adds."""
+        self.clipboard: tuple[MapObject, int] | None = None
+        self._held: MapObject | None = None
+        self._target: tuple[int, int] | None = None
+        self._again = False
+        self._agreed: set[int] = set()
+        """Shared character lists that the user wants to change everywhere."""
+
+    def load(self, editor: ObjectEditor) -> None:
+        self.editor, self.tiles = editor, ObjectTiles(editor.maps)
+        self.clipboard = None
+        self._agreed.clear()
+        self.cancel()
+
+    # State
+
+    @property
+    def number(self) -> int:
+        return self._view.scene.map.number
+
+    @property
+    def selected(self) -> MapObject | None:
+        return self._view.canvas.selected_object
+
+    @property
+    def usable(self) -> bool:
+        """Whether there is a map to put things on."""
+        return bool(self._view.scene and self._view.scene.map.layer1)
+
+    def arm(self, kind: type[MapObject] | None) -> None:
+        """Make the next click on the map add something."""
+        self.placing = kind
+        cross = Qt.CursorShape.CrossCursor
+        viewport = self._view.canvas.viewport()
+        if kind is None:
+            viewport.unsetCursor()
+            self.hint.emit("")
+        else:
+            viewport.setCursor(cross)
+            self.hint.emit(f"Click where the {NAMES[kind]} should go. Esc cancels.")
+        self.changed.emit()
+
+    def cancel(self) -> None:
+        self._held = self._target = None
+        self.arm(None)
+
+    # Mouse
+
+    def press(self, x: int, y: int) -> None:
+        if self.placing:
+            kind = self.placing
+            self.arm(None)
+            self.add(kind, x, y)
+            return
+        found = self._view.objects_at(x, y)
+        self._target = None
+        self._again = self.selected in found
+        if not self._again:
+            self._view.show_object(found[0] if found else None)
+        self._held = self.selected
+
+    def drag(self, x: int, y: int) -> None:
+        if self._held:
+            self._target = min(max(x, 0), CELLS - 1), min(max(y, 0), CELLS - 1)
+            self._view.canvas.set_target(self._target)
+
+    def release(self) -> None:
+        held, target = self._held, self._target
+        self._held = self._target = None
+        self._view.canvas.set_target(None)
+        if held is None or held != self.selected:
+            return
+        if target and target != (held.x, held.y):
+            self.move(*target)
+        elif target is None and self._again:
+            # Clicking again moves on to the next thing in the same place.
+            found = self._view.objects_at(held.x, held.y)
+            if held in found:
+                self._view.show_object(found[(found.index(held) + 1) % len(found)])
+
+    # Editing
+
+    def add(self, kind: type[MapObject], x: int, y: int) -> None:
+        if not self.usable:
+            return
+        cells = self.tiles.placing(self._view.scene.map, kind, x, y)
+        if kind is Door:
+            self._add_door(x, y, cells)
+            return
+        self._do(
+            f"Add {NAMES[kind]}", lambda: self.editor.add(self.number, kind, x, y),
+            cells, people=kind is Npc,
+        )  # fmt: skip
+
+    def move(self, x: int, y: int) -> None:
+        item = self.selected
+        if (item.x, item.y) == (x, y):
+            return
+        cells = self.tiles.moving(self._view.scene.map, item, x, y)
+        self._do(
+            f"Move {NAMES[type(item)]}", lambda: self.editor.move(self.number, item, x, y),
+            cells, people=isinstance(item, Npc),
+        )  # fmt: skip
+
+    def change(self, record: bytes) -> None:
+        """Give the selected thing other bytes."""
+        item = self.selected
+        if item and record != item.raw:
+            self._do(
+                f"Change {NAMES[type(item)]}",
+                lambda: self.editor.change(self.number, item, record),
+                people=isinstance(item, Npc),
+            )
+
+    def run(self, name: str, work: Callable[[], object], *, people: bool = False) -> None:
+        """Do something else to the selected thing."""
+        self._do(name, lambda: work() and None, people=people)
+
+    def delete(self) -> None:
+        item = self.selected
+        if item is None or not self._may_delete(item):
+            return
+        cells = self.tiles.removing(self._view.scene.map, item)
+        self._do(
+            f"Delete {NAMES[type(item)]}", lambda: self.editor.delete(self.number, item),
+            cells, people=isinstance(item, Npc), keep=False,
+        )  # fmt: skip
+
+    def copy(self) -> None:
+        if self.selected:
+            self.clipboard = (self.selected, self.number)
+            self.hint.emit("Click a tile, then paste")
+            self.changed.emit()
+
+    def paste(self) -> None:
+        if not self.clipboard or not self.usable:
+            return
+        if self._view.last_cell is None:
+            self.hint.emit("Click the tile to paste to first")
+            return
+        (item, source), (x, y) = self.clipboard, self._view.last_cell
+        cells = self.tiles.placing(self._view.scene.map, type(item), x, y)
+        self._do(
+            f"Paste {NAMES[type(item)]}",
+            lambda: self.editor.paste(self.number, item, source, x, y),
+            cells, people=isinstance(item, Npc),
+        )  # fmt: skip
+
+    def chest_picture(self, chest: Chest) -> tuple[bool, bool]:
+        """Whether a chest has a chest tile, and whether the tileset has one."""
+        return self.tiles.shows_chest(self._view.scene.map, chest)
+
+    def can_fix_tile(self) -> bool:
+        """Whether another tile would make the selected thing work."""
+        item, game_map = self.selected, self._view.scene.map
+        if item is None or isinstance(item, Npc) or max(item.x, item.y) >= CELLS:
+            return False
+        runs = self.tiles.runs(game_map, item.x, item.y)
+        return not runs and bool(self.tiles.fixing(game_map, item.x, item.y))
+
+    def fix_tile(self) -> None:
+        """Change the tile under the selected thing to one that runs it."""
+        item = self.selected
+        cells = self.tiles.fixing(self._view.scene.map, item.x, item.y)
+        self._do("Change the tile", lambda: None, cells)
+
+    def choose_door(self) -> None:
+        """Pick where the selected door leads, on that map."""
+        door = self.selected
+        dialog = DoorDialog(self._view, self.editor, self.tiles, self.number, door)
+        if dialog.exec() == DoorDialog.DialogCode.Accepted:
+            self._do("Change where a door leads", lambda: dialog.apply(door))
+        dialog.deleteLater()
+
+    def _add_door(self, x: int, y: int, cells: Cells) -> None:
+        """Ask where a new door leads before making it."""
+        new = Door(0, x, y, self.number, None, x, y, Facing.DOWN)
+        dialog = DoorDialog(self._view, self.editor, self.tiles, self.number, new)
+        if dialog.exec() == DoorDialog.DialogCode.Accepted:
+            self._do(
+                "Add door", lambda: dialog.apply(self.editor.add(self.number, Door, x, y)), cells
+            )
+        dialog.deleteLater()
+
+    def _do(
+        self, name: str, work: Work, cells: Cells | None = None,
+        *, people: bool = False, keep: bool = True,
+    ) -> None:  # fmt: skip
+        """Make one undo step of an edit and the tiles that go with it, then select it."""
+        item, number, made = self.selected, self.number, []
+        separate = False
+        if people:
+            answer = self._ask_about_list()
+            if answer is None:
+                self._view.show_object(item)
+                return
+            separate = answer == SEPARATE
+        if cells and not self._view.may_paint(LAYER1)[0]:
+            self._view.show_object(item)
+            return
+
+        def edit() -> None:
+            with self.editor.session.step(name, number):
+                if separate:
+                    self.editor.separate_list(number)
+                made.append(work())
+                if cells:
+                    self._view.editor.set_cells(number, LAYER1, cells)
+
+        if self._view.edit(edit):
+            chosen = made[0] or (self.editor.find(number, item) if item and keep else None)
+            self._view.show_object(chosen)
+
+    def _ask_about_list(self) -> str | None:
+        """What to do about other maps with the same characters. None stops the edit."""
+        users = self.editor.list_users(self.number)
+        index = self.editor.maps.npc_list(self.number)
+        if len(users) == 1 or index in self._agreed:
+            return EVERYWHERE
+        answer = ask_shared_characters(self._view, self.editor.maps, users)
+        if answer == EVERYWHERE:
+            self._agreed.add(index)
+        return answer
+
+    def _may_delete(self, item: MapObject) -> bool:
+        if not isinstance(item, Npc) or not self.editor.moved_by_events(self.number, item):
+            return True
+        box = QMessageBox(QMessageBox.Icon.Warning, "FF4Workshop", "", parent=self._view)
+        box.setText("Events on this map move its characters.")
+        box.setInformativeText(
+            "They find them by their place in the list. Without this one, they will move the "
+            "wrong ones. To keep the events working, move it out of sight instead."
+        )
+        delete = box.addButton("Delete anyway", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(box.addButton(QMessageBox.StandardButton.Cancel))
+        box.exec()
+        return box.clickedButton() is delete
+
+    # The right-click menu
+
+    def fill_menu(self, menu: QMenu, x: int, y: int) -> None:
+        item = self.selected
+        if item:
+            name = title_of(self.editor.maps, item)
+            menu.addAction(f"Copy {name}").triggered.connect(self.copy)
+            menu.addAction(f"Delete {name}").triggered.connect(self.delete)
+        if self.clipboard:
+            name = title_of(self.editor.maps, self.clipboard[0])
+            menu.addAction(f"Paste {name} here").triggered.connect(self.paste)
+        menu.addSeparator()
+        for kind in KINDS:
+            action = menu.addAction(f"Add {NAMES[kind]} here")
+            action.triggered.connect(lambda _=False, kind=kind: self.add(kind, x, y))
+        menu.addSeparator()

@@ -1,0 +1,77 @@
+"""Small input fields that several forms share."""
+
+from PySide6.QtCore import QSignalBlocker, Qt
+from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox
+
+from ff4workshop.services.records import MOST_GP, nearest_gp
+
+
+def narrow_combo() -> QComboBox:
+    """A list that may be narrower than its longest name."""
+    combo = QComboBox()
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(8)
+    return combo
+
+
+class SearchCombo(QComboBox):
+    """A long list. Typing part of a name finds it."""
+
+    def __init__(self) -> None:
+        super().__init__(editable=True)
+        self.setSizeAdjustPolicy(self.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setMinimumContentsLength(8)
+        self.setInsertPolicy(self.InsertPolicy.NoInsert)
+        self.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        self.completer().setFilterMode(Qt.MatchFlag.MatchContains)
+        self.lineEdit().editingFinished.connect(self._put_back)
+        self._names: list[str] = []
+
+    def set_names(self, names: list[str], values: list | None = None) -> None:
+        """Fill the list, unless it already has these names. Values default to 0, 1, 2..."""
+        if names != self._names or values is not None:
+            self._names = list(names)
+            with QSignalBlocker(self):
+                self.clear()
+                for place, name in enumerate(names):
+                    self.addItem(name, values[place] if values else place)
+
+    def show_value(self, value: object) -> None:
+        with QSignalBlocker(self):
+            self.setCurrentIndex(self.findData(value))
+            self._put_back()
+
+    def _put_back(self) -> None:
+        """Text that is not in the list changes nothing."""
+        name = self.itemText(self.currentIndex()) if self.currentIndex() >= 0 else ""
+        if self.lineEdit().text() != name:
+            self.lineEdit().setText(name)
+        self.lineEdit().setCursorPosition(0)
+
+
+def cell_spin(name: str) -> QSpinBox:
+    """A column or row of a map. Typing a number counts once it is finished."""
+    spin = QSpinBox(maximum=31, keyboardTracking=False)
+    spin.setAccessibleName(name)
+    spin.setToolTip(name)
+    return spin
+
+
+class GpSpin(QSpinBox):
+    """Steps through the amounts a chest can hold."""
+
+    def __init__(self) -> None:
+        super().__init__(maximum=MOST_GP, keyboardTracking=False)
+        self.setSuffix(" GP")
+        self.setGroupSeparatorShown(True)
+        self.setToolTip("Tens up to 1,270, then thousands up to 127,000")
+
+    def stepBy(self, steps: int) -> None:  # noqa: N802
+        size = 10 if self.value() + steps * 10 <= 1270 else 1000
+        value = self.value() + steps * size
+        self.setValue(nearest_gp(value) if steps < 0 or value <= 1270 else -(-value // size) * size)
+
+
+def show_number(spin: QSpinBox, value: int) -> None:
+    with QSignalBlocker(spin):
+        spin.setValue(value)

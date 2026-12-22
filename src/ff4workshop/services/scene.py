@@ -88,6 +88,11 @@ class Scene:
         before, self.sprites = self.sprites, self._draw_sprites()
         return before != self.sprites
 
+    def show_objects(self, game_map: GameMap) -> None:
+        """Show other things on the same map."""
+        self.map = replace(self.map, objects=game_map.objects, properties=game_map.properties)
+        self.sprites = self._draw_sprites()
+
     @property
     def scrolls(self) -> bool:
         """True if layer 2 moves by itself, such as clouds."""

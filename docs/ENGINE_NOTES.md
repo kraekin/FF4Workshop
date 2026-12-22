@@ -177,6 +177,20 @@ All from the code.
 - Event command `$EE n` says the character's line n, and `$EF n` the map's line n.
 - On maps 256 and up, NPC, battle and show/hide numbers get 256 added.
 
+Found for M6. Facts marked "simulator" were seen with the game's own code running.
+
+- A placement is 4 bytes: number, X, Y, and look (facing, speed, palette and flags). A
+  number of 0 ends the list. The number decides the sprite, whether the character is there
+  at the start, and the talk script, so those are the same everywhere it is used. (Code)
+- Several maps can use one list of characters. 336 of the 384 lists are used by a map. That
+  leaves 39 free below 256 and 9 above. (ROM)
+- Free character numbers, with no map or event using them: 124, 126, 146 and 255 on the
+  overworld side, and 22 on the other side. (ROM)
+- The number of characters on a map is at `$08FE`, followed by their data. (Code, simulator)
+- Event 0 in a character or trigger script is skipped, so nothing happens. (Code)
+- Event or line number 255 in a script breaks the search for its end, and a script that is
+  only `$FF` breaks when the character is talked to. (Code)
+
 ## Triggers
 
 - 979 records of 5 bytes. The third byte is the type: `$FE` chest, `$FF` event, otherwise
@@ -186,7 +200,30 @@ All from the code.
 - Chest contents: `$40` means a battle (448 plus the low 5 bits, plus 32 on maps 256 and
   up) and then an item. Otherwise `$80` means an item. Otherwise it is GP, times 10 or
   1000. Items `$54`-`$5F` are given ten at a time. (Code)
-- Opening a chest swaps tile `$78` for `$77`. (Code)
+- Opening a chest swaps tile `$78` for `$77`. On any other tile there is only the sound, so
+  the chest is hidden. Tile `$78` is a chest in tilesets 1, 2, 5, 6, 7 and 9-14 only. (Code,
+  ROM)
+- In byte 3 of a chest, `$10`, `$20` and unused low bits have no known meaning, but several
+  originals set them. Guarded chests are stored as `$C0` and the battle. 1,000 GP is stored
+  in both ways, `$81` and `$64`. (ROM)
+- Byte 12 of a map's properties is its first chest number, kept at `$0FE7`. The number of
+  chests, the next map's byte 12 minus this one, is at `$0711`. (Code, simulator)
+- The last map number of each side, 255 and 382, cannot have chests. (Code)
+- An event trigger holds the number of a trigger script, not of an event. 167 of the 256
+  scripts are empty and free to use. The table ends at `0x97617`, and filler follows up to
+  `0x97660`. (ROM, simulator)
+- Most tilesets have pairs of tiles that look the same, one that runs things and one that
+  does not. The editor swaps them when things are added or removed. (ROM)
+- No door can lead to a map number whose low byte is `$FB` or more. (Code)
+- 22 map numbers have no layout: 27, 179, 180, 184, 187, 191, 221, 248-255, 297-299, 349-351
+  and 382. Most can become new rooms. (ROM)
+
+## Random battles
+
+- `0x74342` has the chance for each map, out of 256 for every step on a tile that allows
+  battles. 0 is never. The originals use 4 to 10, and 63. (Code at `$00:8A35`, ROM)
+- `0x74596` has the group for each map. The 80 groups have 8 battles each, with chances of
+  43, 43, 43, 43, 32, 32, 16 and 4 in 256. (Code, simulator)
 - **The search for doors and events has no end marker.** Stepping on a trigger tile with
   no record reads on through the table. The original has 57 maps with such tiles, so the
   editor only warns about new ones. (Code, ROM)
@@ -210,7 +247,7 @@ More ROM space does not raise these.
 | Event switches | 256 | Not counted yet |
 | NPC switches | 512 | Not counted yet |
 | Field maps | 384 pointers | 383 property records |
-| NPCs on one map | Not confirmed | At most 12 |
+| NPCs on one map | Not confirmed, the editor allows 12 | At most 12 |
 | Items | 256 | Not counted yet |
 
 **Chest numbers.** The number of chests a map owns is the next map's first chest number

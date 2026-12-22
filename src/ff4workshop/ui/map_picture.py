@@ -8,6 +8,7 @@ from ff4workshop.services.scene import BACK1, BACK2, CELLS, FRONT1, FRONT2, PART
 from ff4workshop.services.sprites import HEIGHT, WIDTH
 
 _CLEAR = 0
+WALK_COLOURS = {"blocked": QColor(229, 83, 75, 110), "lower": QColor(88, 166, 255, 90)}
 
 
 def colour_table(colours: list[tuple[int, int, int]]) -> list[int]:
@@ -172,3 +173,21 @@ def pattern_image(scene: Scene, pattern: Pattern) -> QImage:
                 painter.drawImage(at, indexed_image(b"".join(sheet[tile]), 16, 16, table))
     painter.end()
     return result
+
+
+def walking_image(scene: Scene) -> QImage:
+    """Colours over the tiles that cannot be walked on, or only at the lower level."""
+    image = _empty()
+    painter = QPainter(image)
+    for index in range(CELLS * CELLS):
+        x, y = index % CELLS, index // CELLS
+        flags = scene.floor(x, y)
+        kind = None
+        if flags and not flags.walkable:
+            kind = "blocked"
+        elif flags and not flags.upper:
+            kind = "lower"
+        if kind:
+            painter.fillRect(x * 16, y * 16, 16, 16, WALK_COLOURS[kind])
+    painter.end()
+    return image

@@ -1,10 +1,12 @@
 """The searchable list of maps, grouped by area."""
 
+from collections.abc import Iterable
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QLineEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
-from ff4workshop.services.maps import OTHER_MAPS, UNUSED_MAPS, Maps
+from ff4workshop.services.maps import NEW_ROOMS, OTHER_MAPS, UNUSED_MAPS, Maps
 from ff4workshop.ui.kit import COLORS, M, set_margins
 
 _NUMBER = Qt.ItemDataRole.UserRole
@@ -26,14 +28,14 @@ class MapList(QWidget):
         layout.addWidget(self.tree, 1)
         self._items: dict[int, QTreeWidgetItem] = {}
 
-    def load(self, maps: Maps) -> None:
+    def load(self, maps: Maps, numbers: Iterable[int] | None = None) -> None:
         self.tree.blockSignals(True)
         self.tree.clear()
         self._items.clear()
         groups: dict[str, list[int]] = {}
-        for number in range(maps.count):
+        for number in range(maps.count) if numbers is None else numbers:
             groups.setdefault(maps.group(number), []).append(number)
-        for name in (OTHER_MAPS, UNUSED_MAPS):
+        for name in (NEW_ROOMS, OTHER_MAPS, UNUSED_MAPS):
             if name in groups:
                 groups[name] = groups.pop(name)
         for name, numbers in groups.items():
@@ -50,6 +52,8 @@ class MapList(QWidget):
                 if name == UNUSED_MAPS:
                     item.setForeground(0, QColor(COLORS["text_off"]))
                 self._items[number] = item
+        if self.search.text():
+            self._filter(self.search.text())
         self.tree.blockSignals(False)
 
     def refresh(self, maps: Maps, number: int) -> None:

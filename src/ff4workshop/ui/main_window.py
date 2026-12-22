@@ -26,6 +26,7 @@ from ff4workshop.ui.export_question import may_export
 from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.map_canvas import ZOOMS
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
+from ff4workshop.ui.object_bar import ObjectBar
 from ff4workshop.ui.paint_bar import PaintBar
 from ff4workshop.ui.room import RoomButton, RoomDialog, make_room
 from ff4workshop.ui.start_page import StartPage
@@ -215,6 +216,10 @@ class MainWindow(QMainWindow):
                 self.paint_bar.deselect,
             ]
         )
+        self.object_bar = ObjectBar(self.view.objects, self)
+        self.addToolBar(self.object_bar)
+        self.edit_menu.addActions(self.object_bar.edit_actions)
+        self.view.objects.hint.connect(lambda text: self.statusBar().showMessage(text, 8000))
         self.view.edited.connect(self._update)
         self.view.painter.hint.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.view.layer_needed.connect(self._show_layer)
@@ -257,12 +262,14 @@ class MainWindow(QMainWindow):
             self.testing_as.setText(f"Tests start at: {self.tester.point.name}")
             self.space.show_room(self.session, self.view.map_room())
         self.paint_bar.set_active(ready and self.view.mode == TILES)
+        self.object_bar.set_active(ready and self.view.mode == OBJECTS)
         self.setWindowTitle(name)
         self.setWindowModified(ready and self.session.is_dirty)
 
     def _set_mode(self, mode: int) -> None:
         self.view.set_mode(mode)
         self.paint_bar.set_active(mode == TILES and self.session is not None)
+        self.object_bar.set_active(mode == OBJECTS and self.session is not None)
         self.markers.setChecked(mode != TILES)
 
     def _map_opened(self, number: int) -> None:

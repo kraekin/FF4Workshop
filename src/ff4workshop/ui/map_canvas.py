@@ -16,12 +16,11 @@ from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QWidget
 from ff4workshop.model.maps import Chest, Door, EventTrigger, MapObject, Npc
 from ff4workshop.services.scene import CELLS, SIZE, Scene
 from ff4workshop.ui.kit import ACCENT, COLORS
-from ff4workshop.ui.map_picture import MapPicture
+from ff4workshop.ui.map_picture import MapPicture, walking_image
 
 CELL = 16
 ZOOMS = (1, 2, 3, 4, 6)
 MARKER_COLOURS = {Chest: "#e3b341", Door: "#58a6ff", EventTrigger: "#d773e0", Npc: "#56d364"}
-WALK_COLOURS = {"blocked": QColor(229, 83, 75, 110), "lower": QColor(88, 166, 255, 90)}
 _TICK_MS = 66
 _TICK_TIME = 4
 
@@ -55,6 +54,8 @@ class MapCanvas(QAbstractScrollArea):
         self.selected_cell: tuple[int, int] | None = None
         self._selection: tuple[int, int, int, int] | None = None
         self._problems: list[tuple[int, int]] = []
+        self._labels: list[tuple[int, int, str]] = []
+        self._target: tuple[int, int] | None = None
         self._brush: QImage | None = None
         self._show_brush = False
         self._hover: tuple[int, int] | None = None
@@ -103,10 +104,26 @@ class MapCanvas(QAbstractScrollArea):
         self._brush, self._show_brush = image, shown
         self.viewport().update()
 
+    def show_objects(self) -> None:
+        """Draw the things on the map again, after they have changed in the scene."""
+        self.selected_object = self.selected_cell = None
+        self.picture.chosen_npc = None
+        self.refresh()
+
     def set_problems(self, cells: list[tuple[int, int]]) -> None:
         if cells != self._problems:
             self._problems = cells
             self.viewport().update()
+
+    def set_labels(self, places: list[tuple[int, int, str]]) -> None:
+        """Mark tiles with a name: x, y, name."""
+        self._labels = places
+        self.viewport().update()
+
+    def set_target(self, cell: tuple[int, int] | None) -> None:
+        """Show where something that is being dragged would go."""
+        self._target = cell
+        self.viewport().update()
 
     def set_option(self, name: str, on: bool) -> None:
         if self.picture:
@@ -308,7 +325,7 @@ class MapCanvas(QAbstractScrollArea):
         painter.drawImage(target, self._image)
         if self._show_walking:
             if self._walking is None:
-                self._walking = self._draw_walking()
+                self._walking = walking_image(self.picture.scene)
             painter.drawImage(target, self._walking)
         if self.show_grid and self.zoom > 1:
             self._paint_grid(painter, target)
@@ -318,14 +335,19 @@ class MapCanvas(QAbstractScrollArea):
             painter.setPen(QPen(QColor(COLORS["danger"]), 2))
             painter.setBrush(QColor(229, 83, 75, 90))
             painter.drawRect(self._cell_rect(x, y).adjusted(1, 1, -1, -1))
+        top = min((y for _, y, _ in self._labels), default=0)
+        for place, (x, y, name) in enumerate(self._labels):
+            # Two places next to each other need their names on different sides.
+            above = y == top and not any(o[1] == top for o in self._labels[:place])
+            self._paint_label(painter, self._cell_rect(x, y), name, above)
         if self._show_brush and self._hover and not self._pressed:
             self._paint_brush(painter)
         if self._selection:
             x, y, width, height = self._selection
             first, last = self._cell_rect(x, y), self._cell_rect(x + width - 1, y + height - 1)
             self._outline(painter, first.united(last))
-        elif self.selected_cell:
-            self._outline(painter, self._cell_rect(*self.selected_cell))
+        elif self._target or self.selected_cell:
+            self._outline(painter, self._cell_rect(*(self._target or self.selected_cell)))
 
     def _paint_brush(self, painter: QPainter) -> None:
         rect = self._cell_rect(*self._hover)
@@ -337,6 +359,21 @@ class MapCanvas(QAbstractScrollArea):
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor(ACCENT), 2))
         painter.drawRect(rect)
+
+    @staticmethod
+    def _paint_label(painter: QPainter, rect: QRectF, name: str, above: bool) -> None:
+        """A named place, with its name above or below it."""
+        MapCanvas._outline(painter, rect)
+        size = painter.fontMetrics().size(0, name)
+        box = QRectF(0, 0, size.width() + 8, size.height() + 2)
+        box.moveCenter(rect.center())
+        if above:
+            box.moveBottom(rect.top() - 3)
+        else:
+            box.moveTop(rect.bottom() + 3)
+        painter.fillRect(box, QColor(0, 0, 0, 200))
+        painter.setPen(QColor("#ffffff"))
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, name)
 
     def _cell_rect(self, x: int, y: int) -> QRectF:
         origin, size = self._origin(), CELL * self.zoom
@@ -374,21 +411,3 @@ class MapCanvas(QAbstractScrollArea):
             painter.setBrush(fill)
             painter.drawRect(rect)
         painter.restore()
-
-    def _draw_walking(self) -> QImage:
-        scene = self.picture.scene
-        image = QImage(SIZE, SIZE, QImage.Format.Format_ARGB32_Premultiplied)
-        image.fill(0)
-        painter = QPainter(image)
-        for index in range(CELLS * CELLS):
-            x, y = index % CELLS, index // CELLS
-            flags = scene.floor(x, y)
-            kind = None
-            if flags and not flags.walkable:
-                kind = "blocked"
-            elif flags and not flags.upper:
-                kind = "lower"
-            if kind:
-                painter.fillRect(x * CELL, y * CELL, CELL, CELL, WALK_COLOURS[kind])
-        painter.end()
-        return image

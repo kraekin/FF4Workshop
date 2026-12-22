@@ -74,6 +74,13 @@ class MapEditor:
                 table, index = self._place(number, layer)
                 self._session.set_entry(table, index, self._packed(table, index, tiles))
 
+    def set_cells(self, number: int, layer: int, cells: dict[int, int]) -> None:
+        """Change some tiles of a layer."""
+        tiles = bytearray(self.layers(number)[layer])
+        for cell, tile in cells.items():
+            tiles[cell] = tile
+        self.set_layers(number, {layer: bytes(tiles)})
+
     def _packed(self, table: str, index: int, tiles: bytes) -> bytes:
         """Pack a layout. One that is back to how it was gets its original bytes."""
         if len(tiles) != FIELD_SIZE:

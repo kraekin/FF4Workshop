@@ -9,17 +9,21 @@ from PySide6.QtWidgets import QMessageBox, QSplitter, QVBoxLayout, QWidget
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.maps import EventTrigger, GameMap, MapObject, Npc
 from ff4workshop.project.session import Session
-from ff4workshop.services.checks import Checks
+from ff4workshop.services.checks import Checks, Problem
 from ff4workshop.services.details import Details, describe, describe_map
 from ff4workshop.services.events import Events, Script, Step
 from ff4workshop.services.export import PoolUse, room_for
 from ff4workshop.services.map_editing import LAYER_NAMES, MapEditor
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.new_rooms import NewRooms
+from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.painting import LAYER2, Pattern, differences
 from ff4workshop.services.scene import CELLS, Scene
 from ff4workshop.ui.kit import M
 from ff4workshop.ui.map_canvas import MapCanvas
 from ff4workshop.ui.map_list import MapList
+from ff4workshop.ui.new_room_dialog import choose_map
+from ff4workshop.ui.object_tools import ObjectTools
 from ff4workshop.ui.painter import Painter
 from ff4workshop.ui.panels import BottomPanel, TopPanel
 from ff4workshop.ui.script_drawer import ScriptDrawer
@@ -50,9 +54,11 @@ class MapView(QWidget):
         self.canvas = MapCanvas()
         self.drawer = ScriptDrawer()
         self.top = TopPanel()
-        self.bottom = BottomPanel(self.edit)
+        self.painter = Painter(self.canvas, self.may_paint)
+        self.objects = ObjectTools(self)
+        self.bottom = BottomPanel(self.edit, self.objects)
         self.details = self.bottom.details
-        self.painter = Painter(self.canvas, self._may_edit)
+        self._problems: list[Problem] = []
         self.editor: MapEditor | None = None
         self.checks: Checks | None = None
         self.tileset: TilesetDialog | None = None
@@ -93,7 +99,7 @@ class MapView(QWidget):
         self.list.chosen.connect(self.open_map)
         self.canvas.clicked.connect(self._cell_clicked)
         self.canvas.dragged.connect(self._dragged)
-        self.canvas.released.connect(self.painter.release)
+        self.canvas.released.connect(self._released)
         self.canvas.clicked_outside.connect(self.painter.deselect)
         self.canvas.double_clicked.connect(self._cell_double_clicked)
         self.painter.changed.connect(self._painter_changed)
@@ -106,13 +112,15 @@ class MapView(QWidget):
         self.top.stamps.save_wanted.connect(self.save_stamp)
         self.top.stamps.failed.connect(self._failed)
         self.bottom.map_form.open_map.connect(self.open_map)
+        self.bottom.map_form.room_wanted.connect(self.make_room_here)
         self.bottom.tile_form.change_look.connect(self._open_tileset)
-        self.top.objects.picked.connect(self._show_object)
+        self.top.objects.picked.connect(self.show_object)
         self.top.scripts.picked.connect(self._show_script)
         self.drawer.picked.connect(self._show_step)
         self.drawer.test_wanted.connect(self.test_script)
         self.canvas.menu_wanted.connect(self._menu_wanted)
         self.details.follow.connect(self.go_to)
+        self.bottom.object_form.follow.connect(self.go_to)
 
     # Opening
 
@@ -125,12 +133,14 @@ class MapView(QWidget):
         self.bottom.set_project(self.maps, self.editor)
         self._agreed.clear()
         self.scene = None
+        self.objects.load(ObjectEditor(self.maps, self.events, self.editor))
         self.list.load(self.maps)
 
     def open_map(self, number: int) -> None:
         if self.scene and self.scene.map.number == number:
             return
         self.painter.cancel()
+        self.objects.cancel()
         self.last_cell = None
         self._show_scene(self.maps.get(number))
         self.bottom.show_map()
@@ -144,17 +154,22 @@ class MapView(QWidget):
         self.scene = Scene(self.maps, game_map)
         self.scene.advance(time)
         if game_map.layer1 is None:
-            message = "This map number has no layout. The game never uses it."
+            message = "The game never uses this map number"
             self.canvas.set_scene(None, message)
         else:
             self.canvas.set_scene(self.scene)
         self.top.palette_view.set_scene(self.scene)
         self.top.stamps.set_scene(self.scene)
-        self.top.objects.load(self.maps, game_map.objects)
-        self.top.scripts.load(self.events.on_map(game_map))
-        self.details.show_details(describe_map(self.maps, game_map))
+        self._list_objects()
         self.painter.load(self.editor, self.scene)
         self._refresh_forms()
+
+    def _list_objects(self) -> None:
+        """Fill the lists. Nothing is selected afterwards."""
+        self.top.objects.load(self.maps, self.scene.map.objects)
+        self.top.scripts.load(self.events.on_map(self.scene.map))
+        self.bottom.show_details(describe_map(self.maps, self.scene.map))
+        self.objects.changed.emit()
 
     def reload(self, number: int | None = None) -> None:
         """Show the project as it is now, after an edit or undo."""
@@ -164,13 +179,18 @@ class MapView(QWidget):
             self.open_map(number)
             return
         new = self.maps.get(old.number)
-        same_look = replace(new, layer1=old.layer1, layer2=old.layer2) == old
+        # What the properties mean for the look is in the other fields.
+        redrawn = ("layer1", "layer2", "objects", "properties")
+        same_look = replace(new, **{name: getattr(old, name) for name in redrawn}) == old
         same_layers = (new.layer1 is None, new.layer2 is None) == (
             old.layer1 is None,
             old.layer2 is None,
         )
         if not (same_look and same_layers and self.scene.is_current()):
             self._show_scene(new)
+            if (new.layer1 is None) != (old.layer1 is None):
+                self.list.load(self.maps)
+                self.list.select(new.number)
             self.list.refresh(self.maps, new.number)
             if self.tileset:
                 self.tileset.load(self.scene)
@@ -179,12 +199,23 @@ class MapView(QWidget):
             now = self.scene.layer(layer)
             if tiles != now:
                 self.canvas.paint(layer, differences(now, tiles))
+        if self.mode != TILES or new.objects != old.objects:
+            # Names, looks and scripts can change without the things themselves changing.
+            selected = self.canvas.selected_object
+            self.scene.show_objects(new)
+            self.canvas.show_objects()
+            self._list_objects()
+            self._refresh_forms()
+            if selected in new.objects:
+                self.show_object(selected)
+            return
+        self.scene.show_objects(new)
         self._refresh_forms()
 
     def _refresh_forms(self) -> None:
-        problems = self.checks.lost_triggers(self.scene.map)
-        self.canvas.set_problems([(item.x, item.y) for item in problems])
-        self.bottom.load(self.scene, len(problems))
+        self._problems = self.checks.on_map(self.scene.map)
+        self.canvas.set_problems(list({(item.x, item.y): 0 for item in self._problems}))
+        self.bottom.load(self.scene, self._problems)
 
     # Editing
 
@@ -209,7 +240,7 @@ class MapView(QWidget):
         box.setInformativeText(text)
         box.exec()
 
-    def _may_edit(self, layer: int) -> tuple[bool, bool]:
+    def may_paint(self, layer: int) -> tuple[bool, bool]:
         """Whether painting on a layer may go on, and whether the user had to be asked."""
         number = self.scene.map.number
         self.layer_needed.emit(layer)
@@ -230,6 +261,13 @@ class MapView(QWidget):
             expand = answer == EXPAND
             return self.edit(lambda: self.editor.separate(number, layer, expand=expand)), True
         return False, True
+
+    def make_room_here(self) -> None:
+        """Turn an unused map number into a room that starts as a copy of another."""
+        number, rooms = self.scene.map.number, NewRooms(self.editor, self.objects.editor)
+        like = choose_map(self, self.maps)
+        if like is not None:
+            self.edit(lambda: rooms.make(number, like))
 
     def map_room(self) -> PoolUse:
         """The room where this map's first layer is stored."""
@@ -273,6 +311,7 @@ class MapView(QWidget):
 
     def set_mode(self, mode: int) -> None:
         self.painter.cancel()
+        self.objects.cancel()
         self.mode = mode
         self.top.setCurrentIndex(mode)
         self.bottom.set_tiles(mode == TILES)
@@ -283,6 +322,7 @@ class MapView(QWidget):
             self.painter.load(self.editor, self.scene)
         self.drawer.setVisible(mode == EVENTS)
         if self.scene:
+            self._list_objects()
             self._clear_selection()
 
     # Selecting
@@ -292,9 +332,10 @@ class MapView(QWidget):
         self.top.objects.select(None)
         self.top.scripts.select(None)
         self.drawer.clear()
-        self.details.show_details(describe_map(self.maps, self.scene.map))
+        self.bottom.show_details(describe_map(self.maps, self.scene.map))
+        self.objects.changed.emit()
 
-    def _objects_at(self, x: int, y: int) -> list[MapObject]:
+    def objects_at(self, x: int, y: int) -> list[MapObject]:
         found = [item for item in self.scene.map.objects if (item.x, item.y) == (x, y)]
         if self.mode == EVENTS:
             found = [item for item in found if isinstance(item, EventTrigger | Npc)]
@@ -306,18 +347,28 @@ class MapView(QWidget):
         if self.mode == TILES:
             self.painter.press(x, y)
             return
-        found = self._objects_at(x, y)
-        if not found:
-            self._clear_selection()
+        if self.mode == OBJECTS:
+            self.objects.press(x, y)
             return
+        found = self.objects_at(x, y)
         # Clicking again moves on to the next thing in the same place.
         current = self.canvas.selected_object
         at = found.index(current) + 1 if current in found else 0
-        self._show_object(found[at % len(found)])
+        self.show_object(found[at % len(found)] if found else None)
+
+    def _released(self) -> None:
+        if self.mode == TILES:
+            self.painter.release()
+        elif self.mode == OBJECTS:
+            self.objects.release()
 
     def _menu_wanted(self, x: int, y: int, place: QPoint) -> None:
         self.last_cell = (x, y)
-        if self.mode != TILES or self.painter.selection is None:
+        if self.mode == OBJECTS:
+            found = self.objects_at(x, y)
+            if self.canvas.selected_object not in found:
+                self.show_object(found[0] if found else None)
+        elif self.mode != TILES or self.painter.selection is None:
             self.canvas.select_cell(x, y)
         self.menu_wanted.emit(x, y, place)
 
@@ -325,22 +376,34 @@ class MapView(QWidget):
         if self.mode == TILES:
             self.painter.drag(x, y)
             self.last_cell = (min(max(x, 0), CELLS - 1), min(max(y, 0), CELLS - 1))
+        elif self.mode == OBJECTS:
+            self.objects.drag(x, y)
 
     def _cell_double_clicked(self, x: int, y: int) -> None:
-        if self.mode == TILES:
+        if self.mode == TILES or self.objects.placing:
             self._cell_clicked(x, y)
             return
-        for item in self._objects_at(x, y):
+        for item in self.objects_at(x, y):
             target = describe(self.maps, item).target
             if target:
                 self.go_to(*target)
                 return
 
-    def _show_object(self, item: MapObject) -> None:
+    def show_object(self, item: MapObject | None) -> None:
+        """Select something on the map, or nothing."""
+        if item is None:
+            self._clear_selection()
+            if self.last_cell and self.mode != TILES:
+                self.canvas.select_cell(*self.last_cell)
+            return
         self.canvas.select_object(item)
         self.canvas.show_cell(item.x, item.y)
         self.top.objects.select(item)
-        self.details.show_details(describe(self.maps, item))
+        if self.mode == OBJECTS:
+            self.bottom.show_object(item, self.events, self._problems)
+        else:
+            self.bottom.show_details(describe(self.maps, item))
+        self.objects.changed.emit()
         if self.mode == EVENTS:
             self.top.scripts.select(item)
             scripts = self.events.on_map(self.scene.map)
@@ -351,7 +414,7 @@ class MapView(QWidget):
                 self.drawer.clear()
 
     def _show_script(self, script: Script) -> None:
-        self._show_object(script.source)
+        self.show_object(script.source)
 
     def _show_step(self, step: Step) -> None:
         if step.npc is not None:
@@ -366,7 +429,7 @@ class MapView(QWidget):
         if x < 0 or not self.scene or self.scene.map.layer1 is None:
             self.status.emit("")
             return
-        names = [describe(self.maps, item).title for item in self._objects_at(x, y)]
+        names = [describe(self.maps, item).title for item in self.objects_at(x, y)]
         cell = y * CELLS + x
         tiles = f"Tile {self.scene.map.layer1[cell]}"
         if self.scene.map.layer2:

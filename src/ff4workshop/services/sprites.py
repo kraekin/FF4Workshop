@@ -8,7 +8,7 @@ from ff4workshop.project.session import Session
 
 WIDTH = 16
 HEIGHT = 18
-_NAMED_CHARACTERS = 14
+NAMED_CHARACTERS = 14
 _SHARED_PALETTES = 13
 
 
@@ -74,7 +74,7 @@ class Sprites:
         return 16 + (step & (1 if kind == 2 else 3))
 
     def _palette(self, npc: Npc) -> int:
-        if npc.sprite < _NAMED_CHARACTERS:
+        if npc.sprite < NAMED_CHARACTERS:
             return self._session.entries("playerPaletteNumbers")[npc.sprite][0]
         return npc.palette + 4
 

@@ -12,17 +12,23 @@ from PySide6.QtWidgets import (
     QMenu,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
 from ff4workshop.model.maps import GameMap
+from ff4workshop.services.checks import BARE, Problem
 from ff4workshop.services.details import describe_map
 from ff4workshop.services.map_choices import MOTIONS, choices, motion_choice
 from ff4workshop.services.map_editing import LAYER_NAMES, MapEditor
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.new_rooms import why_no_room
 from ff4workshop.services.painting import LAYER1, LAYER2
+from ff4workshop.services.random_battles import RandomBattles
+from ff4workshop.services.records import HALF
+from ff4workshop.ui.fields import SearchCombo, narrow_combo, show_number
 from ff4workshop.ui.kit import L, M, mark, set_margins
 from ff4workshop.ui.side_panels import Technical
 
@@ -43,14 +49,6 @@ _CHECKS = (
     ("passableFill", 0, "Block walking off the map", False),
     ("battleBackgroundPalette", 0, "Other colours in battles", False),
 )
-
-
-def narrow_combo() -> QComboBox:
-    """A list that may be narrower than its longest name."""
-    combo = QComboBox()
-    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-    combo.setMinimumContentsLength(8)
-    return combo
 
 
 class LayoutRow(QWidget):
@@ -95,6 +93,7 @@ class LayoutRow(QWidget):
 
 class MapForm(QScrollArea):
     open_map = Signal(int)
+    room_wanted = Signal()
 
     def __init__(self, apply: Apply) -> None:
         super().__init__()
@@ -108,12 +107,22 @@ class MapForm(QScrollArea):
 
     def _build(self) -> None:
         body = QWidget()
-        layout = set_margins(QVBoxLayout(body), L, L)
+        page = set_margins(QVBoxLayout(body), L, L)
         self.name = mark(QLabel(wordWrap=True), role="heading")
         self.name.setTextFormat(Qt.TextFormat.PlainText)
         self.problems = mark(QLabel(wordWrap=True), role="error")
-        layout.addWidget(self.name)
-        layout.addWidget(self.problems)
+        page.addWidget(self.name)
+        page.addWidget(self.problems)
+        self.unused = mark(QLabel(wordWrap=True), role="hint")
+        page.addWidget(self.unused)
+        self.new_room = QPushButton("Make a new room here...")
+        self.new_room.clicked.connect(self.room_wanted)
+        page.addWidget(self.new_room, 0, Qt.AlignmentFlag.AlignLeft)
+        # Without layouts there is nothing to show, so the rest has no use yet.
+        self.properties = QWidget()
+        page.addWidget(self.properties)
+        page.addStretch(1)
+        layout = set_margins(QVBoxLayout(self.properties), 0, L)
         form = set_margins(QFormLayout(), 0, M)
         form.setHorizontalSpacing(L)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -126,6 +135,17 @@ class MapForm(QScrollArea):
         self.motion.addItems([name for name, _ in MOTIONS])
         self.motion.activated.connect(self._set_motion)
         form.addRow("Layer 2", self.motion)
+        self.rate = QSpinBox(maximum=255, keyboardTracking=False)
+        self.rate.setSpecialValueText("Never")
+        self.rate.setSuffix(" in 256 steps")
+        self.rate.setToolTip(
+            "How often a battle starts, on tiles that allow random battles. Most maps use 7 to 10."
+        )
+        self.rate.valueChanged.connect(self._set_rate)
+        form.addRow("Battles", self.rate)
+        self.group = SearchCombo()
+        self.group.activated.connect(self._set_group)
+        form.addRow("Monsters", self.group)
         self.fill = QPushButton()
         self.fill.setToolTip("The tile around the map. Click to use the tile you paint with.")
         self.fill.clicked.connect(self._set_fill)
@@ -150,12 +170,13 @@ class MapForm(QScrollArea):
         layout.addLayout(rows)
         self.technical = Technical()
         layout.addWidget(self.technical)
-        layout.addStretch(1)
         self.setWidget(body)
         self.brush_tile: int | None = None
 
     def set_project(self, maps: Maps, editor: MapEditor) -> None:
         self._maps, self._editor = maps, editor
+        self._battles = RandomBattles(maps)
+        self._groups = {high: self._battles.group_names(high) for high in (False, True)}
         for key, combo in self.combos.items():
             combo.clear()
             combo.addItems(choices(maps, key))
@@ -174,24 +195,42 @@ class MapForm(QScrollArea):
         self.motion.setCurrentIndex(motion_choice(bits))
         self.motion.setEnabled(game_map.layer2 is not None)
         self.motion.setToolTip("" if game_map.layer2 else "This map has no layer 2")
+        self._load_battles(number)
         self.fill.setText(f"Tile {game_map.fill_tile}")
         for box, (key, bit, _, inverted) in zip(self.checks, _CHECKS, strict=True):
             box.setChecked(bool(editor.property(number, key) >> bit & 1) != inverted)
         self.layouts[LAYER1].load(self._maps, editor, game_map, True)
         self.layouts[LAYER2].load(self._maps, editor, game_map, game_map.layer2 is not None)
         self.technical.set_rows(describe_map(self._maps, game_map).technical)
-        # Without layouts there is nothing to show, so the rest has no use yet.
-        used = game_map.layer1 is not None
-        for widget in (*self.combos.values(), self.fill, *self.checks, *self.layouts.values()):
-            widget.setEnabled(used)
+        used, why = game_map.layer1 is not None, why_no_room(self._maps, number)
+        self.properties.setVisible(used)
+        self.unused.setVisible(not used)
+        self.unused.setText(f"{why}." if why else "The game never uses this map number.")
+        self.new_room.setVisible(not used and not why)
 
-    def show_problems(self, count: int) -> None:
-        self.problems.setVisible(bool(count))
-        some = "A tile runs" if count == 1 else f"{count} tiles run"
-        self.problems.setText(
-            f"Marked in red: {some} a door, chest or event that is not there. The game would run "
-            "a wrong one. Paint another tile, or undo."
-        )
+    def _load_battles(self, number: int) -> None:
+        rate, group, high = self._battles.rate(number), self._battles.group(number), number >= HALF
+        show_number(self.rate, rate)
+        self.group.set_names(self._groups[high])
+        self.group.show_value(group)
+        self.group.setEnabled(rate > 0)
+        lines = [
+            f"{name}: {chance / 2.56:.0f}%" for name, chance in self._battles.battles(group, high)
+        ]
+        self.group.setToolTip("\n".join(lines) if rate else "No battles start on this map")
+
+    def show_problems(self, problems: list[Problem]) -> None:
+        self.problems.setVisible(bool(problems))
+        count = sum(problem.text == BARE for problem in problems)
+        texts = [p.text + "." for p in problems if p.text != BARE]
+        if count:
+            some = "A tile runs" if count == 1 else f"{count} tiles run"
+            texts.insert(
+                0,
+                f"{some} a door, chest or event that is not there. The game would run "
+                "a wrong one. Paint another tile, add something there, or undo.",
+            )
+        self.problems.setText("Marked in red: " + "\n".join(dict.fromkeys(texts)))
 
     # Changing
 
@@ -199,6 +238,14 @@ class MapForm(QScrollArea):
         number = self._map.number
         if value != self._editor.property(number, key):
             self._apply(lambda: self._editor.set_property(number, key, value))
+
+    def _set_rate(self, rate: int) -> None:
+        self._apply(lambda: self._battles.set_rate(self._map.number, rate))
+
+    def _set_group(self) -> None:
+        group = self.group.currentData()
+        if group is not None and group != self._battles.group(self._map.number):
+            self._apply(lambda: self._battles.set_group(self._map.number, group))
 
     def _set_motion(self, index: int) -> None:
         self._apply(lambda: self._editor.set_motion(self._map.number, MOTIONS[index][1]))

@@ -49,3 +49,21 @@ def ask_shared(
     return {separate: EXPAND if expand else SEPARATE, everywhere: EVERYWHERE}.get(
         box.clickedButton()
     )
+
+
+def ask_shared_characters(parent: QWidget, maps: Maps, users: list[int]) -> str | None:
+    """Ask before changing a list of characters that several maps show."""
+    box = QMessageBox(QMessageBox.Icon.Question, "FF4Workshop", "", parent=parent)
+    box.setText(f"These characters are on {len(users)} maps at once.")
+    box.setInformativeText(
+        "The maps share one list of who stands where. A separate list lets this map have its own."
+    )
+    box.setDetailedText("\n".join(f"{maps.name(number)} (map {number})" for number in users))
+    roles = QMessageBox.ButtonRole
+    separate = box.addButton("Make a separate list", roles.AcceptRole)
+    everywhere = box.addButton(f"Change all {len(users)}", roles.AcceptRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(separate)
+    separate.setMinimumWidth(separate.sizeHint().width() + 2 * L)
+    box.exec()
+    return {separate: SEPARATE, everywhere: EVERYWHERE}.get(box.clickedButton())

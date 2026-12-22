@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QDialog, QMenu, QMessageBox, QWidget
 
 from ff4workshop.services.events import Clause, Script
 from ff4workshop.ui.battle_dialog import BattleDialog
-from ff4workshop.ui.map_view import MapView
+from ff4workshop.ui.map_view import OBJECTS, MapView
 from ff4workshop.ui.sheet_window import SheetWindow
 from ff4workshop.ui.story_window import StoryWindow
 from ff4workshop.ui.tester import Tester
@@ -74,6 +74,8 @@ class TestMenu(QMenu):
 
     def map_menu(self, x: int, y: int) -> QMenu:
         menu = QMenu(self._window)
+        if self._view.mode == OBJECTS and self._view.objects.usable:
+            self._view.objects.fill_menu(menu, x, y)
         here = menu.addAction(f"Test here ({x}, {y})")
         here.triggered.connect(self.test_here)
         menu.addAction(f"Tests start at: {self._tester.point.name}...").triggered.connect(

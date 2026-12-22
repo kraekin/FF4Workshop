@@ -100,7 +100,7 @@ def test_a_copy_that_needs_more_room(window, press):
         "mapLayouts1", 0, window.session.entries("mapLayouts1")[0] + bytes(359)
     )
     assert len(view.editor.uses(OWN, LAYER2)) > 1
-    assert view._may_edit(LAYER2) == (True, True)
+    assert view.may_paint(LAYER2) == (True, True)
     assert "Expanding the ROM to 2 MB makes room" in said[0]
     assert window.session.expanded and len(view.editor.uses(OWN, LAYER2)) == 1
     window.undo.trigger()

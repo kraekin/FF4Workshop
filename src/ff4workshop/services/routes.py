@@ -2,7 +2,7 @@
 
 from collections import deque
 from collections.abc import Iterator
-from functools import cached_property
+from operator import is_
 
 from ff4workshop.model.maps import Door, Facing, GameMap
 from ff4workshop.services.events import Events
@@ -11,6 +11,10 @@ from ff4workshop.services.maps import Maps
 FIRST_WORLD = 0xFB
 _HALF = 256
 _FIRST_MOON_MAP = 352
+_SOURCES = (
+    "mapProperties", "mapTriggers1", "mapTriggers2", "worldTriggers1", "worldTriggers2",
+    "worldTriggers3", "npcProperties", "npcScript", "triggerScript", "eventScript",
+)  # fmt: skip
 _AROUND = (
     (0, 1, Facing.UP),
     (-1, 0, Facing.RIGHT),
@@ -26,9 +30,18 @@ class Routes:
     def __init__(self, maps: Maps, events: Events) -> None:
         self._maps = maps
         self._events = events
+        self._found: dict[int, Way] | None = None
+        self._read_from: tuple = ()
 
-    @cached_property
+    @property
     def _ways(self) -> dict[int, Way]:
+        """The ways to every map. An edit makes new entries, so old ways are noticed."""
+        source = tuple(self._maps.session.entries(key) for key in _SOURCES)
+        if self._found is None or not all(map(is_, source, self._read_from)):
+            self._found, self._read_from = self._find_ways(), source
+        return self._found
+
+    def _find_ways(self) -> dict[int, Way]:
         """For each map that can be reached, the doors taken to get there.
 
         Doors come first. A map with no door to it is entered by an event instead.
