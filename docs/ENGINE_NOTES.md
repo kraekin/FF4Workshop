@@ -258,6 +258,18 @@ and compares it with the editor.
 - Airships change worlds at 105, 211 on the overworld and 112, 15 underground, 3 by 3 tiles
   each. `$00:9C1D` (Code)
 
+**Leaving a room**
+- Exit tiles and walking off the edge lead to the last entry of the way back at `$172E`, so to
+  the entrance that was used. `$172E`-`$1730` hold where the party last left a world. (Code)
+- A door to a world map leads to one fixed place, whichever entrance was used, and empties the
+  way back (`$00:9AA4`). 27 rooms have such doors, Kaipo, Baron and Tomra among them. In the
+  originals the place is at most 2 tiles from an entrance of the same room, or of the dungeon it
+  belongs to. Only the Tower of Bab-il has a way out with no entrance. (Code, ROM, and seen in
+  the game)
+- So the editor moves those doors along with an entrance. For a second entrance to a room, the
+  expanded ROM has a list at `$20:9000`: world plus `$FB`, X, Y, map. If the party came in there,
+  it comes out there. The list is empty unless an edit needs it. (Simulator)
+
 **Battles**
 - `$00:891E` picks them by areas of 32 by 32 tiles. The overworld has a chance for each area,
   the underground and the moon one each. (Simulator)

@@ -279,10 +279,12 @@ def test_a_new_entrance_works(maps, editor, things):
     record = records.door(108, 160, OVERWORLD, 2, 15, 30, Facing.UP)
     things.change(OVERWORLD, door, record)
     checks = Checks(maps, Maps(Session.new(session.rom, "Original")))
-    assert checks.all() == []
+    # Kaipo has another entrance, which its way out belongs to.
+    assert [(p.x, p.y) for p in checks.all()] == [(108, 160)]
     with pytest.raises(ExportError, match="World map entrances"):
         build_rom(session)
     editor.expand()
+    assert checks.all() == []
     built = build_rom(session)
     assert step_on(built, OVERWORLD, 108, 160)[1] == (2, 15, 30, 0)
     assert step_on(built, OVERWORLD, 101, 156)[1][:3] == (36, 16, 30)

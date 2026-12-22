@@ -136,6 +136,9 @@ EXPANDED_POOLS = (
 MOVED = tuple(pool for pool in POOLS if pool not in _STAY)
 """The original pools that are empty once the ROM is expanded."""
 
+WAYS_BACK = range(0x101000, 0x108000)
+"""The entrances to remember, after the code in bank $20. See services/ways_out.py."""
+
 TEST_BANK = 0x3F
 """Never used for tables, so that a test can put its saved game and code there."""
 

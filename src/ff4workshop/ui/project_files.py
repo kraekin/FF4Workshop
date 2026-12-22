@@ -58,9 +58,10 @@ class ProjectFiles:
         self._export("Export patch", "", "BPS patch (*.bps)", ".bps", export_patch)
 
     def _export(self, title: str, extra: str, files: str, suffix: str, work) -> None:
-        if not may_export(self, self.view.checks, self.view.maps):
-            return
+        # First, because the larger ROM can also solve what the checks would find.
         if not make_room(self, self.session):
+            return
+        if not may_export(self, self.view.checks, self.view.maps):
             return
         self._update()
         name = self._ask_save(title, extra, files, suffix)

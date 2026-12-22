@@ -92,19 +92,9 @@
    "after": "21"
   },
   {
-   "offset": "0x001AAF",
-   "before": "15",
-   "after": "21"
-  },
-  {
-   "offset": "0x001AB9",
-   "before": "15",
-   "after": "21"
-  },
-  {
-   "offset": "0x001AC0",
-   "before": "15",
-   "after": "21"
+   "offset": "0x001AAC",
+   "before": "bf02831538e9",
+   "after": "22d980208012"
   },
   {
    "offset": "0x001B7F",
@@ -448,8 +438,8 @@
   },
   {
    "offset": "0x100000",
-   "before": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-   "after": "ad0217643e0a263e853da63dad0117d034bf008028853dbf018028853ea63da5b2f01ca8e8bf008228d0f9bfff8128c903f0f1bfff8128c904f0e988d0e6e88e720764dd6bbf008029853dbf018029853ea63da5b2f01ca8e8bf008129d0f9bfff8029c903f0f1bfff8029c904f0e988d0e6e88e7207a90485dd6ba5ddf011c901f012c902f018c903f00fbf0081296bbf0082286bbf0082256bbf0082266bbf0082276b643eade50f2901d005ad0117f002e63e063d263ea63da53e0a692c8506bf00802c853dbf01802c1004e606297f853ea2000486406b"
+   "before": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "after": "ad0217643e0a263e853da63dad0117d034bf008028853dbf018028853ea63da5b2f01ca8e8bf008228d0f9bfff8128c903f0f1bfff8128c904f0e988d0e6e88e720764dd6bbf008029853dbf018029853ea63da5b2f01ca8e8bf008129d0f9bfff8029c903f0f1bfff8029c904f0e988d0e6e88e7207a90485dd6ba5ddf011c901f012c902f018c903f00fbf0081296bbf0082286bbf0082256bbf0082266bbf0082276b643eade50f2901d005ad0117f002e63e063d263ea63da53e0a692c8506bf00802c853dbf01802c1004e606297f853ea2000486406bbf02832138e9fb8d0017bf0383218d0617bf0483218d0717a20000bf009020c9fff03bcd2e17d01bbf019020cd2f17d012bf029020cd3017d009bf039020cd0217f006e8e8e8e880d2ad2e1738e9fb8d0017ad2f178d0617ad30178d07176b"
   }
  ]
 }

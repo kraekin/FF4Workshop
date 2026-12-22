@@ -12,10 +12,12 @@ from ff4workshop.model.maps import (
     GameMap,
     MapObject,
     Npc,
+    world_of,
 )
 from ff4workshop.services.chest_numbers import ChestNumbers
 from ff4workshop.services.events import Events
 from ff4workshop.services.maps import WORLD_LAYOUTS, Maps
+from ff4workshop.services.ways_out import Entrance, leads_elsewhere
 
 _NAMES = {Chest: "chest", Door: "door"}
 _TABLES = (
@@ -92,6 +94,8 @@ def _problems(maps: Maps, game_map: GameMap) -> Iterator[Problem]:
         text = _wrong_place(game_map, item, runs, count)
         if text is None and isinstance(item, Door):
             text = _wrong_door(maps, item)
+            if text is None and not maps.session.expanded:
+                text = about_way_out(maps, game_map.number, item) or None
         if text:
             yield Problem(game_map.number, item.x, item.y, text)
     if game_map.world is not None:
@@ -117,6 +121,20 @@ def _wrong_events(maps: Maps, game_map: GameMap) -> Iterator[Problem]:
     for script in events.on_map(game_map):
         if any(events.needs_room(clause.event) for clause in script.clauses):
             yield Problem(game_map.number, script.source.x, script.source.y, NEEDS_ROOM)
+
+
+def about_way_out(maps: Maps, number: int, door: Door) -> str:
+    """What to know about leaving a room, if its doors lead to another entrance than this one."""
+    world = world_of(number)
+    if world is None or door.to_map is None:
+        return ""
+    place = leads_elsewhere(maps.session, Entrance((world, door.x, door.y), door.to_map))
+    if place is None:
+        return ""
+    room = f"The way out of {maps.name(door.to_map)} leads to {place[1]}, {place[2]}"
+    if maps.session.expanded:
+        return f"{room}, but whoever comes in here comes out here again."
+    return f"{room}, not back here. The 2 MB ROM solves this. See File > Room in the ROM"
 
 
 def _wrong_door(maps: Maps, door: Door) -> str | None:

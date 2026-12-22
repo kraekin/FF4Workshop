@@ -2,7 +2,7 @@
 ; Assemble with: uv run python tools/assemble_patches.py
 ;
 ; Bank  Holds                               Pointers  Data
-; $20   Code below
+; $20   Code below, and at $9000 the entrances to remember
 ; $21   Chests, doors and triggers          $8000     $8300
 ; $22   NPC placement                       $8000     $8300
 ; $23   NPC scripts                         $8000     $8400
@@ -29,6 +29,7 @@ lorom
 
 !MapTextLow = $288000
 !MapTextHigh = $298000
+!WaysBack = $209000             ; world + $FB, X, Y, map. Ends with $FF.
 
 ; Triggers. Only the bank changes.
 org $0096C3 : lda.l $218300,x
@@ -49,9 +50,14 @@ org $009A6F : lda.l $218302,x
 org $009A7A : lda.l $218303,x
 org $009A83 : lda.l $218303,x
 org $009A92 : lda.l $218304,x
-org $009AAC : lda.l $218302,x
-org $009AB6 : lda.l $218303,x
-org $009ABD : lda.l $218304,x
+
+; A door to a world map leads to one fixed place. LeaveRoom reads it, but takes the party
+; back to where it came in if that entrance is in the list at WaysBack.
+org $009AC4
+AfterLeaving:
+org $009AAC
+        jsl     LeaveRoom
+        bra     AfterLeaving
 
 ; Triggers on the world maps.
 org $009B7E : lda.l $2B8000,x
@@ -281,4 +287,49 @@ FindLayout:
         sta     $3E
         ldx.w   #$0400
         stx     $40
+        rtl
+
+; Takes the place of a door's record in X. The first three bytes of the way back, at $172E,
+; are where the party last left a world map, and $1702 is the room it is leaving now.
+LeaveRoom:
+        lda.l   $218302,x
+        sec
+        sbc     #$FB
+        sta     $1700
+        lda.l   $218303,x
+        sta     $1706
+        lda.l   $218304,x
+        sta     $1707
+        ldx.w   #$0000
+.next
+        lda.l   !WaysBack,x
+        cmp     #$FF
+        beq     .done
+        cmp     $172E
+        bne     .skip
+        lda.l   !WaysBack+1,x
+        cmp     $172F
+        bne     .skip
+        lda.l   !WaysBack+2,x
+        cmp     $1730
+        bne     .skip
+        lda.l   !WaysBack+3,x
+        cmp     $1702
+        beq     .found
+.skip
+        inx
+        inx
+        inx
+        inx
+        bra     .next
+.found
+        lda     $172E
+        sec
+        sbc     #$FB
+        sta     $1700
+        lda     $172F
+        sta     $1706
+        lda     $1730
+        sta     $1707
+.done
         rtl

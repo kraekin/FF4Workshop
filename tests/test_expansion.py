@@ -21,6 +21,7 @@ from ff4workshop.rom.space import (
     EXPANDED_SIZE,
     MOVED,
     TEST_BANK,
+    WAYS_BACK,
     pool_of,
 )
 from ff4workshop.services.bps import apply_patch
@@ -114,6 +115,7 @@ def test_nothing_overlaps_and_the_test_bank_is_free(built):
                 for p in pool.parts
                 if p.pointers
             ]
+    places.append(WAYS_BACK)
     places.sort(key=lambda place: place.start)
     for first, second in zip(places, places[1:], strict=False):
         assert first.stop <= second.start

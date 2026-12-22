@@ -233,19 +233,24 @@ def test_a_new_town_entrance(window, monkeypatch):
     def choose(dialog):
         assert not dialog.list._items.keys() & {OVERWORLD, UNDERGROUND, MOON}
         dialog.list.select(KAIPO)
-        dialog._clicked(16, 28)
+        dialog._clicked(15, 30)
         return DoorDialog.DialogCode.Accepted
 
     monkeypatch.setattr(DoorDialog, "exec", choose)
     view.objects.add(Door, 95, 165)
     door = view.canvas.selected_object
-    assert (door.x, door.y, door.to_map, door.to_x, door.to_y) == (95, 165, KAIPO, 16, 28)
+    assert (door.x, door.y, door.to_map, door.to_x, door.to_y) == (95, 165, KAIPO, 15, 30)
     tile = view.scene.map.layer1[165 * 256 + 95]
     assert view.scene.flags[tile].raw != view.scene.flags[WATER].raw
     form = view.bottom.object_form
     assert form.place_x.maximum() == 255
     form.place_x.setValue(97)
     assert view.canvas.selected_object.x == 97
+    # The town has another entrance, and only the larger ROM can tell which one was used.
+    assert "not back here" in form.problem.text() and not form.door.way_out.text()
+    window.session.set_expanded(True)
+    view.objects.move(98, 165)
+    assert not form.problem.text() and "comes out here again" in form.door.way_out.text()
 
 
 def test_dragging_an_entrance(window):
@@ -262,6 +267,8 @@ def test_dragging_an_entrance(window):
         assert canvas.selected_object.x == door.x + step
     QTest.mouseRelease(target, LEFT, pos=at(3))
     assert any((o.x, o.y) == (door.x + 3, door.y) for o in view.scene.map.objects)
+    assert window.statusBar().currentMessage() == "The way out moved along: Kaipo"
+    assert not view.bottom.object_form.door.way_out.text()
     window.undo.trigger()
     assert not window.session.changed_tables()
 

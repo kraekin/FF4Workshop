@@ -22,6 +22,7 @@ from ff4workshop.services.maps import Maps, trigger_table
 from ff4workshop.services.painting import LAYER1
 from ff4workshop.services.records import CHEST, NpcRecord
 from ff4workshop.services.routes import beside
+from ff4workshop.services.ways_out import Entrance, WayOut, following
 
 MOST_CHARACTERS = 12
 """The game has memory for twelve characters on a map. (InitNPCs, ReloadNPCs)"""
@@ -120,11 +121,33 @@ class ObjectEditor:
 
     # Changing
 
-    def move(self, number: int, item: MapObject, x: int, y: int) -> None:
+    def move(self, number: int, item: MapObject, x: int, y: int) -> list[int]:
+        """Move something. Return the maps whose ways out moved along with an entrance."""
         if isinstance(item, Npc):
             self.change(number, item, self.npc_record.change(item.raw, x=x, y=y), "Move")
-        else:
-            self.change(number, item, records.at(item.raw, x, y, number), "Move")
+            return []
+        record = records.at(item.raw, x, y, number)
+        world, found = world_of(number), []
+        if world is not None and isinstance(item, Door):
+            found = following(self.session, Entrance((world, item.x, item.y), item.to_map))
+        with self.session.step(f"Move {NAMES[type(item)]}", number):
+            self.change(number, item, record, "Move")
+            for way in found:
+                self._lead_out(way, x + way.to[1] - item.x, y + way.to[2] - item.y, (x, y))
+        return sorted({way.map for way in found})
+
+    def _lead_out(self, way: WayOut, x: int, y: int, entrance: tuple[int, int]) -> None:
+        """Make a way out lead to another place, or onto the entrance if nobody can stand there."""
+        world = self.maps.get(FIRST_WORLD_MAP + way.to[0])
+        possible = world.grid.contains(x, y)
+        if possible:
+            flags = self.maps.tile_flags(world.graphics)[world.layer1[world.grid.cell(x, y)]]
+            possible = flags.walkable and not flags.trigger
+        if not possible:
+            x, y = entrance
+        found = self._records(way.map)
+        found[way.index] = found[way.index][:3] + bytes((x, y))
+        self._store(way.map, found)
 
     def change(self, number: int, item: MapObject, record: bytes, verb: str = "Change") -> None:
         """Replace a record. It keeps its place, so a chest stays a chest."""

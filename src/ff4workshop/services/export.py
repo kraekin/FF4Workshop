@@ -20,9 +20,10 @@ from ff4workshop.rom.checksum import (
     checksum_bytes,
     has_valid_checksum,
 )
-from ff4workshop.rom.space import EXPANDED_SIZE, MOVED, Part, Pool, pool_of, pools
+from ff4workshop.rom.space import EXPANDED_SIZE, MOVED, WAYS_BACK, Part, Pool, pool_of, pools
 from ff4workshop.schema.tables import Table
 from ff4workshop.services.bps import apply_patch, create_patch
+from ff4workshop.services.ways_out import remembered_table
 
 _FILLER = 0xFF
 
@@ -130,6 +131,10 @@ def _expand(session: Session, writer: _Writer) -> None:
         if writer.data[change.offset : end] != change.before:
             raise ExportError(f"The code at 0x{change.offset:X} is not what it should be")
         writer.write(change.offset, change.after, "Expansion code")
+    ways_back = remembered_table(session) + bytes([_FILLER])
+    if len(ways_back) > len(WAYS_BACK):
+        raise ExportError("There are too many second entrances on the world maps")
+    writer.write(WAYS_BACK.start, ways_back, "Second entrances")
     for pool in MOVED:
         for key in pool.tables:
             if pointers := session.table(key).pointers:

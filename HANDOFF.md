@@ -1,6 +1,6 @@
 # Handoff
 
-Written after M9 (done before M8), 2026-12-22. Rewrite this file after every milestone.
+Written after the M7 fixes that followed M9, 2026-12-22. Rewrite this file after every milestone.
 
 ## Where things stand
 The editor paints all 383 field maps and the three world maps, changes map properties, tile
@@ -13,7 +13,6 @@ use a 2 MB ROM. Event scripts are only shown. Nothing has been pushed; no GitHub
     uv run python tools/build_app.py        (makes build/FF4Workshop.exe)
 
 ## What the user has decided
-
 - US 1.1 ROM only. GPL-3.0, so the disassembly's definitions can be adapted.
 - Main window layout as drawn in PLAN.md, with stacked right panels. Optional 2 MB ROM.
 - They do all gameplay testing, and it must be quick to reach anything. One single exe.
@@ -38,6 +37,8 @@ use a 2 MB ROM. Event scripts are only shown. Nothing has been pushed; no GitHub
 **World maps** are maps 512 to 514 everywhere. `GameMap.grid` gives the size of any map.
 - `world_*.py` in `services/` and `ui/` are only for them. Functions about map properties or
   characters do not work for them, so check `game_map.world`.
+- `ways_out.py`: doors from rooms to a world have a fixed place. They move with their entrance,
+  and the 2 MB ROM remembers which of two entrances was used.
 
 **Text:**
 - `model/texts.py` names a text. `services/texts.py` reads, checks and writes it. Its undo
@@ -62,12 +63,12 @@ use a 2 MB ROM. Event scripts are only shown. Nothing has been pushed; no GitHub
 - All 176 stored tables rebuild exactly. In the simulator (`tests/cpu.py`), the expanded ROM
   gives the original results for every layout, object, script and line.
 - `test_objects_game.py`, `test_worlds.py` and `test_texts.py` run the game's code on edits.
-- The user played every sheet up to M6, and all of it works. "A long scene" (M5) is to be
-  repeated: it started without the SandRuby, which is fixed.
+- The user played M3 to M6 and M9: all works. M7: leaving towns was wrong, fixed since. "A long
+  scene" (M5) is to be repeated: it started without the SandRuby, which is fixed.
 
 ## Next
-Wait for the user's M7 and M9 results. Then M8, the first alpha: see PLAN.md. The prophecy,
-the credits and menu labels cannot be edited yet; M9 left them out.
+Wait for the seven M7 checks. Then M8, the first alpha: see PLAN.md. The prophecy, the credits
+and menu labels cannot be edited yet; M9 left them out.
 
 ## Watch out for
 - In the 1 MB ROM, layout 255 of the first half and 127 of the second must stay unused.

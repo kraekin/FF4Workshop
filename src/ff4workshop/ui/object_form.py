@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, grid_of, is_high
 from ff4workshop.services import records
-from ff4workshop.services.checks import Problem
+from ff4workshop.services.checks import Problem, about_way_out
 from ff4workshop.services.details import describe, title_of
 from ff4workshop.services.events import Events
 from ff4workshop.services.object_editing import guard_battle
@@ -115,6 +115,9 @@ class DoorForm(QWidget):
         self._form.addRow("Leads to", self.target)
         self._form.addRow("Arrives at", self.arrival)
         self._form.addRow("Facing", self.facing)
+        self.way_out = mark(QLabel(wordWrap=True), role="hint")
+        self.way_out.setTextFormat(Qt.TextFormat.PlainText)
+        self._form.addRow(self.way_out)
         row = set_margins(QHBoxLayout(), 0, M)
         row.addWidget(self.choose)
         row.addWidget(self.open)
@@ -130,6 +133,12 @@ class DoorForm(QWidget):
         self._form.setRowVisible(self.facing, door.facing is not None)
         if door.facing:
             self.facing.setCurrentIndex(door.facing.value)
+        maps = self._tools.editor.maps
+        # In the original size this is a problem, which is shown above the form.
+        expanded = maps.session.expanded
+        way_out = about_way_out(maps, self._tools.number, door) if expanded else ""
+        self.way_out.setText(way_out)
+        self._form.setRowVisible(self.way_out, bool(way_out))
         self.open.setEnabled(self._target is not None)
         self.open.setToolTip(
             "You can also double-click the door on the map"

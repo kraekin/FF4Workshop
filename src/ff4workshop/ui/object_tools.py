@@ -157,11 +157,15 @@ class ObjectTools(QObject):
             self._move(self._view.scene.map, item, x, y)
 
     def _move(self, game_map: GameMap, item: MapObject, x: int, y: int) -> None:
-        cells = self.tiles.moving(game_map, item, x, y)
+        cells, followed = self.tiles.moving(game_map, item, x, y), []
         self._do(
-            f"Move {NAMES[type(item)]}", lambda: self.editor.move(self.number, item, x, y),
+            f"Move {NAMES[type(item)]}",
+            lambda: followed.extend(self.editor.move(self.number, item, x, y)),
             cells, people=isinstance(item, Npc),
         )  # fmt: skip
+        if followed:
+            names = ", ".join(map(self.editor.maps.name, followed))
+            self.hint.emit(f"The way out moved along: {names}")
 
     def change(self, record: bytes) -> None:
         """Give the selected thing other bytes."""
