@@ -33,6 +33,8 @@ class MapCanvas(QAbstractScrollArea):
     dragged = Signal(int, int)
     """The mouse moved to another tile with the left button down. It may be off the map."""
     released = Signal()
+    clicked_outside = Signal()
+    """A click next to the map, where there are no tiles."""
     double_clicked = Signal(int, int)
     menu_wanted = Signal(int, int, QPoint)
     """A right click on a tile, and where on the screen it was."""
@@ -234,9 +236,12 @@ class MapCanvas(QAbstractScrollArea):
             bars = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
             self._drag = (point, bars)
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
-        elif event.button() == Qt.MouseButton.LeftButton and (cell := self.cell_at(point)):
-            self._pressed = cell
-            self.clicked.emit(*cell)
+        elif event.button() == Qt.MouseButton.LeftButton:
+            if cell := self.cell_at(point):
+                self._pressed = cell
+                self.clicked.emit(*cell)
+            else:
+                self.clicked_outside.emit()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         point = event.position().toPoint()

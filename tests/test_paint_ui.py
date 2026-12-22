@@ -118,21 +118,126 @@ def test_escape_takes_back_an_unfinished_stroke(window):
     assert not window.undo.isEnabled()
 
 
-def test_copy_and_paste(window):
-    painter = window.view.painter
-    painter.set_tool(Tool.SELECT)
+def key(window, *args):
+    """Press a key as the user would, through the window's shortcuts."""
+    window.activateWindow()
+    QTest.keyClick(window, *args)
+    QApplication.processEvents()
+
+
+def assert_pasted(before: bytes, after: bytes, source, target, size) -> None:
+    (sx, sy), (tx, ty), (width, height) = source, target, size
+    expected = bytearray(before)
+    for row in range(height):
+        start = (sy + row) * 32 + sx
+        at = (ty + row) * 32 + tx
+        expected[at : at + width] = before[start : start + width]
+    assert after == expected
+
+
+def test_copy_then_click_then_paste(window):
+    painter, control = window.view.painter, Qt.KeyboardModifier.ControlModifier
     drag(window, (7, 9), (10, 12))
     assert painter.selection == (7, 9, 4, 4)
     before = layer(window)
-    window.paint_bar.copy.trigger()
-    window.paint_bar.paste.trigger()
-    assert painter.tool is Tool.PENCIL
+    key(window, Qt.Key.Key_C, control)
+    assert "Copied 4 by 4" in window.statusBar().currentMessage()
     drag(window, (20, 20))
-    after = layer(window)
-    for row in range(4):
-        source = (9 + row) * 32 + 7
-        assert after[(20 + row) * 32 + 20 :][:4] == before[source : source + 4]
+    assert painter.selection == (20, 20, 4, 4)
+    assert layer(window) == before
+    key(window, Qt.Key.Key_V, control)
+    assert painter.tool is Tool.SELECT
+    once = layer(window)
+    assert_pasted(before, once, (7, 9), (20, 20), (4, 4))
     assert_shown(window)
+    # The box can go straight to the next place. Near the edge it stays whole.
+    drag(window, (31, 2))
+    assert painter.selection == (28, 2, 4, 4)
+    key(window, Qt.Key.Key_V, control)
+    assert layer(window) != once
+    window.undo.trigger()
+    assert layer(window) == once
+    window.undo.trigger()
+    assert layer(window) == before
+    assert_shown(window)
+
+
+def test_dragging_after_a_copy_selects_a_new_area(window):
+    painter = window.view.painter
+    drag(window, (7, 9), (10, 12))
+    window.paint_bar.copy.trigger()
+    drag(window, (2, 2), (3, 6))
+    assert painter.selection == (2, 2, 2, 5)
+    drag(window, (12, 12))
+    assert painter.selection == (12, 12, 1, 1)
+    # Pasting into a single tile starts there, and shows what was filled.
+    window.paint_bar.paste.trigger()
+    assert painter.selection == (12, 12, 4, 4)
+
+
+def test_pasting_on_another_map(window):
+    painter, other = window.view.painter, 1
+    drag(window, (7, 9), (10, 12))
+    copied = painter.selected_pattern().layers[0][1]
+    window.paint_bar.copy.trigger()
+    window.view.open_map(other)
+    assert painter.selection is None
+    drag(window, (3, 3))
+    window.paint_bar.paste.trigger()
+    tiles = layer(window, other)
+    assert b"".join(tiles[y * 32 + 3 : y * 32 + 7] for y in range(3, 7)) == copied
+
+
+def test_pasting_both_layers_asks_about_the_shared_one(window, monkeypatch):
+    monkeypatch.setattr(map_view, "ask_shared", lambda *args: None)
+    drag(window, (7, 9), (10, 12))
+    window.paint_bar.both.setChecked(True)
+    window.paint_bar.copy.trigger()
+    before = window.view.editor.layers(OWN)
+    drag(window, (20, 20))
+    window.paint_bar.paste.trigger()
+    assert window.view.editor.layers(OWN) == before
+    monkeypatch.setattr(map_view, "ask_shared", lambda *args: SEPARATE)
+    window.paint_bar.paste.trigger()
+    assert_pasted(before[LAYER1], layer(window), (7, 9), (20, 20), (4, 4))
+    assert_pasted(before[LAYER2], layer(window, which=LAYER2), (7, 9), (20, 20), (4, 4))
+    assert_shown(window)
+
+
+def test_pasting_with_the_pencil(window):
+    painter = window.view.painter
+    drag(window, (7, 9), (10, 12))
+    before = layer(window)
+    window.paint_bar.copy.trigger()
+    painter.set_tool(Tool.PENCIL)
+    window.paint_bar.paste.trigger()
+    assert layer(window) == before
+    drag(window, (20, 20))
+    assert_pasted(before, layer(window), (7, 9), (20, 20), (4, 4))
+
+
+@pytest.mark.parametrize("way", ("button", "ctrl+d", "escape", "outside"))
+def test_deselecting(window, way):
+    painter, bar = window.view.painter, window.paint_bar
+    assert not bar.deselect.isEnabled()
+    drag(window, (7, 9), (10, 12))
+    bar.copy.trigger()
+    assert bar.deselect.isEnabled()
+    if way == "button":
+        bar.widgetForAction(bar.deselect).click()
+    elif way == "ctrl+d":
+        key(window, Qt.Key.Key_D, Qt.KeyboardModifier.ControlModifier)
+    elif way == "escape":
+        key(window, Qt.Key.Key_Escape)
+    else:
+        canvas = window.view.canvas
+        canvas.set_zoom(1)
+        QTest.mouseClick(canvas.viewport(), LEFT, pos=canvas._origin() - QPoint(5, 5))
+    assert painter.selection is None and window.view.canvas._selection is None
+    assert not bar.deselect.isEnabled() and not bar.copy.isEnabled()
+    # The next click selects one tile again.
+    drag(window, (5, 5))
+    assert painter.selection == (5, 5, 1, 1)
 
 
 def test_picking_and_filling(window):

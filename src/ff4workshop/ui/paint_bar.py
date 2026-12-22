@@ -9,7 +9,7 @@ from ff4workshop.ui.kit import M
 from ff4workshop.ui.painter import Painter, Tool
 
 _TOOLS = (
-    (Tool.SELECT, "S", "Select an area to copy, or a tile to see what it does"),
+    (Tool.SELECT, "S", "Drag to select an area, or click a tile to see what it does"),
     (Tool.PENCIL, "P", "Paint with the chosen tiles"),
     (Tool.RECTANGLE, "R", "Drag to fill a rectangle"),
     (Tool.FILL, "F", "Fill connected tiles that are the same. With Shift, all of them"),
@@ -48,6 +48,7 @@ class PaintBar(QToolBar):
         self.addSeparator()
         self.copy = self._add("Copy", QKeySequence.StandardKey.Copy, "", painter.copy)
         self.paste = self._add("Paste", QKeySequence.StandardKey.Paste, "", painter.paste)
+        self.deselect = self._add("Deselect", "Ctrl+D", "", painter.deselect)
         self.both = QCheckBox("Both layers")
         self.both.setToolTip("Copy, and save stamps, from both layers at once")
         self.both.toggled.connect(self._set_both)
@@ -100,6 +101,13 @@ class PaintBar(QToolBar):
         self.copy.setEnabled(on and selected)
         self.copy.setToolTip("Copy (Ctrl+C)" if selected else "Select part of the map first")
         self.paste.setEnabled(on and painter.clipboard is not None)
-        self.paste.setToolTip(
-            "Paint with what you copied (Ctrl+V)" if painter.clipboard else "Copy something first"
+        if not painter.clipboard:
+            self.paste.setToolTip("Copy something first")
+        elif painter.pastes_in_place:
+            self.paste.setToolTip("Paste into the selected area (Ctrl+V)")
+        else:
+            self.paste.setToolTip("Paint with what you copied (Ctrl+V)")
+        self.deselect.setEnabled(on and selected)
+        self.deselect.setToolTip(
+            "Select nothing (Ctrl+D or Esc)" if selected else "Nothing is selected"
         )

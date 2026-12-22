@@ -94,6 +94,7 @@ class MapView(QWidget):
         self.canvas.clicked.connect(self._cell_clicked)
         self.canvas.dragged.connect(self._dragged)
         self.canvas.released.connect(self.painter.release)
+        self.canvas.clicked_outside.connect(self.painter.deselect)
         self.canvas.double_clicked.connect(self._cell_double_clicked)
         self.painter.changed.connect(self._painter_changed)
         self.painter.edited.connect(self._edited)

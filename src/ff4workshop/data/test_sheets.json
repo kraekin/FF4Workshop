@@ -5,7 +5,7 @@
     "expect": "First paint in Kaipo with the pencil, rectangle and fill, on layer 1 near the middle of town. Then start this check: the town looks the same in the game as in the editor. Blocked tiles block you.",
     "start": {"point": "Baron as a Paladin", "tile": [2, 16, 21]}},
    {"id": "m4/copy", "name": "Copy and paste",
-    "expect": "First select a house in Kaipo with S, press Ctrl+C, then Ctrl+V, and click to paste it somewhere. The new door is marked in red, because no door leads anywhere from there yet. Then start this check: both houses look the same. Do not enter the new one.",
+    "expect": "First drag over a house in Kaipo with the Select tool and press Ctrl+C. Click somewhere else to move the box there, then press Ctrl+V. The new door is marked in red, because no door leads anywhere from there yet. Then start this check: both houses look the same. Do not enter the new one.",
     "start": {"point": "Baron as a Paladin", "tile": [2, 16, 21]}},
    {"id": "m4/undo", "name": "Undo everything",
     "expect": "First press Ctrl+Z until nothing is left to undo. The map in the editor goes back step by step. Then start this check: Kaipo is as it always was.",

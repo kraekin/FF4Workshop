@@ -206,9 +206,15 @@ class MainWindow(QMainWindow):
         self.addToolBar(self.paint_bar)
         self.edit_menu.addSeparator()
         self.edit_menu.addActions(
-            [self.paint_bar.copy, self.paint_bar.paste, self.paint_bar.select_all]
+            [
+                self.paint_bar.copy,
+                self.paint_bar.paste,
+                self.paint_bar.select_all,
+                self.paint_bar.deselect,
+            ]
         )
         self.view.edited.connect(self._update)
+        self.view.painter.hint.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.view.layer_needed.connect(self._show_layer)
 
     def _show_layer(self, layer: int) -> None:
