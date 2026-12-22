@@ -53,9 +53,10 @@ in the window yet. Nothing has been pushed, and the GitHub repo has not been cre
   the main loop, and events and battles start. One event was followed until it ended.
 - Every story event can happen in the listed order, checked against its own switches.
 - The single exe starts, shows a map and closes.
+- The user played both test sheets on 2026-12-21, and all 35 checks work: the 12 for M3 and
+  all 23 story points. This included comparing some maps with the editor.
 
-**Not proven yet:** a test start in a real emulator, whether the drawing matches the game,
-an edited ROM in the game, and moving a table to new space.
+**Not proven yet:** an edited ROM in the game, and moving a table to new space.
 
 ## Next: M4
 
