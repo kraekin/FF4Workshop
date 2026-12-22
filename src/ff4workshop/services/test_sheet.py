@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 from importlib import resources
 
+from ff4workshop.services.sample_edits import sample
 from ff4workshop.services.saves import SavedGame
 from ff4workshop.services.story import StoryPoint
 from ff4workshop.services.testing import Options, Testing
@@ -18,7 +19,7 @@ class Check:
     name: str
     expect: str
     start: dict
-    """What to start: a tile, script, battle or story point."""
+    """What to start: a tile, script, battle or story point, with ready-made edits or not."""
 
     @property
     def map(self) -> int | None:
@@ -63,6 +64,8 @@ def _story_sheet(testing: Testing) -> Sheet:
 def build(testing: Testing, check: Check, point: StoryPoint | SavedGame | None = None) -> bytes:
     """Make the test ROM for a check."""
     start = check.start
+    if "edit" in start:
+        testing = testing.with_maps(sample(testing.session, start["edit"]))
     name = start.get("point") or start.get("story")
     if name:
         point = next(p for p in testing.story.points if p.name == name)

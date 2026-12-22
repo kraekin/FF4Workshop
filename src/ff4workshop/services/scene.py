@@ -4,6 +4,8 @@ The game draws, from back to front: the back parts of layer 2 and layer 1, chara
 then the front parts of layer 2 and layer 1. Each part is one picture here.
 """
 
+from dataclasses import replace
+
 from ff4workshop.model.maps import GameMap, Npc
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.sprites import SpriteImage, Sprites
@@ -13,16 +15,22 @@ CELLS = 32
 SIZE = CELLS * 16
 
 BACK2, BACK1, FRONT2, FRONT1 = range(4)
+PARTS = ((BACK1, FRONT1), (BACK2, FRONT2))
+"""The two pictures of layer 1, then of layer 2."""
 
 
 class Scene:
     def __init__(self, maps: Maps, game_map: GameMap) -> None:
         self.map = game_map
+        self._maps = maps
+        self._sources = self._read_sources()
         self.tiles = TileSet(maps.session, game_map.graphics, game_map.palette)
         self.flags = maps.tile_flags(game_map.graphics)
         self._sprites = Sprites(maps.session)
         self.sprite_colours = self._sprites.colours(game_map.npc_palettes)
         self.time = 0
+        self.revision = 0
+        """Goes up when animation changes the pictures or colours."""
         layers = (game_map.layer2, game_map.layer1)
         self.pictures = [
             _compose(layer, sheet)
@@ -44,13 +52,41 @@ class Scene:
                     _paste(self.pictures[layer], at, self.tiles.behind[tile])
                     _paste(self.pictures[layer + 2], at, self.tiles.front[tile])
                 changed = changed or bool(places)
+            self.revision += changed
         colours = self.tiles.colours(time)
         if colours != self.colours:
             self.colours, changed = colours, True
+            self.revision += 1
         sprites = self._draw_sprites()
         if sprites != self.sprites:
             self.sprites, changed = sprites, True
         return changed or self.scrolls
+
+    def _read_sources(self) -> tuple[bytes, bytes]:
+        tables = ("mapTilesets", "mapTileProperties")
+        return tuple(self._maps.session.entries(key)[self.map.graphics] for key in tables)
+
+    def is_current(self) -> bool:
+        """False once the tileset has been edited."""
+        return self._sources == self._read_sources()
+
+    def layer(self, layer: int) -> bytes | None:
+        """The tiles of layer 1 (0) or layer 2 (1)."""
+        return self.map.layer2 if layer else self.map.layer1
+
+    def paint(self, layer: int, cells: dict[int, int]) -> bool:
+        """Put tiles on a layer. Return whether a character now looks different."""
+        tiles = bytearray(self.layer(layer))
+        for cell, tile in cells.items():
+            tiles[cell] = tile
+            at = cell // CELLS * 16 * SIZE + cell % CELLS * 16
+            back, front = PARTS[layer]
+            _paste(self.pictures[back], at, self.tiles.behind[tile])
+            _paste(self.pictures[front], at, self.tiles.front[tile])
+        self.map = replace(self.map, **{"layer2" if layer else "layer1": bytes(tiles)})
+        self._moving[1 - layer] = _places(bytes(tiles), self.tiles.animated)
+        before, self.sprites = self.sprites, self._draw_sprites()
+        return before != self.sprites
 
     @property
     def scrolls(self) -> bool:
@@ -64,7 +100,7 @@ class Scene:
             return 0, 0
         motion = self.map.layer2_motion
         distance = self.time // (1, 8, 2, 1)[motion >> 6]
-        # The view moves up, right, down or left, so the picture moves the other way.
+        # The picture moves up, right, down or left. (HorzMoveRateTbl and VertMoveRateTbl)
         x, y = ((0, -1), (1, 0), (0, 1), (-1, 0))[motion >> 4 & 3]
         return x * distance % SIZE, y * distance % SIZE
 

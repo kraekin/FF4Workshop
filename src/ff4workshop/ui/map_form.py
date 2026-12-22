@@ -1,0 +1,220 @@
+"""Editing a map's own properties, and which layouts it shares."""
+
+from collections.abc import Callable
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QPushButton,
+    QScrollArea,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ff4workshop.model.maps import GameMap
+from ff4workshop.services.details import describe_map
+from ff4workshop.services.map_choices import MOTIONS, choices, motion_choice
+from ff4workshop.services.map_editing import LAYER_NAMES, MapEditor
+from ff4workshop.services.maps import Maps
+from ff4workshop.services.painting import LAYER1, LAYER2
+from ff4workshop.ui.kit import L, M, mark, set_margins
+from ff4workshop.ui.side_panels import Technical
+
+Apply = Callable[[Callable[[], None]], None]
+_COMBOS = (
+    ("title", "Title"),
+    ("song", "Music"),
+    ("graphics", "Tileset"),
+    ("palette", "Colours"),
+    ("battleBackground", "Battles in"),
+)
+_CHECKS = (
+    # Key, bit within the value, text, on when the bit is 0.
+    ("hideTitle", 0, "Show the title on arrival", True),
+    ("spellFlags", 0, "Warp spell works", False),
+    ("spellFlags", 1, "Exit spell works", False),
+    ("addition", 0, "Layer 2 is see-through", False),
+    ("passableFill", 0, "Block walking off the map", False),
+    ("battleBackgroundPalette", 0, "Other colours in battles", False),
+)
+
+
+def narrow_combo() -> QComboBox:
+    """A list that may be narrower than its longest name."""
+    combo = QComboBox()
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(8)
+    return combo
+
+
+class LayoutRow(QWidget):
+    """Says who else uses a layout, and offers a separate copy."""
+
+    separate = Signal(int)
+    open_map = Signal(int)
+
+    def __init__(self, layer: int) -> None:
+        super().__init__()
+        self._layer = layer
+        self.uses = QToolButton(popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.uses.setMenu(QMenu(self.uses))
+        self.button = QPushButton()
+        self.button.clicked.connect(lambda: self.separate.emit(self._layer))
+        row = set_margins(QHBoxLayout(self), 0, M)
+        row.addWidget(self.uses)
+        row.addWidget(self.button)
+        row.addStretch(1)
+
+    def load(self, maps: Maps, editor: MapEditor, game_map: GameMap, present: bool) -> None:
+        uses = editor.uses(game_map.number, self._layer) if present else []
+        others = [use for use in uses if (use.map, use.layer) != (game_map.number, self._layer)]
+        self.uses.setVisible(bool(others))
+        self.uses.setText(f"Shared by {len(uses)}")
+        self.uses.setToolTip("Painting on this layer changes all of these. Click to see them.")
+        menu = self.uses.menu()
+        menu.clear()
+        for use in others:
+            action = menu.addAction(f"{maps.name(use.map)}, {LAYER_NAMES[use.layer]}")
+            action.triggered.connect(lambda _, number=use.map: self.open_map.emit(number))
+        self.button.setText("Separate copy" if present else "Add layer")
+        self.button.setEnabled(bool(others) or not present)
+        self.button.setToolTip(
+            "Only this map uses this layout"
+            if present and not others
+            else "Give this map its own copy, so that painting changes no other map"
+            if present
+            else "Give this map a layer 2, filled with the first tile"
+        )
+
+
+class MapForm(QScrollArea):
+    open_map = Signal(int)
+
+    def __init__(self, apply: Apply) -> None:
+        super().__init__()
+        self._apply = apply
+        self._maps: Maps | None = None
+        self._editor: MapEditor | None = None
+        self._map: GameMap | None = None
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._build()
+
+    def _build(self) -> None:
+        body = QWidget()
+        layout = set_margins(QVBoxLayout(body), L, L)
+        self.name = mark(QLabel(wordWrap=True), role="heading")
+        self.name.setTextFormat(Qt.TextFormat.PlainText)
+        self.problems = mark(QLabel(wordWrap=True), role="error")
+        layout.addWidget(self.name)
+        layout.addWidget(self.problems)
+        form = set_margins(QFormLayout(), 0, M)
+        form.setHorizontalSpacing(L)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.combos: dict[str, QComboBox] = {}
+        for key, name in _COMBOS:
+            self.combos[key] = combo = narrow_combo()
+            combo.activated.connect(lambda index, key=key: self._set(key, index))
+            form.addRow(name, combo)
+        self.motion = narrow_combo()
+        self.motion.addItems([name for name, _ in MOTIONS])
+        self.motion.activated.connect(self._set_motion)
+        form.addRow("Layer 2", self.motion)
+        self.fill = QPushButton()
+        self.fill.setToolTip("The tile around the map. Click to use the tile you paint with.")
+        self.fill.clicked.connect(self._set_fill)
+        form.addRow("Outside", self.fill)
+        layout.addLayout(form)
+        checks = set_margins(QVBoxLayout(), 0, M)
+        self.checks: list[QCheckBox] = []
+        for place, (_, _, text, _) in enumerate(_CHECKS):
+            box = QCheckBox(text)
+            box.clicked.connect(lambda on, place=place: self._set_check(place, on))
+            self.checks.append(box)
+            checks.addWidget(box)
+        layout.addLayout(checks)
+        rows = set_margins(QFormLayout(), 0, M)
+        self.layouts = {}
+        for layer, name in ((LAYER1, "Layer 1"), (LAYER2, "Layer 2")):
+            self.layouts[layer] = row = LayoutRow(layer)
+            row.separate.connect(self._separate)
+            row.open_map.connect(self.open_map)
+            rows.addRow(name, row)
+        layout.addWidget(mark(QLabel("Layouts"), role="heading"))
+        layout.addLayout(rows)
+        self.technical = Technical()
+        layout.addWidget(self.technical)
+        layout.addStretch(1)
+        self.setWidget(body)
+        self.brush_tile: int | None = None
+
+    def set_project(self, maps: Maps, editor: MapEditor) -> None:
+        self._maps, self._editor = maps, editor
+        for key, combo in self.combos.items():
+            combo.clear()
+            combo.addItems(choices(maps, key))
+
+    def load(self, game_map: GameMap) -> None:
+        self._map = game_map
+        number, editor = game_map.number, self._editor
+        self.name.setText(game_map.name)
+        for key, combo in self.combos.items():
+            value = editor.property(number, key)
+            # A few unused maps have a title number past the end of the list.
+            combo.setCurrentIndex(value if value < combo.count() else -1)
+        bits = editor.property(number, "layer2Scroll") << 1
+        bits |= editor.property(number, "parallaxType") << 6
+        bits |= editor.property(number, "scrollDirection") << 4
+        self.motion.setCurrentIndex(motion_choice(bits))
+        self.motion.setEnabled(game_map.layer2 is not None)
+        self.motion.setToolTip("" if game_map.layer2 else "This map has no layer 2")
+        self.fill.setText(f"Tile {game_map.fill_tile}")
+        for box, (key, bit, _, inverted) in zip(self.checks, _CHECKS, strict=True):
+            box.setChecked(bool(editor.property(number, key) >> bit & 1) != inverted)
+        self.layouts[LAYER1].load(self._maps, editor, game_map, True)
+        self.layouts[LAYER2].load(self._maps, editor, game_map, game_map.layer2 is not None)
+        self.technical.set_rows(describe_map(self._maps, game_map).technical)
+        # Without layouts there is nothing to show, so the rest has no use yet.
+        used = game_map.layer1 is not None
+        for widget in (*self.combos.values(), self.fill, *self.checks, *self.layouts.values()):
+            widget.setEnabled(used)
+
+    def show_problems(self, count: int) -> None:
+        self.problems.setVisible(bool(count))
+        some = "A tile runs" if count == 1 else f"{count} tiles run"
+        self.problems.setText(
+            f"Marked in red: {some} a door, chest or event that is not there. The game would run "
+            "a wrong one. Paint another tile, or undo."
+        )
+
+    # Changing
+
+    def _set(self, key: str, value: int) -> None:
+        number = self._map.number
+        if value != self._editor.property(number, key):
+            self._apply(lambda: self._editor.set_property(number, key, value))
+
+    def _set_motion(self, index: int) -> None:
+        self._apply(lambda: self._editor.set_motion(self._map.number, MOTIONS[index][1]))
+
+    def _set_fill(self) -> None:
+        if self.brush_tile is not None:
+            self._set("fill", self.brush_tile)
+
+    def _set_check(self, place: int, on: bool) -> None:
+        key, bit, _, inverted = _CHECKS[place]
+        value = self._editor.property(self._map.number, key) & ~(1 << bit)
+        self._set(key, value | (on != inverted) << bit)
+
+    def _separate(self, layer: int) -> None:
+        number = self._map.number
+        if layer == LAYER2 and self._map.layer2 is None:
+            self._apply(lambda: self._editor.add_layer2(number))
+        else:
+            self._apply(lambda: self._editor.separate(number, layer))

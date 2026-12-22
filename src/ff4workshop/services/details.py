@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from ff4workshop.model.maps import Chest, Door, EventTrigger, GameMap, MapObject, TileFlags
+from ff4workshop.model.maps import Chest, Door, EventTrigger, GameMap, MapObject
 from ff4workshop.services.maps import WORLDS, Maps
 
 SPEEDS = ("Slow", "Normal", "Fast", "Very fast")
@@ -77,7 +77,7 @@ def describe_map(maps: Maps, game_map: GameMap) -> Details:
     rows = [
         ("In-game title", (game_map.title or "None") + hidden),
         ("Music", labels.song(game_map.song)),
-        ("Tileset", _tileset_name(maps, game_map.graphics)),
+        ("Tileset", tileset_name(maps, game_map.graphics)),
         ("Palette", labels.of("mapPalettes", game_map.palette)),
         ("Layer 2", _layer2(game_map)),
         ("Warp spell", "Works" if game_map.can_warp else "Blocked"),
@@ -93,36 +93,7 @@ def describe_map(maps: Maps, game_map: GameMap) -> Details:
     return Details(game_map.name, tuple(rows), technical)
 
 
-def describe_tile(tile: int, flags: TileFlags) -> Details:
-    walking = {
-        (True, True): "Yes, at both levels",
-        (True, False): "Yes, at the upper level",
-        (False, True): "Yes, at the lower level",
-        (False, False): "No",
-    }[flags.upper, flags.lower]
-    effects = [
-        name
-        for name, on in (
-            ("Bridge", flags.bridge),
-            ("Save point", flags.save_point),
-            ("Door", flags.door),
-            ("Hurts the party", flags.damage),
-            ("Hides characters on the lower level", flags.hides_sprite),
-            ("Hides feet", flags.hides_feet),
-            ("Goes back to the last map", flags.exit),
-            ("Can be reached across, like a counter", flags.through),
-            ("Random battles", flags.battles),
-            ("Runs a door or event", flags.trigger),
-        )
-        if on
-    ]
-    rows = (("Can be walked on", walking), ("Effects", "\n".join(effects) or "None"))
-    return Details(
-        f"Tile {tile}", rows, (("Tile", _number(tile)), ("Flags", flags.raw.hex(" ").upper()))
-    )
-
-
-def _tileset_name(maps: Maps, graphics: int) -> str:
+def tileset_name(maps: Maps, graphics: int) -> str:
     layout = maps.session.schema.tables["mapProperties"].layout["assembly"]["graphics"]
     return maps.labels.of(layout["stringTable"], graphics)
 
@@ -134,7 +105,7 @@ def _layer2(game_map: GameMap) -> str:
     if not motion & 0xC0:
         text = "Stays still"
     elif not motion & 0x06:
-        text = f"Drifts, view moving {_SCROLL[motion >> 4 & 3]}"
+        text = f"Drifts {_SCROLL[motion >> 4 & 3]}"
     else:
         text = {1: "Moves at half speed", 2: "Moves with layer 1", 3: "Moves at double speed"}[
             motion >> 6

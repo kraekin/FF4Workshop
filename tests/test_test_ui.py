@@ -5,7 +5,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QPoint, QSettings
+from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from ff4workshop.rom.address import to_offset
@@ -14,7 +14,6 @@ from ff4workshop.services.game_state import SIZE
 from ff4workshop.services.saves import checksum
 from ff4workshop.ui import tester as tester_module
 from ff4workshop.ui.battle_dialog import BattleDialog
-from ff4workshop.ui.kit import setup_app
 from ff4workshop.ui.main_window import MainWindow
 from ff4workshop.ui.map_view import EVENTS
 from ff4workshop.ui.sheet_window import SheetWindow
@@ -24,12 +23,7 @@ STATE = to_offset(0x209000)
 
 
 @pytest.fixture
-def window(rom, tmp_path, monkeypatch):
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    settings = str(tmp_path / "settings")
-    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, settings)
-    app = QApplication.instance() or QApplication([])
-    setup_app(app, org="Test", name="Test")
+def window(app, rom, tmp_path, monkeypatch):
     window = MainWindow()
     window.roms = []
     monkeypatch.setattr(

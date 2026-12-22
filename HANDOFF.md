@@ -1,12 +1,13 @@
 # Handoff
 
-Written after M3, 2026-12-21. Rewrite this file after every milestone.
+Written after M4, 2026-12-21. Rewrite this file after every milestone.
 
 ## Where things stand
 
-The editor shows all 383 field maps with objects and readable scripts, and starts the game
-in the user's emulator from any tile, script, battle or story point. Nothing can be edited
-in the window yet. Nothing has been pushed, and the GitHub repo has not been created.
+The editor paints all 383 field maps, changes map properties, tile properties and how tiles
+look, and starts the game in the user's emulator from any tile, script, battle or story
+point. Objects and scripts are only shown. The user has not played the M4 sheet yet.
+Nothing has been pushed, and there is no GitHub repo.
 
     uv run ff4workshop                      (reopens the last file)
     uv run ff4workshop edit <file> --map 44 --mode 3
@@ -21,7 +22,7 @@ in the window yet. Nothing has been pushed, and the GitHub repo has not been cre
 - Optional 2 MB expansion, because they want to add more than the original game had.
 - They do all gameplay testing, and it must be quick to reach anything.
 - Packaged builds are always one single exe.
-- FF5 editor code may be reused after a careful check. None has been used so far.
+- FF5 editor code may be reused after a careful check. None has been used.
 - First alpha once map editing is done. Commits use the GitHub no-reply email.
 
 ## How it fits together
@@ -32,6 +33,15 @@ in the window yet. Nothing has been pushed, and the GitHub repo has not been cre
 - `services/maps.py` makes a `GameMap`. `scene.py` draws it as pictures of colour numbers.
 - `services/events.py` turns scripts into sentences. `details.py` fills the details panel.
 - `ui/map_view.py` connects the panels. `ui/main_window.py` has menus and files.
+
+**Editing maps:**
+- `services/painting.py` works out which tiles change. `map_editing.py` puts them in the
+  project, and does properties, tilesets, shared layouts and separate copies.
+- `ui/painter.py` is the mouse: it paints on the `Scene` at once, and saves one undo step
+  on release. `MapPicture.paint` redraws only the changed area.
+- Every other change goes through `MapView.edit`, which calls `reload` to show the result.
+- `checks.py` finds trigger tiles without a trigger, compared with the original game.
+- `stamps.py` keeps stamps in the settings folder. `sample_edits.py` makes the sheet's edits.
 - `ui/kit.py` is the theme from the `pyside-gui` skill. Linting and formatting skip it.
 
 **Testing the game** (all in `services/` unless noted):
@@ -40,37 +50,30 @@ in the window yet. Nothing has been pushed, and the GitHub repo has not been cre
 - `routes.py` finds the doors that lead to a map, so that exits work during a test.
 - `test_rom.py` builds the temporary 2 MB ROM: saved game and code in bank `$20`, and three
   patched places in bank 0. `testing.py` has one method for each kind of test.
-- `saves.py` reads `.srm` files. `emulator.py` starts the emulator.
-- `test_sheet.py` and `data/test_sheets.json` hold the checks for each milestone.
-- `ui/tester.py` holds the options and starts tests. `ui/test_menu.py` opens the windows.
-- `tests/cpu.py` runs the game's code without pictures or sound, for automated tests. It is
-  not an emulator, and does not replace the user's testing.
+- `data/test_sheets.json` holds the checks. `ui/tester.py` has the options and starts tests.
+- `tests/cpu.py` runs the game's code for tests, without pictures or sound.
 
 ## What has been proven
 
 - All 175 stored tables rebuild exactly. 128 also decode and encode.
-- In the simulator, all 361 used maps start on the chosen tile, all 23 story points reach
-  the main loop, and events and battles start. One event was followed until it ended.
-- Every story event can happen in the listed order, checked against its own switches.
-- The single exe starts, shows a map and closes.
-- The user played both test sheets on 2026-12-21, and all 35 checks work: the 12 for M3 and
-  all 23 story points. This included comparing some maps with the editor.
+- The simulator runs the game's own layout loader: all 308 layouts, edited layouts and
+  layouts that moved because of an edit come out as the editor shows them.
+- All 11 ready-made M4 edits start in the simulator with the right tiles and properties.
+- Painting part of a map gives the same picture as drawing it all, on all 361 used maps.
+- The space meter equals the exported size, and too much data is refused.
+- The user played the M3 and story sheets on 2026-12-21, and all 35 checks work.
 
-**Not proven yet:** an edited ROM in the game, and moving a table to new space.
+**Not proven yet:** an edited ROM played by the user, and moving a table to new space.
 
-## Next: M4
+## Next: M5
 
-See PLAN.md. Add a "M4" sheet to `data/test_sheets.json`.
+See PLAN.md. Add a "M5" sheet at the top of `data/test_sheets.json`.
 
 ## Watch out for
 
-- The canvas redraws all 512 by 512 pixels on each animation step, about 8 ms at worst.
-  M4 needs painting to update only the changed tiles.
-- Maps are read when opened. After an edit or undo the view must load the map again.
+- Layout 255 of the first half and 127 of the second must stay unused: the game finds a
+  layout's end from the next pointer. Only 7 slots are free for maps 256 and up.
 - `Routes` keeps what it finds. Make a new `Testing` when doors or events can be edited (M6).
-- Story points leave out chests and shops. Users can import saves, but not build their own
-  points in the app.
-- A test battle replaces the opening scene in the test ROM, never in the project.
 - Set `FF4WORKSHOP_SETTINGS` to a folder to keep tests out of the user's settings.
 - `snap.py` changes folder, so give it the ROM's full path.
 - The packaged app's start file must not be called `ff4workshop.py`. It hides the package.

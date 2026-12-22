@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QWidget
 
 from ff4workshop.model.maps import Chest, Door, EventTrigger, MapObject, Npc
 from ff4workshop.services.scene import CELLS, SIZE, Scene
-from ff4workshop.ui.kit import COLORS
+from ff4workshop.ui.kit import ACCENT, COLORS
 from ff4workshop.ui.map_picture import MapPicture
 
 CELL = 16
@@ -30,6 +30,9 @@ class MapCanvas(QAbstractScrollArea):
     hovered = Signal(int, int)
     """The tile under the mouse, or -1, -1."""
     clicked = Signal(int, int)
+    dragged = Signal(int, int)
+    """The mouse moved to another tile with the left button down. It may be off the map."""
+    released = Signal()
     double_clicked = Signal(int, int)
     menu_wanted = Signal(int, int, QPoint)
     """A right click on a tile, and where on the screen it was."""
@@ -48,6 +51,12 @@ class MapCanvas(QAbstractScrollArea):
         self.show_grid = False
         self.selected_object: MapObject | None = None
         self.selected_cell: tuple[int, int] | None = None
+        self._selection: tuple[int, int, int, int] | None = None
+        self._problems: list[tuple[int, int]] = []
+        self._brush: QImage | None = None
+        self._show_brush = False
+        self._hover: tuple[int, int] | None = None
+        self._pressed: tuple[int, int] | None = None
         self._image: QImage | None = None
         self._walking: QImage | None = None
         self._show_walking = False
@@ -72,6 +81,30 @@ class MapCanvas(QAbstractScrollArea):
     def refresh(self) -> None:
         self._image = self.picture.draw() if self.picture else None
         self.viewport().update()
+
+    def paint(self, layer: int, cells: dict[int, int]) -> None:
+        """Change tiles in the picture. The project is changed separately."""
+        area = self.picture.paint(layer, cells)
+        self._walking = None
+        zoom, origin = self.zoom, self._origin()
+        view = QRect(area.topLeft() * zoom + origin, area.size() * zoom)
+        self.viewport().update(self.viewport().rect() if self._show_walking else view)
+
+    def set_selection(self, area: tuple[int, int, int, int] | None) -> None:
+        """Outline an area: x, y, width, height."""
+        self._selection = area
+        self.selected_cell = None
+        self.viewport().update()
+
+    def set_brush(self, image: QImage | None, shown: bool) -> None:
+        """Show what a click would paint, or only the tile it would start at."""
+        self._brush, self._show_brush = image, shown
+        self.viewport().update()
+
+    def set_problems(self, cells: list[tuple[int, int]]) -> None:
+        if cells != self._problems:
+            self._problems = cells
+            self.viewport().update()
 
     def set_option(self, name: str, on: bool) -> None:
         if self.picture:
@@ -202,6 +235,7 @@ class MapCanvas(QAbstractScrollArea):
             self._drag = (point, bars)
             self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
         elif event.button() == Qt.MouseButton.LeftButton and (cell := self.cell_at(point)):
+            self._pressed = cell
             self.clicked.emit(*cell)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
@@ -210,16 +244,39 @@ class MapCanvas(QAbstractScrollArea):
             start, bars = self._drag
             self.horizontalScrollBar().setValue(bars.x() + start.x() - point.x())
             self.verticalScrollBar().setValue(bars.y() + start.y() - point.y())
-        self.hovered.emit(*(self.cell_at(point) or (-1, -1)))
+        cell = self.cell_at(point)
+        if self._pressed and event.buttons() & Qt.MouseButton.LeftButton:
+            near = self._cell_near(point)
+            if near != self._pressed:
+                self._pressed = near
+                self.dragged.emit(*near)
+        self._set_hover(cell)
+        self.hovered.emit(*(cell or (-1, -1)))
+
+    def _cell_near(self, point: QPoint) -> tuple[int, int]:
+        """The tile at a point, counting on past the edges of the map."""
+        local, size = point - self._origin(), CELL * self.zoom
+        return local.x() // size, local.y() // size
+
+    def _set_hover(self, cell: tuple[int, int] | None) -> None:
+        if cell != self._hover:
+            self._hover = cell
+            if self._show_brush:
+                self.viewport().update()
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.MiddleButton:
             self._drag = None
             self.viewport().unsetCursor()
+        elif event.button() == Qt.MouseButton.LeftButton and self._pressed:
+            self._pressed = None
+            self.released.emit()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         cell = self.cell_at(event.position().toPoint())
         if event.button() == Qt.MouseButton.LeftButton and cell:
+            # Quick single clicks while painting arrive here too.
+            self._pressed = cell
             self.double_clicked.emit(*cell)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
@@ -227,6 +284,7 @@ class MapCanvas(QAbstractScrollArea):
             self.menu_wanted.emit(*cell, event.globalPos())
 
     def leaveEvent(self, event) -> None:  # noqa: N802
+        self._set_hover(None)
         self.hovered.emit(-1, -1)
 
     # Painting
@@ -251,8 +309,29 @@ class MapCanvas(QAbstractScrollArea):
             self._paint_grid(painter, target)
         if self.show_markers:
             self._paint_markers(painter)
-        if self.selected_cell:
+        for x, y in self._problems:
+            painter.setPen(QPen(QColor(COLORS["danger"]), 2))
+            painter.setBrush(QColor(229, 83, 75, 90))
+            painter.drawRect(self._cell_rect(x, y).adjusted(1, 1, -1, -1))
+        if self._show_brush and self._hover and not self._pressed:
+            self._paint_brush(painter)
+        if self._selection:
+            x, y, width, height = self._selection
+            first, last = self._cell_rect(x, y), self._cell_rect(x + width - 1, y + height - 1)
+            self._outline(painter, first.united(last))
+        elif self.selected_cell:
             self._outline(painter, self._cell_rect(*self.selected_cell))
+
+    def _paint_brush(self, painter: QPainter) -> None:
+        rect = self._cell_rect(*self._hover)
+        if self._brush:
+            rect.setSize(self._brush.size().toSizeF() * self.zoom)
+            painter.setOpacity(0.8)
+            painter.drawImage(rect, self._brush)
+            painter.setOpacity(1)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(QColor(ACCENT), 2))
+        painter.drawRect(rect)
 
     def _cell_rect(self, x: int, y: int) -> QRectF:
         origin, size = self._origin(), CELL * self.zoom

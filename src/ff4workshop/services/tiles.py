@@ -89,6 +89,18 @@ class TileSet:
             colours += first[row * 8 : row * 8 + 8] + second[row * 8 : row * 8 + 8]
         return colours
 
+    # Parts, for editing a tileset
+
+    @property
+    def graphic_count(self) -> int:
+        """How many 8 by 8 graphics the game loads for this tileset."""
+        loaded = _FOUR_BIT_TILES if self.graphics in _FOUR_BIT_SETS else _LOADED_TILES
+        return max(loaded, _ANIMATED_FIRST + _ANIMATED_COUNT) if self.graphics else loaded
+
+    def graphic(self, number: int, row: int) -> bytes:
+        """An 8 by 8 graphic in one of the 8 rows of colours."""
+        return b"".join(self._tiles[number]).translate(_PALETTE_ROWS[row])
+
     # Drawing
 
     def _draw(self, tile: int, priority: int) -> Rows:

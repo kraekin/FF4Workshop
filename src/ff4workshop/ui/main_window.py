@@ -22,9 +22,11 @@ from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
 from ff4workshop.services.export import export_patch, export_rom, space_report
-from ff4workshop.ui.kit import M, WindowState
+from ff4workshop.ui.export_question import may_export
+from ff4workshop.ui.kit import M, WindowState, mark
 from ff4workshop.ui.map_canvas import ZOOMS
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
+from ff4workshop.ui.paint_bar import PaintBar
 from ff4workshop.ui.start_page import StartPage
 from ff4workshop.ui.test_menu import TestMenu
 from ff4workshop.ui.tester import Tester
@@ -49,6 +51,7 @@ class MainWindow(QMainWindow):
         self._needs_rom: list[QAction | QWidget] = []
         self._build_menus()
         self._build_toolbar()
+        self._build_paint_bar()
         self._build_status()
         self.start.open_rom.connect(self.choose_rom)
         self.start.open_project.connect(self.choose_project)
@@ -95,7 +98,7 @@ class MainWindow(QMainWindow):
         file.addSeparator()
         file.addAction(self._action("E&xit", self.close, "Ctrl+Q", rom=False))
 
-        edit = self.menuBar().addMenu("&Edit")
+        self.edit_menu = edit = self.menuBar().addMenu("&Edit")
         self.undo = self._action("&Undo", self._undo, keys.Undo, rom=False)
         self.redo = self._action("&Redo", self._redo, keys.Redo, rom=False)
         edit.addActions([self.undo, self.redo])
@@ -121,7 +124,7 @@ class MainWindow(QMainWindow):
 
         self.modes = QActionGroup(self)
         for mode, name, tip in (
-            (TILES, "Tiles", "Look at the map's tiles"),
+            (TILES, "Tiles", "Paint the map, and change its properties"),
             (OBJECTS, "Objects", "Chests, doors, events and characters"),
             (EVENTS, "Events", "The scripts used on this map"),
         ):
@@ -155,6 +158,10 @@ class MainWindow(QMainWindow):
             ("Grid", canvas.set_grid, "G", False, "Show the tile grid (G)"),
             self.animate,
         ]  # fmt: skip
+        self.layer_toggles: list[QAction] = []
+        label = QLabel("Show")
+        label.setContentsMargins(M, 0, M, 0)
+        bar.addWidget(label)
         for item in toggles:
             if item is None:
                 bar.addSeparator()
@@ -164,6 +171,8 @@ class MainWindow(QMainWindow):
                 name, slot, key, on, tip = item
                 item = self._action(name, slot, key, check=on)
                 item.setToolTip(tip)
+                if name.startswith("Layer"):
+                    self.layer_toggles.append(item)
             bar.addAction(item)
             self.view_menu.addAction(item)
         hidden = self._action(
@@ -190,6 +199,20 @@ class MainWindow(QMainWindow):
         canvas.zoom_changed.connect(lambda zoom: self.zoom.setCurrentIndex(ZOOMS.index(zoom)))
         bar.addWidget(self.zoom)
         self._needs_rom.append(self.zoom)
+
+    def _build_paint_bar(self) -> None:
+        self.addToolBarBreak()
+        self.paint_bar = PaintBar(self.view.painter, self)
+        self.addToolBar(self.paint_bar)
+        self.edit_menu.addSeparator()
+        self.edit_menu.addActions(
+            [self.paint_bar.copy, self.paint_bar.paste, self.paint_bar.select_all]
+        )
+        self.view.edited.connect(self._update)
+        self.view.layer_needed.connect(self._show_layer)
+
+    def _show_layer(self, layer: int) -> None:
+        self.layer_toggles[layer].setChecked(True)
 
     def _build_status(self) -> None:
         self.position = QLabel()
@@ -223,14 +246,20 @@ class MainWindow(QMainWindow):
             name = f"{self.session.project.name}[*] - {name}"
             self.testing_as.setText(f"Tests start at: {self.tester.point.name}")
             report = space_report(self.session)
-            self.space.setText(f"Room for maps: {report[0].free:,} bytes")
+            free = report[0].free
+            fits = free >= 0
+            mark(self.space, role="" if fits else "error").setText(
+                f"Room for maps: {free:,} bytes" if fits else f"Maps: {-free:,} bytes too many"
+            )
             lines = "\n".join(f"{use.name}: {use.free:,} bytes" for use in report)
             self.space.setToolTip(f"Free space in the original ROM size\n{lines}")
+        self.paint_bar.set_active(ready and self.view.mode == TILES)
         self.setWindowTitle(name)
         self.setWindowModified(ready and self.session.is_dirty)
 
     def _set_mode(self, mode: int) -> None:
         self.view.set_mode(mode)
+        self.paint_bar.set_active(mode == TILES and self.session is not None)
         self.markers.setChecked(mode != TILES)
 
     def _map_opened(self, number: int) -> None:
@@ -238,11 +267,13 @@ class MainWindow(QMainWindow):
         self._update()
 
     def _undo(self) -> None:
-        self.session.undo()
+        self.view.painter.cancel()
+        self.view.reload(self.session.undo())
         self._update()
 
     def _redo(self) -> None:
-        self.session.redo()
+        self.view.painter.cancel()
+        self.view.reload(self.session.redo())
         self._update()
 
     # Files
@@ -257,6 +288,7 @@ class MainWindow(QMainWindow):
         except WorkshopError as error:
             self._problem("This file cannot be opened.", error)
             return False
+        self.view.close_windows()
         self.session = session
         self.state.set_value("last", str(path.resolve()))
         self.view.load(session)
@@ -304,13 +336,16 @@ class MainWindow(QMainWindow):
         return done
 
     def export_as_rom(self) -> None:
-        name = self._ask_save("Export ROM", " (edited)", "SNES ROM (*.sfc)", ".sfc")
-        if name and self._try("Export failed.", lambda: export_rom(self.session, name)):
-            self.statusBar().showMessage(f"Exported {name.name}", 5000)
+        self._export("Export ROM", " (edited)", "SNES ROM (*.sfc)", ".sfc", export_rom)
 
     def export_as_patch(self) -> None:
-        name = self._ask_save("Export patch", "", "BPS patch (*.bps)", ".bps")
-        if name and self._try("Export failed.", lambda: export_patch(self.session, name)):
+        self._export("Export patch", "", "BPS patch (*.bps)", ".bps", export_patch)
+
+    def _export(self, title: str, extra: str, files: str, suffix: str, work) -> None:
+        if not may_export(self, self.view.checks, self.view.maps):
+            return
+        name = self._ask_save(title, extra, files, suffix)
+        if name and self._try("Export failed.", lambda: work(self.session, name)):
             self.statusBar().showMessage(f"Exported {name.name}", 5000)
 
     def _ask_save(self, title: str, extra: str, files: str, suffix: str) -> Path | None:
@@ -357,6 +392,7 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self.tests.close_windows()
+        self.view.close_windows()
         self.state.save(self, self.view.splitters)
         event.accept()
 

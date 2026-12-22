@@ -34,6 +34,14 @@ class Testing:
         self._routes = Routes(maps, events)
         self.story = Story(maps, events)
 
+    @property
+    def session(self) -> Session:
+        return self._session
+
+    def with_maps(self, maps: Maps) -> "Testing":
+        """The same tests for another edited copy of the game."""
+        return Testing(maps, Events(maps))
+
     # The three kinds of test. Each returns a finished ROM.
 
     def on_tile(self, options: Options, number: int, x: int, y: int) -> bytes:

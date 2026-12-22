@@ -1,15 +1,13 @@
-"""The two stacked panels on the right: a list or tile palette, and details."""
+"""Parts of the two stacked panels on the right: lists of things, and details."""
 
-from PySide6.QtCore import QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QFormLayout,
     QHeaderView,
     QLabel,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
-    QStackedWidget,
     QToolButton,
     QTreeWidget,
     QTreeWidgetItem,
@@ -21,10 +19,8 @@ from ff4workshop.model.maps import Chest, Door, EventTrigger, MapObject, Npc
 from ff4workshop.services.details import Details, title_of
 from ff4workshop.services.events import Script
 from ff4workshop.services.maps import Maps
-from ff4workshop.services.scene import Scene
 from ff4workshop.services.tiles import TILE_COUNT
-from ff4workshop.ui.kit import COLORS, L, M, S, mark, set_margins
-from ff4workshop.ui.map_picture import colour_table, indexed_image
+from ff4workshop.ui.kit import COLORS, L, S, mark, set_margins
 
 _DATA = Qt.ItemDataRole.UserRole
 _COLUMNS = 8
@@ -35,69 +31,6 @@ _KINDS = (
     (EventTrigger, "Events"),
     (Npc, "Characters"),
 )
-
-
-class TilePalette(QWidget):
-    """All 128 tiles of the map's tileset."""
-
-    picked = Signal(int)
-
-    def __init__(self) -> None:
-        super().__init__()
-        self._image: QImage | None = None
-        self.selected: int | None = None
-        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        policy.setHeightForWidth(True)
-        self.setSizePolicy(policy)
-        self.setAccessibleName("Tile palette")
-
-    def set_scene(self, scene: Scene) -> None:
-        table = colour_table(scene.colours)
-        sheet = QImage(_COLUMNS * 16, _ROWS * 16, QImage.Format.Format_ARGB32_Premultiplied)
-        sheet.fill(QColor(*scene.colours[0]))
-        painter = QPainter(sheet)
-        for tile in range(TILE_COUNT):
-            for part in (scene.tiles.behind, scene.tiles.front):
-                image = indexed_image(b"".join(part[tile]), 16, 16, table)
-                painter.drawImage(tile % _COLUMNS * 16, tile // _COLUMNS * 16, image)
-        painter.end()
-        self._image = sheet
-        self.update()
-
-    def select(self, tile: int | None) -> None:
-        self.selected = tile
-        self.update()
-
-    def heightForWidth(self, width: int) -> int:  # noqa: N802
-        return width // _COLUMNS * _ROWS
-
-    def sizeHint(self) -> QSize:  # noqa: N802
-        return QSize(_COLUMNS * 32, _ROWS * 32)
-
-    def minimumSizeHint(self) -> QSize:  # noqa: N802
-        return QSize(_COLUMNS * 16, _ROWS * 16)
-
-    def _size(self) -> int:
-        return max(16, self.width() // _COLUMNS)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        size = self._size()
-        x, y = int(event.position().x()) // size, int(event.position().y()) // size
-        if 0 <= x < _COLUMNS and 0 <= y < _ROWS:
-            self.picked.emit(y * _COLUMNS + x)
-
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        if not self._image:
-            return
-        size = self._size()
-        painter = QPainter(self)
-        painter.drawImage(QRect(0, 0, size * _COLUMNS, size * _ROWS), self._image)
-        if self.selected is not None:
-            x, y = self.selected % _COLUMNS * size, self.selected // _COLUMNS * size
-            painter.setPen(QPen(QColor(0, 0, 0, 200), 1))
-            painter.drawRect(x, y, size - 1, size - 1)
-            painter.setPen(QPen(QColor("#ffffff"), 2))
-            painter.drawRect(x + 2, y + 2, size - 4, size - 4)
 
 
 class ObjectList(QTreeWidget):
@@ -190,7 +123,7 @@ def _select(tree: QTreeWidget, target: MapObject | None) -> None:
 
 
 class DetailsPanel(QScrollArea):
-    """Shows what is selected. Editing is added by later milestones."""
+    """Shows what is selected in Objects and Events mode."""
 
     follow = Signal(int, int, int)
 
@@ -198,7 +131,6 @@ class DetailsPanel(QScrollArea):
         super().__init__()
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._technical_open = False
 
     def show_details(self, details: Details) -> None:
         body = QWidget()
@@ -208,35 +140,56 @@ class DetailsPanel(QScrollArea):
         heading = QLabel(details.title, wordWrap=True)
         heading.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(mark(heading, role="heading"))
-        layout.addWidget(_form(details.rows))
+        layout.addWidget(form_of(details.rows))
         if details.target:
             button = QPushButton("Open that map")
             button.setToolTip("You can also double-click the door on the map")
             button.clicked.connect(lambda: self.follow.emit(*details.target))
             layout.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
         if details.technical:
-            self._add_technical(layout, details)
+            technical = Technical()
+            technical.set_rows(details.technical)
+            layout.addWidget(technical)
         layout.addStretch(1)
+        # The old page may hold the button that was just clicked, so it goes a little later.
+        old = self.takeWidget()
+        if old:
+            old.deleteLater()
         self.setWidget(body)
 
-    def _add_technical(self, layout: QVBoxLayout, details: Details) -> None:
-        toggle = QToolButton(text="Technical details", checkable=True, autoRaise=True)
-        toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        form = _form(details.technical, dim=True)
 
-        def switch(on: bool) -> None:
-            self._technical_open = on
-            form.setVisible(on)
-            toggle.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
+class Technical(QWidget):
+    """Numbers and bytes, folded away until someone wants them."""
 
-        toggle.toggled.connect(switch)
-        toggle.setChecked(self._technical_open)
-        switch(self._technical_open)
-        layout.addWidget(toggle, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addWidget(form)
+    is_open = False
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._toggle = QToolButton(text="Technical details", checkable=True, autoRaise=True)
+        self._toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self._toggle.toggled.connect(self._switch)
+        self._body = set_margins(QVBoxLayout(self), 0, L)
+        self._body.addWidget(self._toggle, 0, Qt.AlignmentFlag.AlignLeft)
+        self._form: QWidget | None = None
+        self._toggle.setChecked(Technical.is_open)
+        self._switch(Technical.is_open)
+
+    def set_rows(self, rows: tuple[tuple[str, str], ...]) -> None:
+        if self._form:
+            self._form.hide()
+            self._form.deleteLater()
+        self._form = form_of(rows, dim=True)
+        self._form.setVisible(self._toggle.isChecked())
+        self._body.addWidget(self._form)
+
+    def _switch(self, on: bool) -> None:
+        Technical.is_open = on
+        self._toggle.setArrowType(Qt.ArrowType.DownArrow if on else Qt.ArrowType.RightArrow)
+        if self._form:
+            self._form.setVisible(on)
 
 
-def _form(rows: tuple[tuple[str, str], ...], dim: bool = False) -> QWidget:
+def form_of(rows: tuple[tuple[str, str], ...], dim: bool = False) -> QWidget:
     widget = QWidget()
     form = QFormLayout(widget)
     form.setContentsMargins(0, 0, 0, 0)
@@ -253,23 +206,3 @@ def _form(rows: tuple[tuple[str, str], ...], dim: bool = False) -> QWidget:
             mark(text, role="hint")
         form.addRow(label, text)
     return widget
-
-
-class TopPanel(QStackedWidget):
-    """The tile palette, object list or script list, depending on the mode."""
-
-    def __init__(self) -> None:
-        super().__init__()
-        self.palette_view = TilePalette()
-        holder = QScrollArea()
-        holder.setWidgetResizable(True)
-        holder.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        inner = QWidget()
-        layout = set_margins(QVBoxLayout(inner), 0, M)
-        layout.addWidget(self.palette_view)
-        layout.addStretch(1)
-        holder.setWidget(inner)
-        self.objects = ObjectList()
-        self.scripts = ScriptList()
-        for widget in (holder, self.objects, self.scripts):
-            self.addWidget(widget)

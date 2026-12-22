@@ -32,7 +32,7 @@ class Maps:
         self.session = session
         self.labels = Labels(session)
         tables = session.schema.tables
-        self._map = fields(tables["mapProperties"].layout)
+        self.map_fields = fields(tables["mapProperties"].layout)
         self._npc = fields(tables["npcProperties"].layout["assembly"])
 
     @property
@@ -52,7 +52,7 @@ class Maps:
     def title(self, number: int) -> str:
         """The title the game shows. A few unused maps have a title number out of range."""
         data = self.session.entries("mapProperties")[number]
-        index = self._map["title"].read(data)
+        index = self.map_fields["title"].read(data)
         in_range = index < len(self.session.entries("mapTitle"))
         return self.labels.of("mapTitle", index) if in_range else ""
 
@@ -73,7 +73,7 @@ class Maps:
 
     def get(self, number: int) -> GameMap:
         data = self.session.entries("mapProperties")[number]
-        value = {key: item.read(data) for key, item in self._map.items()}
+        value = {key: item.read(data) for key, item in self.map_fields.items()}
         layer1, layer2 = self._layout(number, "layout1"), self._layout(number, "layout2")
         return GameMap(
             number=number,
@@ -91,7 +91,7 @@ class Maps:
             fill_tile=value["fill"],
             fill_blocked=bool(value["passableFill"]),
             translucent=bool(value["addition"]),
-            layer2_motion=data[self._map["layer2Scroll"].begin] & 0xFE,
+            layer2_motion=data[self.map_fields["layer2Scroll"].begin] & 0xFE,
             can_warp=bool(value["spellFlags"] & 1),
             can_exit=bool(value["spellFlags"] & 2),
             objects=(*self._triggers(number), *self._npcs(number, value)),
@@ -111,9 +111,9 @@ class Maps:
 
     def _layout(self, number: int, key: str) -> bytes:
         data = self.session.entries("mapProperties")[number]
-        high = number >= _HALF or self._map["layoutMSB"].read(data)
+        high = number >= _HALF or self.map_fields["layoutMSB"].read(data)
         layouts = self.session.entries("mapLayouts2" if high else "mapLayouts1")
-        index = self._map[key].read(data)
+        index = self.map_fields[key].read(data)
         return layouts[index] if index < len(layouts) else b""
 
     def _triggers(self, number: int) -> list[MapObject]:

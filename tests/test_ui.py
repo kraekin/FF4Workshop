@@ -5,27 +5,16 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QPoint, QSettings, Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Npc
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.scene import Scene
-from ff4workshop.ui.kit import setup_app
 from ff4workshop.ui.main_window import MainWindow
 from ff4workshop.ui.map_picture import MapPicture
 from ff4workshop.ui.map_view import EVENTS, OBJECTS
-
-
-@pytest.fixture(scope="module")
-def app(tmp_path_factory):
-    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-    folder = str(tmp_path_factory.mktemp("settings"))
-    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, folder)
-    app = QApplication.instance() or QApplication([])
-    setup_app(app, org="Test", name="Test")
-    return app
 
 
 @pytest.fixture

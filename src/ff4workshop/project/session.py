@@ -18,6 +18,8 @@ class Step:
     """One undoable change. Keeps each table's state before and after."""
 
     name: str
+    place: Any = None
+    """Where in the game the change was made, so that undo can show it."""
     before: dict[str, Entries] = field(default_factory=dict)
     after: dict[str, Entries] = field(default_factory=dict)
 
@@ -72,12 +74,12 @@ class Session:
     # Changing
 
     @contextmanager
-    def step(self, name: str) -> Iterator[None]:
+    def step(self, name: str, place: Any = None) -> Iterator[None]:
         """Group changes into one undo step. If anything fails, none of them are kept."""
         if self._open:
             yield
             return
-        step = self._open = Step(name)
+        step = self._open = Step(name, place)
         try:
             yield
         except BaseException:
@@ -117,17 +119,22 @@ class Session:
     def redo_name(self) -> str | None:
         return self._redo[-1].name if self._redo else None
 
-    def undo(self) -> None:
-        if self._undo:
-            step = self._undo.pop()
-            self._current.update(step.before)
-            self._redo.append(step)
+    def undo(self) -> Any:
+        """Undo a step. Return the place it was made."""
+        if not self._undo:
+            return None
+        step = self._undo.pop()
+        self._current.update(step.before)
+        self._redo.append(step)
+        return step.place
 
-    def redo(self) -> None:
-        if self._redo:
-            step = self._redo.pop()
-            self._current.update(step.after)
-            self._undo.append(step)
+    def redo(self) -> Any:
+        if not self._redo:
+            return None
+        step = self._redo.pop()
+        self._current.update(step.after)
+        self._undo.append(step)
+        return step.place
 
     # Saving
 

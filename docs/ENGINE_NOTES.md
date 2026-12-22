@@ -78,6 +78,14 @@ check for indirect reads, before moving a table.
 - The loader finds a layout's length from the **next** pointer, so pointer order matters
   if layouts are moved. (Code)
 - Tile numbers use 7 bits, so a tileset holds 128 tiles.
+- The loader is at `$00:FC32`, with the layout number in A. It copies the packed bytes to
+  `$7F:4400` and unpacks them to `$7F:5C71`, 256 bytes for each row. Run in the simulator,
+  it gives the same tiles as the editor for all 308 layouts. (Code, simulator)
+- The length is worked out from the next pointer, within 32 KB. The last number of each half
+  (255 and 127) has no safe next pointer, so do not use it. (Code)
+- 307 layouts are used, and 78 by more than one layer. Layout 35, plain black, is layer 2
+  of 126 maps. 45 layouts are layer 1 of one map and layer 2 of another. Free numbers: 46 in
+  the first half, 7 in the second. (ROM)
 
 ## Table layouts
 
@@ -114,7 +122,13 @@ All from the code, checked by rendering all 361 used maps.
   tiles, layer 1 front tiles. Bit 13 of a tile word means front.
 - Map property byte 9 bit 0 makes layer 2 see-through: half of it and half of what is
   behind. Where nothing is behind, it is drawn in full.
-- Layer 2 drifts by itself when byte 9 has any of `$C0` set and none of `$06`.
+- Layer 2 drifts by itself when byte 9 has any of `$C0` set and none of `$06`. Bits `$30`
+  are the way the picture moves: up, right, down, left. Speeds `$40`, `$80`, `$C0` are one
+  pixel every 8, 2 and 1 refreshes. Table at `HorzMoveRateTbl` in the disassembly. (Code)
+- With `$06` set it follows layer 1 at half (`$40`), the same (`$80`) or double (`$C0`)
+  speed. `$04` alone is sideways only and `$02` alone up and down only. No map uses those.
+- A tileset is four blocks of 128 words, one for each corner. Bits 0-9 graphic, 10-12
+  colours, 13 front, 14 and 15 mirrored. Tile properties are two bytes for each tile.
 - The game always loads 384 graphics tiles (288 for the 4bpp sets 0 and 15), and reads
   past the end of shorter sets into the next one.
 - Tiles 288-303 are animated: 4 groups of 4 tiles, 4 frames, 8 screen refreshes each.
@@ -152,9 +166,15 @@ All from the code.
   1000. Items `$54`-`$5F` are given ten at a time. (Code)
 - Opening a chest swaps tile `$78` for `$77`. (Code)
 - **The search for doors and events has no end marker.** Stepping on a trigger tile with
-  no record reads on through the table. The editor must block this. (Code)
+  no record reads on through the table. The original has 57 maps with such tiles, so the
+  editor only warns about new ones. (Code, ROM)
 - Destinations are 8-bit. The current world decides whether they mean maps 0-255 or
   256 and up. (Code)
+
+## Damage floors and titles
+
+- A damage tile takes 50 HP a step from everyone who is alive and not floating. (Code)
+- A map's title shows on arrival, but not when going back to the last map. (Code)
 
 ## Engine limits
 

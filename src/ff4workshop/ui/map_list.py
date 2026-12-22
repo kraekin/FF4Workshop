@@ -52,6 +52,13 @@ class MapList(QWidget):
                 self._items[number] = item
         self.tree.blockSignals(False)
 
+    def refresh(self, maps: Maps, number: int) -> None:
+        """Show a changed title, for a map that is listed by its title."""
+        if not maps.labels.has("mapProperties", number):
+            name = maps.name(number)
+            self._items[number].setText(0, name)
+            self._items[number].setToolTip(0, f"{name}\nMap {number}")
+
     def select(self, number: int) -> None:
         item = self._items.get(number)
         if item and item is not self.tree.currentItem():

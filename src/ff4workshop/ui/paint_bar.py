@@ -1,0 +1,105 @@
+"""The second toolbar: drawing tools, the layer to paint on, copy and paste."""
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtWidgets import QCheckBox, QLabel, QToolBar, QWidget
+
+from ff4workshop.services.painting import LAYER1, LAYER2
+from ff4workshop.ui.kit import M
+from ff4workshop.ui.painter import Painter, Tool
+
+_TOOLS = (
+    (Tool.SELECT, "S", "Select an area to copy, or a tile to see what it does"),
+    (Tool.PENCIL, "P", "Paint with the chosen tiles"),
+    (Tool.RECTANGLE, "R", "Drag to fill a rectangle"),
+    (Tool.FILL, "F", "Fill connected tiles that are the same. With Shift, all of them"),
+    (Tool.PICK, "I", "Take a tile from the map. Alt+click does this with any tool"),
+)
+
+
+class PaintBar(QToolBar):
+    def __init__(self, painter: Painter, parent: QWidget) -> None:
+        super().__init__("Drawing", parent)
+        self._painter = painter
+        self.setObjectName("paint_toolbar")
+        self.setMovable(False)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
+        tools = QActionGroup(self)
+        self.tools: dict[Tool, QAction] = {}
+        for tool, key, tip in _TOOLS:
+            action = self._add(tool.value, key, tip, lambda tool=tool: painter.set_tool(tool))
+            action.setCheckable(True)
+            tools.addAction(action)
+            self.tools[tool] = action
+        self.addSeparator()
+        label = QLabel("Paint on")
+        label.setContentsMargins(M, 0, M, 0)
+        self.addWidget(label)
+        layers = QActionGroup(self)
+        self.layers: dict[int, QAction] = {}
+        for layer, name in ((LAYER1, "Layer 1"), (LAYER2, "Layer 2")):
+            action = self._add(
+                name, "", f"Paint and copy on {name.lower()} (L switches)",
+                lambda layer=layer: painter.set_layer(layer),
+            )  # fmt: skip
+            action.setCheckable(True)
+            layers.addAction(action)
+            self.layers[layer] = action
+        self.addSeparator()
+        self.copy = self._add("Copy", QKeySequence.StandardKey.Copy, "", painter.copy)
+        self.paste = self._add("Paste", QKeySequence.StandardKey.Paste, "", painter.paste)
+        self.both = QCheckBox("Both layers")
+        self.both.setToolTip("Copy, and save stamps, from both layers at once")
+        self.both.toggled.connect(self._set_both)
+        self.addWidget(self.both)
+        self.others = [
+            self._hidden("L", lambda: painter.set_layer(1 - painter.layer)),
+            self._hidden("Esc", painter.escape),
+        ]
+        self.select_all = self._hidden(QKeySequence.StandardKey.SelectAll, painter.select_all)
+        self.select_all.setText("Select &all")
+        self.others.append(self.select_all)
+        painter.changed.connect(self.refresh)
+        self.refresh()
+
+    def _add(self, text: str, key, tip: str, slot) -> QAction:
+        action = self.addAction(text)
+        if key:
+            action.setShortcut(key)
+        if tip:
+            action.setToolTip(f"{tip} ({key})" if isinstance(key, str) and key else tip)
+        action.triggered.connect(lambda: slot())
+        return action
+
+    def _hidden(self, key, slot) -> QAction:
+        """A shortcut without a button."""
+        action = QAction(self)
+        action.setShortcut(key)
+        action.triggered.connect(lambda: slot())
+        self.parentWidget().addAction(action)
+        return action
+
+    def set_active(self, on: bool) -> None:
+        """Only in Tiles mode, so that its keys do nothing elsewhere."""
+        self.setVisible(on)
+        self._active = on
+        self.refresh()
+
+    _active = False
+
+    def _set_both(self, on: bool) -> None:
+        self._painter.both = on
+
+    def refresh(self) -> None:
+        painter, on = self._painter, self._active
+        self.tools[painter.tool].setChecked(True)
+        self.layers[painter.layer].setChecked(True)
+        for action in (*self.tools.values(), *self.layers.values(), *self.others):
+            action.setEnabled(on)
+        selected = painter.selection is not None
+        self.copy.setEnabled(on and selected)
+        self.copy.setToolTip("Copy (Ctrl+C)" if selected else "Select part of the map first")
+        self.paste.setEnabled(on and painter.clipboard is not None)
+        self.paste.setToolTip(
+            "Paint with what you copied (Ctrl+V)" if painter.clipboard else "Copy something first"
+        )
