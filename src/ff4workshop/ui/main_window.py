@@ -29,6 +29,7 @@ from ff4workshop.ui.room import RoomButton, RoomDialog
 from ff4workshop.ui.start_page import StartPage
 from ff4workshop.ui.test_menu import TestMenu
 from ff4workshop.ui.tester import Tester
+from ff4workshop.ui.text_tool import TextTool
 
 _LATER = "Not made yet. It comes in a later version."
 _NOT_ON_WORLDS = "World maps have one layer and no characters"
@@ -41,6 +42,8 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.state = WindowState("main")
         self.view = MapView()
         self.tester = Tester(self)
+        self.texts = TextTool(self, self.view, self.tester, self._undo, self._redo)
+        self.texts.edited.connect(self._update)
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -104,6 +107,8 @@ class MainWindow(ProjectFiles, QMainWindow):
 
         self.view_menu = self.menuBar().addMenu("&View")
         data = self.menuBar().addMenu("&Game data")
+        data.addAction(self._action("&Dialogue and text...", self.texts.open, "Ctrl+T"))
+        data.addSeparator()
         for name in ("Monsters", "Items", "Spells", "Shops", "Characters", "Battle formations"):
             data.addAction(self._action(f"{name}..."))
         data.setToolTipsVisible(True)
@@ -291,12 +296,16 @@ class MainWindow(ProjectFiles, QMainWindow):
 
     def _undo(self) -> None:
         self.view.painter.cancel()
-        self.view.reload(self.session.undo())
-        self._update()
+        self._show_change(self.session.undo())
 
     def _redo(self) -> None:
         self.view.painter.cancel()
-        self.view.reload(self.session.redo())
+        self._show_change(self.session.redo())
+
+    def _show_change(self, place: object) -> None:
+        if not self.texts.show_place(place):
+            self.view.reload(place)
+            self.texts.refresh()
         self._update()
 
     def show_room(self) -> None:
@@ -307,6 +316,8 @@ class MainWindow(ProjectFiles, QMainWindow):
 
     def open_path(self, path: Path, first_map: int | None = None) -> bool:
         """Open a project, or start a new one from a ROM."""
+        if not self.texts.close():
+            return False
         try:
             if path.suffix.lower() == SUFFIX:
                 session = Session.open(path)
@@ -329,7 +340,7 @@ class MainWindow(ProjectFiles, QMainWindow):
         return True
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
-        if not self._may_close():
+        if not self.texts.close() or not self._may_close():
             event.ignore()
             return
         self.tests.close_windows()

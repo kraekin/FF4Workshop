@@ -80,8 +80,8 @@ def test_smaller_data_leaves_filler(session):
 
 
 def test_table_without_room_cannot_grow(session):
-    names = Names(session)
-    names.set("battleMessage", 0, names.get("battleMessage", 0) + "!!!!!!!!")
+    script = session.entries("monsterScript")[0]
+    session.set_entry("monsterScript", 0, bytes(8) + script)
     with pytest.raises(ExportError, match="too many"):
         build_rom(session)
 

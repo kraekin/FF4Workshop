@@ -5,6 +5,7 @@ from typing import Any
 
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc, grid_of
+from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
 from ff4workshop.services import records
 from ff4workshop.services.events import Events
@@ -15,6 +16,7 @@ from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
 from ff4workshop.services.painting import LAYER1, Pattern, block, paint
 from ff4workshop.services.random_battles import RandomBattles
+from ff4workshop.services.texts import Texts
 from ff4workshop.services.world_battles import WorldBattles
 
 _KINDS = {"chest": Chest, "door": Door, "event": EventTrigger, "npc": Npc}
@@ -72,6 +74,7 @@ class _Things:
         self.editor = MapEditor(maps)
         self.objects = ObjectEditor(maps, Events(maps), self.editor)
         self.tiles = ObjectTiles(maps)
+        self.texts = Texts(maps)
 
     def _tiles(self, number: int, cells: dict[int, int]) -> None:
         if cells:
@@ -124,6 +127,13 @@ class _Things:
         self._tiles(number, self.tiles.removing(self.maps.get(number), item))
         self.objects.delete(number, item)
 
+    def text(self, table: str, index: int, line: int | None, text: str) -> None:
+        self.texts.set(TextRef(table, index, line), text)
+
+    def line(self, number: int, text: str) -> None:
+        """Add a line to a map."""
+        self.texts.add_line(number, text)
+
     def battles(self, number: int, rate: int, group: int) -> None:
         battles = RandomBattles(self.maps)
         battles.set_rate(number, rate)
@@ -151,5 +161,17 @@ _EDITS = {
 }
 _THINGS = {
     name: getattr(_Things, name)
-    for name in ("chest", "event", "npc", "door", "room", "move", "delete", "battles", "area")
+    for name in (
+        "chest",
+        "event",
+        "npc",
+        "door",
+        "room",
+        "move",
+        "delete",
+        "battles",
+        "area",
+        "text",
+        "line",
+    )
 }

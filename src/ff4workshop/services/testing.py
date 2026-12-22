@@ -5,6 +5,8 @@ from itertools import combinations
 
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import EventTrigger, Facing, GameMap, Npc, is_high, world_of
+from ff4workshop.model.texts import TextRef
+from ff4workshop.project.document import Project
 from ff4workshop.project.session import Session
 from ff4workshop.services.events import Clause, Events, Script
 from ff4workshop.services.game_state import GameState
@@ -70,6 +72,24 @@ class Testing:
         x, y, facing = self._stand_beside(state, game_map, script.source)
         self._place(state, number, x, y, facing)
         return self._build(options, state, event=clause.event if run else None)
+
+    def text(self, options: Options, ref: TextRef, number: int) -> bytes:
+        """Show a dialogue as soon as the map appears. Lines of a map need their own map."""
+        number = ref.index if ref.table == "mapDialog" else number
+        if world_of(number) is not None or not self._maps.is_used(number):
+            raise DataError("The game never uses this map, so its lines cannot be shown")
+        source = self._session
+        project = Project("Test", source.project.rom_path, source.edits(), expanded=source.expanded)
+        maps = Maps(Session(source.rom, project))
+        copy = self.with_maps(maps)
+        # The copy is only for this test, so any event that the map does not need will do.
+        scripts = self._events.on_map(self._maps.get(number))
+        needed = {clause.event for script in scripts for clause in script.clauses}
+        event = next(event for event in range(1, _HALF) if event not in needed)
+        maps.session.set_entry("eventScript", event, bytes((*_say(ref), 0xFF)))
+        state = copy._state(options)
+        copy._place(state, number, *copy._somewhere_to_stand(maps.get(number)))
+        return copy._build(options, state, event=event)
 
     def battle(self, options: Options, battle: int, number: int | None = None) -> bytes:
         """Start a battle at once. The map decides the background."""
@@ -179,6 +199,17 @@ class Testing:
     ) -> bytes:
         start = TestStart(state, event, battle, options.random_battles)
         return build_test_rom(self._session, start)
+
+
+def _say(ref: TextRef) -> tuple[int, int]:
+    """The event command that shows a text."""
+    if ref.table == "mapDialog":
+        return 0xEF, ref.line
+    if ref.table == "eventDialog2":
+        return 0xF6, ref.index
+    if ref.table == "eventDialog1":
+        return 0xF0 + (ref.index >= _HALF), ref.index % _HALF
+    raise DataError("Only dialogue can be shown this way")
 
 
 def prepare(state: GameState, script: Script, clause: Clause) -> None:

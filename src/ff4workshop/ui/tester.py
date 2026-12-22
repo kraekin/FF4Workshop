@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, QSettings, QStandardPaths, Signal
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
 from ff4workshop.errors import WorkshopError
+from ff4workshop.model.texts import TextRef
 from ff4workshop.services.emulator import launch
 from ff4workshop.services.events import Clause, Events, Script
 from ff4workshop.services.maps import Maps
@@ -80,6 +81,9 @@ class Tester(QObject):
             clause.event_name,
             lambda: self.service.script(self._options(), number, script, clause, run),
         )
+
+    def text(self, ref: TextRef, number: int) -> bool:
+        return self._start("Dialogue", lambda: self.service.text(self._options(), ref, number))
 
     def battle(self, battle: int, number: int) -> bool:
         name = self.service.battles()[battle]

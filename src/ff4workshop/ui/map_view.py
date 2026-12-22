@@ -40,6 +40,7 @@ class MapView(MapMouse, QWidget):
     menu_wanted = Signal(int, int, QPoint)
     test_script = Signal(object, object, bool)
     edited = Signal()
+    text_wanted = Signal(object)
     layer_needed = Signal(int)
     """A hidden layer is about to be painted on."""
 
@@ -123,6 +124,8 @@ class MapView(MapMouse, QWidget):
         self.top.scripts.picked.connect(self._show_script)
         self.drawer.picked.connect(self._show_step)
         self.drawer.test_wanted.connect(self.test_script)
+        self.drawer.text_wanted.connect(self.text_wanted)
+        self.bottom.map_form.text_wanted.connect(self.text_wanted)
         self.canvas.menu_wanted.connect(self._menu_wanted)
         self.details.follow.connect(self.go_to)
         self.bottom.object_form.follow.connect(self.go_to)
@@ -228,6 +231,13 @@ class MapView(MapMouse, QWidget):
             return
         self.scene.show_objects(new)
         self._refresh_forms()
+
+    def texts_changed(self) -> None:
+        """Names and lines can show anywhere, so fill every list again."""
+        self.bottom.refresh_names()
+        self.list.load(self.maps)
+        self.list.select(self.scene.map.number)
+        self.reload()
 
     def _refresh_forms(self) -> None:
         self._check()

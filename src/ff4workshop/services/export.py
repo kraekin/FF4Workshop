@@ -132,9 +132,9 @@ def _expand(session: Session, writer: _Writer) -> None:
         writer.write(change.offset, change.after, "Expansion code")
     for pool in MOVED:
         for key in pool.tables:
-            pointers = session.table(key).pointers
-            blank = bytes([_FILLER]) * pointers.length
-            writer.write(pointers.offset, blank, f"Old {pool.name} pointers")
+            if pointers := session.table(key).pointers:
+                blank = bytes([_FILLER]) * pointers.length
+                writer.write(pointers.offset, blank, f"Old {pool.name} pointers")
         start = _start(session, pool)
         writer.write(start, bytes([_FILLER]) * (pool.end - start), f"Old {pool.name}")
 
@@ -151,7 +151,8 @@ def _write_pool(session: Session, writer: _Writer, pool: Pool) -> list[tuple[Tab
         table, entries = _table(session, part), _entries(session, part)
         data, pointers = join(table, entries, at)
         body += data
-        writer.write(table.pointers.offset, pointers, f"{table.name} pointers")
+        if table.pointers:
+            writer.write(table.pointers.offset, pointers, f"{table.name} pointers")
         placed.append((replace(table, offset=at, length=len(data)), entries))
         at += len(data)
     if pool.start is None:

@@ -39,8 +39,13 @@ Source: ROM. This is the unused filler between the end of the table and the next
 | Event dialogue, second bank | 9,872 | 1,136 |
 | Event scripts | 25,739 | 2,421 |
 | Battle dialogue | 2,968 | 244 |
+| Battle messages | 711 | 195 |
+| Item descriptions | 371 | 98 |
+| Names of conditions | 123 | 69 |
+| Map names | 1,231 | 0 |
 
 One byte does follow the triggers, but it holds `$80` instead of filler, so leave it alone.
+Map names are followed by one `$FF` and then by unknown data at file offset `$A9AF0`.
 
 ## Routines and table reads in 1.1
 
@@ -72,6 +77,7 @@ Source: ROM, and the game's code run in the simulator (`tests/test_expansion.py`
 - Banks `$20`-`$3F` hold the moved tables. The old places are filled with `$FF`, and no code
   in the tests ever reads them. The map is at the top of `patches/expansion.asm`.
 - World layouts have a bank each: `$32`, `$33` and `$34`. World triggers are in `$2B`.
+- Map names are in `$35`. Three reads change, at `$00:B630`, `$B640` and `$B66B`.
 - Triggers, NPC placement and event scripts only needed a new bank number in each read.
 - `$DD` says which text is read: 0 map, 1 event, 2 more event. The patch adds 3 for event
   dialogue 256-511 and 4 for map dialogue of maps 256 and up, so each half has a bank.
@@ -282,6 +288,53 @@ and compares it with the editor.
   editor only warns about new ones. (Code, ROM)
 - Destinations are 8-bit. The current world decides whether they mean maps 0-255 or
   256 and up. (Code)
+
+## Text
+
+Source: ROM and code. "Simulator" means that `tests/test_texts.py` runs the game's own code.
+
+**Dialogue** is decoded by `$00:B21F` into a page of 104 places at `$0774`, which is 4 rows
+of 26. The editor's layout gives the same pages, pauses and endings. (Simulator, for all
+event dialogue without an item, amount or song)
+
+| Code | What it does |
+|---|---|
+| `00` | End. The window waits for a button (`$DE` = 1) |
+| `01` | Next row. Does nothing at the start of a row |
+| `02 nn` | nn spaces, where 0 means 256 |
+| `03 nn` | Start song nn |
+| `04 nn` | Name of character nn, up to 6 letters from `$1500` |
+| `05 nn` | The page goes on by itself after nn x 8 refreshes (`$08F4`) |
+| `06` | Close the window at once (`$DE` = 2) |
+| `07`, `08` | Item name, up to 9 letters. Amount of GP, up to 6 |
+| `09` | Always moves to the next row, so it leaves a blank row at the start of one |
+| `8A`-`BF`, `CA`-`FD` | Pairs of letters |
+
+- **A page only ends when exactly 104 places are filled.** A pair, name, item or amount that
+  steps over that is written into other memory. The editor stores such pairs as single
+  letters, and refuses names there, for names of 1 to 6 letters.
+- Map dialogue is found by counting zeros at `$00:B17F`. It skips a zero after a byte 3 or
+  4, taking it for a number. A line that ends with Tellah, Edward, or song or pause 3 or 4
+  would swallow the next line, so the editor adds a space. (Simulator)
+- Event dialogue 511 and 767 are followed by leftover bytes in their entries. Edits keep them.
+- The program itself uses event dialogue 1-4 (chests), 20, 22, 23, 25-27 (inns), 362 and 464
+  (cutscenes).
+- The window takes its frame from tiles `$16`-`$1D` of `windowGraphics`. Colour 1 comes from
+  the player's choice at `$16AA`, dark blue (`$3000`) in a new game.
+
+**Map names** are shown by `$00:B618`, in the middle of 22 places. An empty name, or one
+with more than 22 letters, breaks it. (Simulator, for all names in the expanded ROM)
+
+**Battle dialogue and messages** have one row of 24 letters, drawn by `$02:A455`. They have no
+letter pairs. `04 nn` is a name, and `06` with `$80` to `$85` is a value the battle fills in:
+two amounts, who, the item found, the spell learned and the condition.
+
+**Monsters** run pairs of a condition and an action from `monsterScript`. The actions come
+from `monsterActionMoon` when bit 7 of `$1801` is set. `$00:8757` sets it on maps `$15A`-`$15C`
+and `$167`-`$17E` only. Actions `F1 nn` and `F2 nn` show battle dialogue nn.
+
+**Item descriptions** have 19 letters and are found by counting. `itemDescriptionIndex` has
+one for each item from `$CE` on, and items can share one.
 
 ## Damage floors and titles
 

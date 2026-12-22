@@ -83,6 +83,10 @@ class BottomPanel(QStackedWidget):
         self.world_form.set_project(maps)
         self.world_tile_form.set_project(editor)
 
+    def refresh_names(self) -> None:
+        self.map_form.refresh_names()
+        self.world_form.refresh_names()
+
     def set_tiles(self, on: bool) -> None:
         self.setCurrentWidget(self.tabs if on else self.details)
 

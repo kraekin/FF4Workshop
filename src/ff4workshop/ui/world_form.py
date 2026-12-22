@@ -82,6 +82,9 @@ class WorldForm(QScrollArea):
     def set_project(self, maps: Maps) -> None:
         self._maps, self._battles = maps, WorldBattles(maps)
         self._chosen = {}
+        self.refresh_names()
+
+    def refresh_names(self) -> None:
         self._groups = [self._battles.group_names(world) for world in range(WORLD_COUNT)]
 
     def load(self, game_map: GameMap) -> None:

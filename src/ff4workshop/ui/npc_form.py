@@ -1,14 +1,24 @@
 """Editing a character: where it stands, how it looks and what it does."""
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QFormLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QFormLayout,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ff4workshop.model.maps import Facing, Npc
+from ff4workshop.model.texts import TextRef
 from ff4workshop.services.characters import SAYS_LINE
 from ff4workshop.services.details import SPEEDS
 from ff4workshop.services.events import Events
 from ff4workshop.services.records import HALF
 from ff4workshop.services.sprites import NAMED_CHARACTERS
+from ff4workshop.services.texts import MAP_LINES, Texts
 from ff4workshop.ui.fields import SearchCombo, narrow_combo
 from ff4workshop.ui.kit import L, M, mark, set_margins
 from ff4workshop.ui.object_tools import ObjectTools
@@ -39,6 +49,20 @@ class NpcForm(QWidget):
         self.shown = QCheckBox("There when the game starts")
         self.shown.setToolTip("Events can show or hide a character later")
         self.shown.clicked.connect(self._show)
+        self.edit = QPushButton("Edit...")
+        self.edit.setToolTip("Change what this line says")
+        self.edit.clicked.connect(self._edit_line)
+        self.add = QPushButton("New line")
+        self.add.setToolTip("Write a new line for this map that only this character says")
+        self.add.clicked.connect(self._new_line)
+        self._says = QWidget()
+        says = set_margins(QVBoxLayout(self._says), 0, M)
+        says.addWidget(self.line)
+        buttons = set_margins(QHBoxLayout(), 0, M)
+        buttons.addWidget(self.edit)
+        buttons.addWidget(self.add)
+        buttons.addStretch(1)
+        says.addLayout(buttons)
         self._form = form = set_margins(QFormLayout(self), 0, M)
         form.setHorizontalSpacing(L)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -46,7 +70,7 @@ class NpcForm(QWidget):
             ("Who", self.who),
             ("Looks like", self.look),
             ("When talked to", self.does),
-            ("Says", self.line),
+            ("Says", self._says),
             ("Facing", self.facing),
             ("Speed", self.speed),
             ("Colours", self.colours),
@@ -114,8 +138,9 @@ class NpcForm(QWidget):
         )
         self.line.set_names(lines, list(range(len(lines))))
         self.line.show_value(line)
-        self.line.setToolTip("The lines of this map. They can be edited in a later version.")
-        self._form.setRowVisible(self.line, event == SAYS_LINE)
+        self.line.setToolTip("The lines of this map")
+        self.edit.setEnabled(line is not None and line < len(lines))
+        self._form.setRowVisible(self._says, event == SAYS_LINE)
 
     def _load_sharing(self, npc: Npc) -> None:
         people, maps = self._people, self._tools.editor.maps
@@ -170,6 +195,21 @@ class NpcForm(QWidget):
                 "Change what a character does",
                 lambda: self._people.set_talk(who, event, line, place),
             )
+
+    def _edit_line(self) -> None:
+        self._tools.edit_text(TextRef(MAP_LINES, self._tools.number, self.line.currentData()))
+
+    def _new_line(self) -> None:
+        who, place, texts = self._npc.number, self._tools.number, Texts(self._tools.editor.maps)
+        made: list[TextRef] = []
+
+        def work() -> None:
+            made.append(texts.add_line(place))
+            self._people.set_talk(who, SAYS_LINE, made[0].line, place)
+
+        self._tools.run("Write a new line", work)
+        if made:
+            self._tools.edit_text(made[0])
 
     def _show(self, on: bool) -> None:
         who, place = self._npc.number, self._tools.number

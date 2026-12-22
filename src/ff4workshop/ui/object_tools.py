@@ -15,6 +15,7 @@ from ff4workshop.model.maps import (
     MapObject,
     Npc,
 )
+from ff4workshop.model.texts import TextRef
 from ff4workshop.services.details import title_of
 from ff4workshop.services.object_editing import NAMES, ObjectEditor
 from ff4workshop.services.object_tiles import Cells, ObjectTiles
@@ -175,6 +176,9 @@ class ObjectTools(QObject):
     def run(self, name: str, work: Callable[[], object], *, people: bool = False) -> None:
         """Do something else to the selected thing."""
         self._do(name, lambda: work() and None, people=people)
+
+    def edit_text(self, ref: TextRef) -> None:
+        self._view.text_wanted.emit(ref)
 
     def delete(self) -> None:
         self.put_back()

@@ -619,7 +619,7 @@
    "layout": {
     "type": "text",
     "name": "Battle Dialogue %i",
-    "encoding": "nullTerminated",
+    "encoding": "battleText",
     "multiLine": true
    }
   },
@@ -883,7 +883,7 @@
    "layout": {
     "type": "text",
     "name": "Battle Message %i",
-    "encoding": "nullTerminated",
+    "encoding": "battleText",
     "multiLine": true
    }
   },
@@ -9576,13 +9576,26 @@
    "0xC7": "/",
    "0xC8": ":",
    "0xC9": ","
+  },
+  "dialogCodes": {
+   "0x02": "{spaces:}",
+   "0x06": "{close}"
+  },
+  "battleCodes": {
+   "0x0680": "{amount}",
+   "0x0681": "{amount2}",
+   "0x0682": "{who}",
+   "0x0683": "{found}",
+   "0x0684": "{learned}",
+   "0x0685": "{status}"
   }
  },
  "text": {
   "dialog": [
    "text",
    "dte",
-   "nullTerminated"
+   "nullTerminated",
+   "dialogCodes"
   ],
   "fixedLength": [
    "text",
@@ -9595,6 +9608,11 @@
   "nullTerminated": [
    "text",
    "nullTerminated"
+  ],
+  "battleText": [
+   "text",
+   "nullTerminated",
+   "battleCodes"
   ]
  },
  "scripts": {

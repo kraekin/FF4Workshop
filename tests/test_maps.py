@@ -42,7 +42,7 @@ def test_every_object_and_script_can_be_described(maps):
         for script in events.on_map(game_map):
             for clause in script.clauses:
                 clauses += 1
-                assert events.steps(clause.event, game_map, script.dialogue) is not None
+                assert events.steps(clause.event, game_map, script.lines) is not None
     assert counts == {Npc: 1595, Door: 452, Chest: 403, EventTrigger: 124}
     assert clauses == 1657
 

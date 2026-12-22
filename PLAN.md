@@ -20,7 +20,7 @@ window. All other game data has its own windows.
 | Editing model | Projects hold the edits. The source ROM is never written. |
 | Playtesting | The user does all gameplay testing. The editor must make every test quick to reach. |
 | Music, battle animations, gameplay patches | In scope, late milestones. |
-| Versions | Start at 0.1. First alpha once map editing is done, then up to 1.0. |
+| Versions | Start at 0.1. First alpha once map and text editing are done, then up to 1.0. |
 | GitHub | Repo name `FF4Workshop`. Created and pushed only when the user says so. |
 
 ## Main window
@@ -197,16 +197,21 @@ as the original in the test sheet.
 
 **Done when:** a changed coastline and a new town entrance work on foot and by vehicle.
 
+### M9. Dialogue and text
+Done before M8, so the first alpha includes it.
+
+- All dialogue banks, map names, battle text and other names.
+- Live preview with the game's font and window, including names, pauses and music codes.
+- Search and replace, and "used by" links to events and NPCs.
+
+**Done when:** a changed line, a new line, a renamed place and a changed battle line show in
+the game as they do in the preview.
+
 ### M8. First alpha: v0.1.0-alpha
 - Bug fixing from playtests, a short user guide, a crash report file and a clean-machine
   test of the Nuitka build.
 
 **Done when:** the user approves the release.
-
-### M9. Dialogue and text: v0.2
-- All dialogue banks, map names, battle text and other names.
-- Live preview with the game's font and window, including names, pauses and music codes.
-- Search and replace, and "used by" links to events and NPCs.
 
 ### M10. Events: v0.3
 - Script editing in the drawer, with every command shown in plain language.

@@ -20,6 +20,7 @@
 ; $32   Overworld                           $8000     $8200
 ; $33   Underground                         $8000     $8200
 ; $34   Moon                                $8000     $8080
+; $35   Map names                           none      $8000
 ; $3F   Kept free for the test start
 ;
 ; The same places are listed in rom/space.py. The tests compare them.
@@ -77,6 +78,11 @@ org $00FBC7 : lda.l $348000,x
 org $00FBCD : lda.l $348001,x
 org $00FBD5 : lda.l $348080,x
 org $00FBDE : lda.l $348081,x
+
+; Map names, which the game finds by counting.
+org $00B630 : lda.l $358000,x
+org $00B640 : lda.l $358000,x
+org $00B66B : lda.l $358000,x
 
 ; NPC placement. Only the bank changes.
 org $00BE6F : lda.l $228300,x

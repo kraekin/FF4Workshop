@@ -57,8 +57,8 @@ def old_areas(session: Session) -> list[range]:
     for pool in MOVED:
         areas.append(range(session.table(pool.tables[0]).offset, pool.end))
         for key in pool.tables:
-            pointers = session.table(key).pointers
-            areas.append(range(pointers.offset, pointers.offset + pointers.length))
+            if pointers := session.table(key).pointers:
+                areas.append(range(pointers.offset, pointers.offset + pointers.length))
     return areas
 
 
@@ -110,7 +110,9 @@ def test_nothing_overlaps_and_the_test_bank_is_free(built):
         if pool.start is not None:
             places.append(range(pool.start, pool.end))
             places += [
-                range(p.pointers.offset, p.pointers.offset + p.pointers.length) for p in pool.parts
+                range(p.pointers.offset, p.pointers.offset + p.pointers.length)
+                for p in pool.parts
+                if p.pointers
             ]
     places.sort(key=lambda place: place.start)
     for first, second in zip(places, places[1:], strict=False):
@@ -123,6 +125,9 @@ def test_every_entry_is_in_exactly_one_pool(session):
     for pool in MOVED:
         for key in pool.tables:
             count = len(session.entries(key))
+            if session.table(key).pointers is None:
+                assert [pool.name for pool in EXPANDED_POOLS if key in pool.tables] == [pool.name]
+                continue
             covered = [
                 index
                 for new in EXPANDED_POOLS

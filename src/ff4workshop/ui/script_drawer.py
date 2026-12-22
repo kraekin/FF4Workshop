@@ -24,6 +24,7 @@ class ScriptDrawer(QWidget):
     picked = Signal(object)
     test_wanted = Signal(object, object, bool)
     """A script and one of its events. True means run it at once."""
+    text_wanted = Signal(object)
 
     def __init__(self) -> None:
         super().__init__()
@@ -32,6 +33,9 @@ class ScriptDrawer(QWidget):
         self.tree = QTreeWidget(headerHidden=True, indentation=18, uniformRowHeights=True)
         self.tree.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
         self.tree.currentItemChanged.connect(self._changed)
+        self.tree.itemDoubleClicked.connect(self._edit_text)
+        self.text = QPushButton("Edit text...")
+        self.text.clicked.connect(self._edit_text)
         self.beside = QPushButton("Start beside it")
         self.run = QPushButton("Run it now")
         self.beside.clicked.connect(lambda: self._test(False))
@@ -39,6 +43,7 @@ class ScriptDrawer(QWidget):
         self._script: Script | None = None
         top = set_margins(QHBoxLayout(), 0, M)
         top.addWidget(self.title, 1)
+        top.addWidget(self.text)
         top.addWidget(self.beside)
         top.addWidget(self.run)
         layout = QVBoxLayout(self)
@@ -54,6 +59,7 @@ class ScriptDrawer(QWidget):
 
     def _set_script(self, script: Script | None) -> None:
         self._script = script if script and script.clauses else None
+        self._show_text_button()
         ready = self._script is not None
         self.beside.setEnabled(ready)
         self.run.setEnabled(ready)
@@ -91,7 +97,7 @@ class ScriptDrawer(QWidget):
             font = top.font(0)
             font.setBold(True)
             top.setFont(0, font)
-            for step in events.steps(clause.event, game_map, script.dialogue):
+            for step in events.steps(clause.event, game_map, script.lines):
                 self._add(top, step)
             top.setExpanded(True)
         self.tree.blockSignals(False)
@@ -104,7 +110,25 @@ class ScriptDrawer(QWidget):
             self._add(row, child)
         row.setExpanded(True)
 
-    def _changed(self, item: QTreeWidgetItem | None) -> None:
-        step = item.data(0, _STEP) if item else None
+    def _step(self) -> Step | None:
+        item = self.tree.currentItem()
+        return item.data(0, _STEP) if item else None
+
+    def _show_text_button(self) -> None:
+        step = self._step()
+        ready = step is not None and step.says is not None
+        self.text.setEnabled(ready)
+        self.text.setToolTip(
+            "Open this text in the text window" if ready else "Choose a step that says something"
+        )
+
+    def _edit_text(self) -> None:
+        step = self._step()
+        if step is not None and step.says is not None:
+            self.text_wanted.emit(step.says)
+
+    def _changed(self) -> None:
+        self._show_text_button()
+        step = self._step()
         if step is not None:
             self.picked.emit(step)

@@ -7,8 +7,10 @@ from dataclasses import dataclass, field
 from ff4workshop.codecs.script import Command, ScriptCodec
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import EventTrigger, GameMap, Npc, is_high, world_of
+from ff4workshop.model.texts import TextRef
 from ff4workshop.services.details import title_of
 from ff4workshop.services.maps import WORLDS, Maps
+from ff4workshop.services.text_codes import CONTROL_CODES
 from ff4workshop.services.verify import split_strings
 
 _EVENT = 0xFF
@@ -51,6 +53,8 @@ class Step:
     children: tuple["Step", ...] = ()
     npc: int | None = None
     """The position in the map's NPC list of the character this step moves."""
+    says: TextRef | None = None
+    """The text this step shows."""
 
 
 @dataclass(frozen=True)
@@ -68,16 +72,16 @@ class Script:
     name: str
     source: EventTrigger | Npc
     clauses: tuple[Clause, ...]
-    dialogue: tuple[str, ...] = field(default=())
-    """What an NPC can say on this map."""
+    lines: tuple[int, ...] = field(default=())
+    """The lines of this map that an NPC can say."""
 
 
 class Events:
     def __init__(self, maps: Maps) -> None:
-        self._maps = maps
+        self.maps = self._maps = maps
         self._session = maps.session
         self.labels = maps.labels
-        self._dialogue_lines: tuple[str, ...] = ()
+        self._line_numbers: tuple[int, ...] = ()
         self._codec = ScriptCodec(self._session.schema, "event")
         self._describe: dict[str, Callable[[bytes, GameMap], str]] = {
             "battle": self._battle,
@@ -121,12 +125,16 @@ class Events:
                     result.append(self._npc_script(item, data, game_map))
         return result
 
+    def line_numbers(self, who: int) -> tuple[int, ...]:
+        """The lines of the map that a character can say. They follow its last event."""
+        data = self._session.entries("npcScript")[who]
+        return tuple(data[data.rfind(_EVENT) + 2 :])
+
     def _npc_script(self, npc: Npc, data: bytes, game_map: GameMap) -> Script:
         """An NPC's script ends with the numbers of the lines it can say."""
-        last = data.rfind(_EVENT)
-        body, lines = data[: last + 2], data[last + 2 :]
-        said = tuple(self.map_text(game_map.number, number) for number in lines)
-        return Script(title_of(self._maps, npc), npc, self._clauses(body), said)
+        lines = self.line_numbers(npc.number)
+        body = data[: len(data) - len(lines)]
+        return Script(title_of(self._maps, npc), npc, self._clauses(body), lines)
 
     def _clauses(self, data: bytes) -> tuple[Clause, ...]:
         result = []
@@ -205,11 +213,9 @@ class Events:
             values.append(event)
         return names, values
 
-    def steps(
-        self, event: int, game_map: GameMap, dialogue: tuple[str, ...] = ()
-    ) -> tuple[Step, ...]:
-        """Describe an event. The dialogue is what the character who runs it can say."""
-        self._dialogue_lines = dialogue
+    def steps(self, event: int, game_map: GameMap, lines: tuple[int, ...] = ()) -> tuple[Step, ...]:
+        """Describe an event. The lines are what the character who runs it can say."""
+        self._line_numbers = lines
         data = self._session.entries("eventScript")[event]
         # Bytes after the end belong to nothing.
         try:
@@ -247,7 +253,22 @@ class Events:
         text = _SIMPLE.get(command.key)
         if text is None:
             text = self._describe[command.key](command.data, game_map)
-        return Step(text, command.key, command.data)
+        says = self._text_of(command, game_map, same_map)
+        return Step(text, command.key, command.data, says=says)
+
+    def _text_of(self, command: Command, game_map: GameMap, same_map: bool) -> TextRef | None:
+        """The text that a command shows, if it can be told."""
+        data = command.data
+        if command.key == "eventDialog" and data[0] == 0xF6:
+            return TextRef("eventDialog2", data[1])
+        if command.key in ("eventDialog", "dialogYesNo"):
+            second = command.key == "dialogYesNo" or data[0] == 0xF1
+            return TextRef("eventDialog1", data[1] + (_HALF if second else 0))
+        line = data[1] if command.key == "mapDialog" else None
+        if command.key == "npcDialog" and data[1] < len(self._line_numbers):
+            line = self._line_numbers[data[1]]
+        found = same_map and line is not None and line < len(self.map_lines(game_map.number))
+        return TextRef("mapDialog", game_map.number, line) if found else None
 
     def _action(self, command: Command, game_map: GameMap, same_map: bool) -> Step:
         who, what = command.data[0] >> 4, command.data[0] & 15
@@ -300,8 +321,8 @@ class Events:
         return f"Say: {self._event_text(data[1] + (_HALF if data[0] == 0xF1 else 0))}"
 
     def _npc_line(self, data: bytes, game_map: GameMap) -> str:
-        if data[1] < len(self._dialogue_lines):
-            return f"Say: {self._dialogue_lines[data[1]]}"
+        if data[1] < len(self._line_numbers):
+            return f"Say: {self.map_text(game_map.number, self._line_numbers[data[1]])}"
         return f"Say the character's line {data[1] + 1}"
 
     def _event_text(self, number: int) -> str:
@@ -324,7 +345,7 @@ class Events:
         text = re.sub(
             r"\{char(\d+)\}", lambda m: self.labels.of("characterNames", int(m.group(1))), text
         )
-        text = re.sub(r"\{(wait|song):\d+\}|\{x[0-9A-F]{2}\}|\{(line|blank)\}", " ", text)
+        text = CONTROL_CODES.sub(" ", text)
         return " ".join(text.split())
 
 

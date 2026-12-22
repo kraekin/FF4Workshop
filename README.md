@@ -5,8 +5,9 @@ version 1.1.
 
 **In early development.** The app can show every map with its objects and event scripts,
 paint maps and world maps, make new rooms, edit chests, doors, event triggers and
-characters, expand the ROM to 2 MB to make room for more, and start the game in your emulator
-on any tile. Event scripts cannot be edited yet. The first alpha will cover all map editing.
+characters, change all dialogue, names and battle texts with a preview in the game's own
+font, expand the ROM to 2 MB to make room for more, and start the game in your emulator
+on any tile. Event scripts cannot be edited yet. The first alpha will cover all map and text editing.
 See [PLAN.md](PLAN.md) for the roadmap.
 
 You need your own copy of the game. This project does not include or distribute ROMs or

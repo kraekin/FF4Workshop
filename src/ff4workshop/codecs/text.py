@@ -79,6 +79,25 @@ class TextCodec:
             result += bytes([_PAD]) * (size - len(result))
         return bytes(result)
 
+    def split_pair(self, data: bytes, at: int) -> bytes:
+        """Store the letter pair at a place as two single letters."""
+        letters = b"".join(self._plain[letter] for letter in self._decode[data[at]])
+        return data[:at] + letters + data[at + 1 :]
+
+    def knows(self, name: str) -> bool:
+        """Whether there is a code with this name, such as {sword}."""
+        return name in self._named
+
+    def is_pair(self, value: int) -> bool:
+        text = self._decode.get(value, "")
+        return len(text) == 2 and not text.startswith("{")
+
+    def letters_of(self, value: int) -> bytes:
+        """The one or two tiles a letter code puts in a window."""
+        if self.is_pair(value):
+            return b"".join(self._plain[letter] for letter in self._decode[value])
+        return bytes((value,))
+
     def _code(self, match: re.Match[str]) -> bytes:
         byte, parameter_name, parameter, name = match.groups()
         if byte:

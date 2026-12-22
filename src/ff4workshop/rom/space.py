@@ -45,8 +45,12 @@ def _original(name: str, tables: tuple[str, ...], end: int) -> Pool:
     return Pool(name, tuple(map(Part, tables)), end)
 
 
-_TRIGGER_SCRIPTS = _original("Event trigger scripts", ("triggerScript",), 0x97660)
-_STAY = (_TRIGGER_SCRIPTS,)
+_STAY = (
+    _original("Event trigger scripts", ("triggerScript",), 0x97660),
+    _original("Item descriptions", ("itemDescription",), 0x7B000),
+    _original("Battle messages", ("battleMessage",), 0x7B400),
+    _original("Names of conditions", ("statusName",), 0x7B500),
+)
 """These are not full, or need more than a new address. They never move."""
 
 POOLS = (
@@ -65,6 +69,8 @@ POOLS = (
     # Something unknown begins at 0xB6B80.
     _original("Moon map", ("worldLayout3",), 0xB6B80),
     _original("World map entrances", ("worldTriggers",), 0xD0000),
+    # Something unknown begins one byte after the last name.
+    _original("Map names", ("mapTitle",), 0xA9AEF),
     *_STAY,
 )
 
@@ -122,6 +128,8 @@ EXPANDED_POOLS = (
     _single("Underground map", 0x33, "worldLayout2", 256, 0x8200),
     _single("Moon map", 0x34, "worldLayout3", 64, 0x8080),
     _single("World map entrances", 0x2B, "worldTriggers", 3, 0x8006),
+    # The game finds a name by counting from the first one, so there are no pointers.
+    _moved("Map names", 0x35, 0x8000, Part("mapTitle")),
     *_STAY,
 )
 

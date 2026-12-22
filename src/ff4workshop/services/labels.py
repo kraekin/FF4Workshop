@@ -47,6 +47,10 @@ class Labels:
     def song(self, index: int) -> str:
         return self.of("songScripts", index)
 
+    @property
+    def song_count(self) -> int:
+        return len(self._session.entries("songScripts"))
+
     def battle(self, index: int) -> str:
         """Name a battle by its monsters."""
         if index >= len(self._session.entries("battleProperties")):

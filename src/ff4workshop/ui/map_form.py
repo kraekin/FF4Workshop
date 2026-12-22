@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ff4workshop.model.maps import GameMap
+from ff4workshop.model.texts import TextRef
 from ff4workshop.services.checks import BARE, Problem
 from ff4workshop.services.details import describe_map
 from ff4workshop.services.map_choices import MOTIONS, choices, motion_choice
@@ -108,6 +109,7 @@ class LayoutRow(QWidget):
 class MapForm(QScrollArea):
     open_map = Signal(int)
     room_wanted = Signal()
+    text_wanted = Signal(object)
 
     def __init__(self, apply: Apply) -> None:
         super().__init__()
@@ -140,11 +142,15 @@ class MapForm(QScrollArea):
         form = set_margins(QFormLayout(), 0, M)
         form.setHorizontalSpacing(L)
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        self.edit_title = QPushButton("Edit title...")
+        self.edit_title.clicked.connect(self._edit_title)
         self.combos: dict[str, QComboBox] = {}
         for key, name in _COMBOS:
             self.combos[key] = combo = narrow_combo()
             combo.activated.connect(lambda index, key=key: self._set(key, index))
             form.addRow(name, combo)
+            if key == "title":
+                form.addRow("", self.edit_title)
         self.motion = narrow_combo()
         self.motion.addItems([name for name, _ in MOTIONS])
         self.motion.activated.connect(self._set_motion)
@@ -190,10 +196,14 @@ class MapForm(QScrollArea):
     def set_project(self, maps: Maps, editor: MapEditor) -> None:
         self._maps, self._editor = maps, editor
         self._battles = RandomBattles(maps)
+        self.refresh_names()
+
+    def refresh_names(self) -> None:
+        """Fill the lists again, after titles or monsters got other names."""
         self._groups = {high: self._battles.group_names(high) for high in (False, True)}
         for key, combo in self.combos.items():
             combo.clear()
-            combo.addItems(choices(maps, key))
+            combo.addItems(choices(self._maps, key))
 
     def load(self, game_map: GameMap) -> None:
         self._map = game_map
@@ -203,6 +213,13 @@ class MapForm(QScrollArea):
             value = editor.property(number, key)
             # A few unused maps have a title number past the end of the list.
             combo.setCurrentIndex(value if value < combo.count() else -1)
+        listed = self.combos["title"].currentIndex() >= 0
+        self.edit_title.setEnabled(listed)
+        self.edit_title.setToolTip(
+            "Change the name itself. Other maps with this title change too."
+            if listed
+            else "This map has no title from the list"
+        )
         bits = editor.property(number, "layer2Scroll") << 1
         bits |= editor.property(number, "parallaxType") << 6
         bits |= editor.property(number, "scrollDirection") << 4
@@ -243,6 +260,9 @@ class MapForm(QScrollArea):
         number = self._map.number
         if value != self._editor.property(number, key):
             self._apply(lambda: self._editor.set_property(number, key, value))
+
+    def _edit_title(self) -> None:
+        self.text_wanted.emit(TextRef("mapTitle", self.combos["title"].currentIndex()))
 
     def _set_rate(self, rate: int) -> None:
         self._apply(lambda: self._battles.set_rate(self._map.number, rate))

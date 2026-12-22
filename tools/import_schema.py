@@ -54,6 +54,21 @@ ADDED = {
     "lavaColours": ("Underground Lava Colours", 0xA7A16, 16, 4, "bgr555"),
 }
 
+# Text codes the source leaves out or gives one meaning everywhere. The window for dialogue
+# reads them at $00:B224, and the one for battles at $02:A455.
+TEXT_CODES = {
+    "dialogCodes": {"0x02": "{spaces:}", "0x06": "{close}"},
+    "battleCodes": {
+        "0x0680": "{amount}",
+        "0x0681": "{amount2}",
+        "0x0682": "{who}",
+        "0x0683": "{found}",
+        "0x0684": "{learned}",
+        "0x0685": "{status}",
+    },
+}
+BATTLE_TEXT = ("battleDialog", "battleMessage")
+
 # The source has one table for each world. The ROM has three pointers and one shared area,
 # so a list can grow when another one shrinks.
 _WORLD_LISTS = ("worldTriggers1", "worldTriggers2", "worldTriggers3")
@@ -224,17 +239,22 @@ def main() -> None:
         if key not in _WORLD_LISTS
     }
     tables["worldTriggers"] = world_triggers(tables)
+    for key in BATTLE_TEXT:
+        tables[key]["layout"]["encoding"] = "battleText"
+    text = {key: value["charTable"] for key, value in source["textEncoding"].items()}
+    text["dialog"] = [*text["dialog"], "dialogCodes"]
+    text["battleText"] = [*text["nullTerminated"], "battleCodes"]
     schema = {
         "about": "Data definitions for the US 1.1 ROM. Adapted from "
         "https://github.com/everything8215/ff4 (GPL-3.0) by tools/import_schema.py.",
         "tables": tables | {key: added(*value) for key, value in ADDED.items()},
-        "characters": characters(source["charTable"]),
-        "text": {key: value["charTable"] for key, value in source["textEncoding"].items()},
+        "characters": characters(source["charTable"]) | TEXT_CODES,
+        "text": text,
         "scripts": scripts(source["scriptEncoding"]),
     }
-    text = json.dumps(schema, indent=1, ensure_ascii=False) + "\n"
-    TARGET.write_text(text, encoding="utf-8", newline="\n")
-    print(f"{len(schema['tables'])} tables, {len(text):,} characters")
+    output = json.dumps(schema, indent=1, ensure_ascii=False) + "\n"
+    TARGET.write_text(output, encoding="utf-8", newline="\n")
+    print(f"{len(schema['tables'])} tables, {len(output):,} characters")
 
 
 if __name__ == "__main__":

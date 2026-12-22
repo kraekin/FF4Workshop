@@ -22,6 +22,8 @@ class Step:
     """Where in the game the change was made, so that undo can show it."""
     before: dict[str, Entries] = field(default_factory=dict)
     after: dict[str, Entries] = field(default_factory=dict)
+    merge: Any = None
+    """Following steps with the same mark join this one, such as letters typed in a row."""
     size_changed: bool = False
     """True if this step switched between the original and the expanded ROM."""
 
@@ -78,12 +80,12 @@ class Session:
     # Changing
 
     @contextmanager
-    def step(self, name: str, place: Any = None) -> Iterator[None]:
+    def step(self, name: str, place: Any = None, merge: Any = None) -> Iterator[None]:
         """Group changes into one undo step. If anything fails, none of them are kept."""
         if self._open:
             yield
             return
-        step = self._open = Step(name, place)
+        step = self._open = Step(name, place, merge=merge)
         try:
             yield
         except BaseException:
@@ -94,8 +96,18 @@ class Session:
             self._open = None
         step.after = {key: self._current[key] for key in step.before}
         if step.after != step.before or step.size_changed:
-            self._undo.append(step)
+            last = self._undo[-1] if self._undo else None
+            if merge is not None and last and last.merge == merge and not self._redo:
+                last.before = step.before | last.before
+                last.after |= step.after
+            else:
+                self._undo.append(step)
             self._redo.clear()
+
+    def end_merge(self) -> None:
+        """Make the next change a step of its own."""
+        if self._undo:
+            self._undo[-1].merge = None
 
     def set_entry(self, key: str, index: int, data: bytes) -> None:
         """Change an entry. Entries that share its data change too."""

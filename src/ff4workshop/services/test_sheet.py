@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 from importlib import resources
 
+from ff4workshop.model.texts import TextRef
 from ff4workshop.services.sample_edits import sample
 from ff4workshop.services.saves import SavedGame
 from ff4workshop.services.story import StoryPoint
@@ -25,6 +26,9 @@ class Check:
     @property
     def map(self) -> int | None:
         place = self.start.get("tile") or self.start.get("script")
+        if place is None and "text" in self.start:
+            table, number, *_ = self.start["text"]
+            return number if table == "mapDialog" else None
         return place[0] if place else None
 
 
@@ -82,6 +86,8 @@ def build(testing: Testing, check: Check, point: StoryPoint | SavedGame | None =
         number, event = start["script"]
         script, clause = testing.story.find(number, int(event, 16))
         return testing.script(options, number, script, clause, run=start.get("run", False))
+    if "text" in start:
+        return testing.text(options, TextRef(*start["text"]), start.get("on_map", 0))
     if "battle" in start:
         return testing.battle(options, start["battle"], start.get("on_map"))
     return testing.story_point(options)
