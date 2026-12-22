@@ -35,6 +35,7 @@ def _look(editor: MapEditor, graphics: int, tile: int, source: int, place: int) 
 
 
 _EDITS = {
+    "expand": MapEditor.expand,
     "paint": _paint,
     "look": _look,
     "property": MapEditor.set_property,

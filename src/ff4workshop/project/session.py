@@ -22,6 +22,8 @@ class Step:
     """Where in the game the change was made, so that undo can show it."""
     before: dict[str, Entries] = field(default_factory=dict)
     after: dict[str, Entries] = field(default_factory=dict)
+    size_changed: bool = False
+    """True if this step switched between the original and the expanded ROM."""
 
 
 class Session:
@@ -35,7 +37,9 @@ class Session:
         self._redo: list[Step] = []
         self._open: Step | None = None
         self._apply(project.edits)
-        self._saved = self.edits()
+        self.expanded = project.expanded
+        """True if the ROM will have 2 MB. Change it with set_expanded."""
+        self._saved = self._state()
 
     @classmethod
     def new(cls, rom: RomImage, name: str) -> "Session":
@@ -84,11 +88,12 @@ class Session:
             yield
         except BaseException:
             self._current.update(step.before)
+            self.expanded ^= step.size_changed
             raise
         finally:
             self._open = None
         step.after = {key: self._current[key] for key in step.before}
-        if step.after != step.before:
+        if step.after != step.before or step.size_changed:
             self._undo.append(step)
             self._redo.clear()
 
@@ -109,6 +114,13 @@ class Session:
             self._open.before.setdefault(table.key, entries)
             self._current[table.key] = change(entries)
 
+    def set_expanded(self, on: bool) -> None:
+        """Choose between the original ROM size and 2 MB."""
+        if on != self.expanded:
+            with self.step("Expand the ROM" if on else "Use the original ROM size"):
+                self.expanded = on
+                self._open.size_changed ^= True
+
     # Undo
 
     @property
@@ -125,6 +137,7 @@ class Session:
             return None
         step = self._undo.pop()
         self._current.update(step.before)
+        self.expanded ^= step.size_changed
         self._redo.append(step)
         return step.place
 
@@ -133,6 +146,7 @@ class Session:
             return None
         step = self._redo.pop()
         self._current.update(step.after)
+        self.expanded ^= step.size_changed
         self._undo.append(step)
         return step.place
 
@@ -140,13 +154,17 @@ class Session:
 
     @property
     def is_dirty(self) -> bool:
-        return self.edits() != self._saved
+        return self._state() != self._saved
+
+    def _state(self) -> tuple[dict[str, Any], bool]:
+        return self.edits(), self.expanded
 
     def save(self, path: Path | str | None = None) -> None:
         edits = self.edits()
         self.project.edits = edits
+        self.project.expanded = self.expanded
         self.project.save(path)
-        self._saved = edits
+        self._saved = edits, self.expanded
 
     def edits(self) -> dict[str, Any]:
         """Describe every difference from the original ROM."""

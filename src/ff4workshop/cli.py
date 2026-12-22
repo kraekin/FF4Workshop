@@ -30,9 +30,10 @@ def _check(rom_path: Path) -> int:
     session = Session.new(rom, "Check")
     identical = build_rom(session) == rom.data
     print(f"An unedited project exports {'an identical' if identical else 'A DIFFERENT'} ROM.")
-    print("\nFree space in the original ROM size:")
-    for use in space_report(session):
-        print(f"  {use.name:28} {use.free:6,} of {use.size:7,} bytes")
+    for expanded, size in ((False, "original"), (True, "expanded")):
+        print(f"\nFree space in the {size} ROM:")
+        for use in space_report(session, expanded):
+            print(f"  {use.name:34} {use.free:6,} of {use.size:7,} bytes")
     return 0 if identical and rebuilt == len(reports) and not problems else 1
 
 

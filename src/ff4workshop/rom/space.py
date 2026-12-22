@@ -1,32 +1,136 @@
-"""How far each table can grow in the original 1 MB ROM.
+"""Where the tables that can grow are stored, and how far each can grow.
 
 A pool is one or more neighbouring tables followed by unused filler. Tables in a pool can
 grow and push each other along. A table that is in no pool cannot change size.
+
+There are two sets of pools. The original 1 MB ROM has almost no room. The expanded 2 MB
+ROM gives every full table its own bank or two, which patches/expansion.asm must match.
 """
 
 from dataclasses import dataclass
+
+from ff4workshop.rom.address import BANK_SIZE
+from ff4workshop.schema.tables import Pointers
+
+ORIGINAL_SIZE = 0x100000
+EXPANDED_SIZE = 0x200000
+
+
+@dataclass(frozen=True)
+class Part:
+    """A table, or a range of its entries that has moved on its own."""
+
+    table: str
+    first: int = 0
+    count: int | None = None
+    pointers: Pointers | None = None
+    """New pointers. None means the table's own."""
 
 
 @dataclass(frozen=True)
 class Pool:
     name: str
-    tables: tuple[str, ...]
+    parts: tuple[Part, ...]
     end: int
     """The file offset where something else begins."""
+    start: int | None = None
+    """None means where the first table is in the original ROM."""
 
+    @property
+    def tables(self) -> tuple[str, ...]:
+        return tuple(part.table for part in self.parts)
+
+
+def _original(name: str, tables: tuple[str, ...], end: int) -> Pool:
+    return Pool(name, tuple(map(Part, tables)), end)
+
+
+_OVERWORLD = _original("Overworld map", ("worldLayout1",), 0xB4400)
 
 POOLS = (
-    Pool("Map layouts", ("mapLayouts1", "mapLayouts2"), 0xCFE60),
+    _original("Map layouts", ("mapLayouts1", "mapLayouts2"), 0xCFE60),
     # The byte at 0xA961F is $80 rather than filler, so it is left alone.
-    Pool("Chests, doors and triggers", ("mapTriggers1", "mapTriggers2"), 0xA961F),
-    Pool("NPC placement", ("npcProperties",), 0x99700),
-    Pool("NPC scripts", ("npcScript",), 0x9A300),
-    Pool("Event scripts", ("eventScript",), 0x97000),
-    Pool("Event dialogue", ("eventDialog1",), 0x88000),
-    Pool("Map dialogue", ("mapDialog",), 0x90000),
-    Pool("More event dialogue", ("eventDialog2",), 0x9D200),
-    Pool("Battle dialogue", ("battleDialog",), 0x78000),
-    Pool("Overworld map", ("worldLayout1",), 0xB4400),
+    _original("Chests, doors and triggers", ("mapTriggers1", "mapTriggers2"), 0xA961F),
+    _original("NPC placement", ("npcProperties",), 0x99700),
+    _original("NPC scripts", ("npcScript",), 0x9A300),
+    _original("Event scripts", ("eventScript",), 0x97000),
+    _original("Event dialogue", ("eventDialog1",), 0x88000),
+    _original("Map dialogue", ("mapDialog",), 0x90000),
+    _original("More event dialogue", ("eventDialog2",), 0x9D200),
+    _original("Battle dialogue", ("battleDialog",), 0x78000),
+    _OVERWORLD,
 )
 
-POOL_OF = {key: pool for pool in POOLS for key in pool.tables}
+
+def _part(table: str, bank: int, at: int, data: int, count: int, first: int = 0) -> Part:
+    """Pointers at an address in a bank, counting from the start of the data."""
+    start = bank * BANK_SIZE
+    pointers = Pointers(start + at - 0x8000, count, 2, start + data - 0x8000, cpu=False)
+    return Part(table, first, count, pointers)
+
+
+def _moved(name: str, bank: int, data: int, *parts: Part, banks: int = 1) -> Pool:
+    start = bank * BANK_SIZE
+    return Pool(name, parts, start + banks * BANK_SIZE, start + data - 0x8000)
+
+
+def _single(name: str, bank: int, table: str, count: int, data: int, first: int = 0) -> Pool:
+    """One table with its pointers at the start of its own bank."""
+    return _moved(name, bank, data, _part(table, bank, 0x8000, data, count, first))
+
+
+_BATTLE = Part("battleDialog", 0, 186, Pointers(0x2A * BANK_SIZE, 186, 2, 0x2A0000, cpu=True))
+
+
+def _layouts(name: str, group: int, table: str, first: int) -> Pool:
+    """128 layouts in two banks. The pointers of all groups are together in the first."""
+    pointers = Pointers(
+        0x2C * BANK_SIZE + group * 0x100, 128, 2, (0x2C + group * 2) * BANK_SIZE, cpu=False
+    )
+    data = 0x8000 if group else 0x8300
+    return _moved(name, 0x2C + group * 2, data, Part(table, first, 128, pointers), banks=2)
+
+
+EXPANDED_POOLS = (
+    _layouts("Map layouts 0 to 127", 0, "mapLayouts1", 0),
+    _layouts("Map layouts 128 to 255", 1, "mapLayouts1", 128),
+    _layouts("Map layouts, underground and moon", 2, "mapLayouts2", 0),
+    _moved(
+        "Chests, doors and triggers",
+        0x21,
+        0x8300,
+        _part("mapTriggers1", 0x21, 0x8000, 0x8300, 256),
+        _part("mapTriggers2", 0x21, 0x8200, 0x8300, 128),
+    ),
+    _single("NPC placement", 0x22, "npcProperties", 384, 0x8300),
+    _single("NPC scripts", 0x23, "npcScript", 512, 0x8400),
+    _single("Event scripts", 0x24, "eventScript", 256, 0x8200),
+    _single("Event dialogue 0 to 255", 0x25, "eventDialog1", 256, 0x8200),
+    _single("Event dialogue 256 to 511", 0x26, "eventDialog1", 256, 0x8200, first=256),
+    _single("Map dialogue, overworld side", 0x28, "mapDialog", 256, 0x8200),
+    _single("Map dialogue, underground and moon", 0x29, "mapDialog", 128, 0x8100, first=256),
+    _single("More event dialogue", 0x27, "eventDialog2", 256, 0x8200),
+    _moved("Battle dialogue", 0x2A, 0x8174, _BATTLE),
+    _OVERWORLD,
+)
+
+MOVED = tuple(pool for pool in POOLS if pool is not _OVERWORLD)
+"""The original pools that are empty once the ROM is expanded."""
+
+TEST_BANK = 0x3F
+"""Never used for tables, so that a test can put its saved game and code there."""
+
+
+def pools(expanded: bool) -> tuple[Pool, ...]:
+    return EXPANDED_POOLS if expanded else POOLS
+
+
+def pool_of(expanded: bool, key: str, index: int = 0) -> Pool | None:
+    """The pool that holds an entry of a table."""
+    for pool in pools(expanded):
+        for part in pool.parts:
+            if part.table == key and (
+                part.count is None or part.first <= index < part.first + part.count
+            ):
+                return pool
+    return None

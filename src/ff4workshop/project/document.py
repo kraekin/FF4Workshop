@@ -22,6 +22,8 @@ class Project:
     edits: dict[str, Any] = field(default_factory=dict)
     """For each table, {"own": [entries given their own copy], "data": {entry: hex}}."""
     notes: str = ""
+    expanded: bool = False
+    """True if the ROM is exported with 2 MB, to have room for more."""
     path: Path | None = None
 
     def save(self, path: Path | str | None = None) -> None:
@@ -38,6 +40,7 @@ class Project:
             "name": self.name,
             "rom": {"path": _relative(self.rom_path, target), "sha1": SUPPORTED_SHA1},
             "notes": self.notes,
+            "expanded": self.expanded,
             "edits": self.edits,
         }
         text = json.dumps(document, indent=1, ensure_ascii=False) + "\n"
@@ -65,7 +68,11 @@ class Project:
                 raise ProjectError(f"{source.name} is for a different ROM")
             _check_edits(edits)
             rom_path = (source.resolve().parent / rom["path"]).resolve()
-            return cls(document["name"], rom_path, edits, document["notes"], source.resolve())
+            expanded = document.get("expanded", False)
+            if type(expanded) is not bool:
+                raise ProjectError(f"{source.name} has a damaged ROM size")
+            name, notes = document["name"], document["notes"]
+            return cls(name, rom_path, edits, notes, expanded, source.resolve())
         except (KeyError, TypeError, AttributeError, ValueError) as error:
             raise ProjectError(f"{source.name} is damaged: {error!r}") from error
 

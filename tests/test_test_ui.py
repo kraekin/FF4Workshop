@@ -19,7 +19,7 @@ from ff4workshop.ui.map_view import EVENTS
 from ff4workshop.ui.sheet_window import SheetWindow
 from ff4workshop.ui.story_window import StoryWindow
 
-STATE = to_offset(0x209000)
+STATE = to_offset(0x3F9000)
 
 
 @pytest.fixture

@@ -7,6 +7,7 @@ from ff4workshop.codecs.record import Field
 from ff4workshop.codecs.tilemap import FIELD_SIZE, pack, unpack_field
 from ff4workshop.errors import DataError
 from ff4workshop.model.entries import Entries
+from ff4workshop.services.export import room_for
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.painting import LAYER1, LAYER2, Layers
 from ff4workshop.services.tiles import TILE_COUNT
@@ -82,13 +83,21 @@ class MapEditor:
             return original
         return pack(tiles)
 
-    def separate(self, number: int, layer: int) -> None:
+    def expand(self) -> None:
+        """Use the 2 MB ROM, which has more room."""
+        self._session.set_expanded(True)
+
+    def separate(self, number: int, layer: int, *, expand: bool = False) -> None:
         """Give a map its own copy of a layout that other maps use too."""
         table, index = self._place(number, layer)
         data = self._session.entries(table)[index]
         if not data:
             raise DataError(f"This map has no {LAYER_NAMES[layer]} to copy")
-        self._own_layout(number, layer, table, data, f"Separate copy of {LAYER_NAMES[layer]}")
+        name = f"Separate copy of {LAYER_NAMES[layer]}"
+        with self._session.step(name, number):
+            if expand:
+                self.expand()
+            self._own_layout(number, layer, table, data, name)
 
     def add_layer2(self, number: int, tile: int = 0) -> None:
         table, _ = self._place(number, LAYER2)
@@ -106,6 +115,12 @@ class MapEditor:
         """How many bytes a separate copy takes in the ROM."""
         table, index = self._place(number, layer)
         return len(self._session.entries(table)[index])
+
+    def copy_room(self, number: int, layer: int) -> int:
+        """How many bytes are free where a separate copy would go."""
+        table, index = self._place(number, layer)
+        slot = self.free_slot(table)
+        return room_for(self._session, table, index if slot is None else slot).free
 
     def free_slot(self, table: str) -> int | None:
         """A layout number with no data that no map refers to, not even an unused map."""

@@ -1,24 +1,23 @@
 """Building the temporary ROM that starts straight into a test.
 
-The ROM is doubled to 2 MB. The new half holds a saved game and a little code. The game's
-start-up skips the title and load menu, and calls that code instead. It copies the saved
-game into memory, as loading a save does, and the game carries on from there.
+The ROM is doubled to 2 MB, if it is not that size yet. The last bank holds a saved game and
+a little code. The game's start-up skips the title and load menu, and calls that code
+instead. It copies the saved game into memory, as loading a save does, and the game carries
+on from there.
 """
 
 from dataclasses import dataclass
 
 from ff4workshop.errors import DataError, ExportError
-from ff4workshop.model.entries import read_pointers
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_cpu, to_offset
-from ff4workshop.rom.checksum import CHECKSUM, SIZE_BYTE, checksum_bytes
-from ff4workshop.services.export import build_rom
+from ff4workshop.rom.checksum import CHECKSUM, SIZE_2MB, SIZE_BYTE, checksum_bytes
+from ff4workshop.rom.space import EXPANDED_SIZE, TEST_BANK
+from ff4workshop.services.export import build_rom, find_entry
 from ff4workshop.services.game_state import SIZE, GameState
 
-_CODE = 0x208000
-_STATE = 0x209000
-_ROM_SIZE = 0x200000
-_SIZE_2MB = 0x0B
+_CODE = TEST_BANK << 16 | 0x8000
+_STATE = TEST_BANK << 16 | 0x9000
 _END = 0xFF
 _BATTLE = 0xEC
 _BATTLE_EVENT = 0x10
@@ -108,7 +107,7 @@ def build_test_rom(session: Session, start: TestStart) -> bytes:
         event = _place_battle(session, rom, start)
     state = bytearray(start.state.data)
     boot = _boot_code(start.state)
-    rom += bytes([_END]) * (_ROM_SIZE - len(rom))
+    rom += bytes([_END]) * (EXPANDED_SIZE - len(rom))
     _put(rom, _CODE, boot)
     _put(rom, _TITLE[0], bytes([_NO_OPERATION] * 3))
     _put(rom, _LOAD_MENU[0], b"\x22" + _CODE.to_bytes(3, "little"))
@@ -118,7 +117,7 @@ def build_test_rom(session: Session, start: TestStart) -> bytes:
         _put(rom, hook, _event_code(event))
         _put(rom, _MAIN_LOOP[0], b"\x22" + hook.to_bytes(3, "little"))
     _put(rom, _STATE, bytes(state))
-    rom[SIZE_BYTE] = _SIZE_2MB
+    rom[SIZE_BYTE] = SIZE_2MB
     rom[CHECKSUM : CHECKSUM + 4] = checksum_bytes(rom)
     return bytes(rom)
 
@@ -128,8 +127,7 @@ def _place_battle(session: Session, rom: bytearray, start: TestStart) -> int:
     high = (start.state.map or 0) >= 256
     if high != (start.battle >= 256):
         raise DataError("Battles 256 and up only work on underground and moon maps")
-    table = session.table("eventScript")
-    at = read_pointers(bytes(rom), table.pointers)[_BATTLE_EVENT]
+    at = find_entry(session, bytes(rom), "eventScript", _BATTLE_EVENT)
     rom[at : at + 3] = bytes((_BATTLE, start.battle & 0xFF, _END))
     return _BATTLE_EVENT
 

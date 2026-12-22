@@ -14,6 +14,7 @@ from ff4workshop.services.story import StoryPoint
 from ff4workshop.services.test_sheet import Check, build
 from ff4workshop.services.testing import Options, Testing
 from ff4workshop.ui.kit import WindowState
+from ff4workshop.ui.room import make_room
 
 _PROGRAMS = "Programs (*.exe);;All files (*)"
 WORKS, PROBLEM = "works", "problem"
@@ -85,12 +86,20 @@ class Tester(QObject):
         return self._start(point.name, lambda: self.service.story_point(self._options(point)))
 
     def check(self, check: Check) -> bool:
-        return self._start(check.name, lambda: build(self.service, check))
+        ready_made = "edit" in check.start
+        return self._start(check.name, lambda: build(self.service, check), own=not ready_made)
 
-    def _start(self, name: str, make) -> bool:
+    def _start(self, name: str, make, *, own: bool = True) -> bool:
+        """Build and start a test. own means it uses the user's project."""
         emulator = self.emulator or self.choose_emulator()
         if not emulator:
             return False
+        if own:
+            session, expanded = self.service.session, self.service.session.expanded
+            if not make_room(self._window.window(), session):
+                return False
+            if session.expanded != expanded:
+                self.changed.emit()
         try:
             launch(emulator, self.folder, make())
         except WorkshopError as error:

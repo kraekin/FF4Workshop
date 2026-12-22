@@ -61,8 +61,29 @@ Source: ROM. Found by searching banks `$00`-`$03` for long-addressed instruction
 | Event script reads | 9 places, `$00:DF89` to `$00:E2D6` |
 | Map layout pointer reads | `$00:FC4E`, `$FC54`, `$FC62`, `$FC68` |
 
-The search can miss reads through pointers in RAM. Repeat it across all code banks, and
-check for indirect reads, before moving a table.
+The full list, with battle dialogue and all text, is in `patches/expansion.asm`. Reads
+through a bank number in RAM were searched for as well (every `lda #bank` that is stored).
+Only the layout loader and the battle dialogue routine work that way.
+
+## The expanded ROM
+
+Source: ROM, and the game's code run in the simulator (`tests/test_expansion.py`).
+
+- Banks `$20`-`$3F` hold the moved tables. The old places are filled with `$FF`, and no code
+  in the tests ever reads them. The map is at the top of `patches/expansion.asm`.
+- Triggers, NPC placement and event scripts only needed a new bank number in each read.
+- `$DD` says which text is read: 0 map, 1 event, 2 more event. The patch adds 3 for event
+  dialogue 256-511 and 4 for map dialogue of maps 256 and up, so each half has a bank.
+- Text is found by `$00:B17F` (map), `$B1C8`, `$B1E1` and `$B1FA` (event), and read a byte at
+  a time by `$00:B2BE`.
+- Battle dialogue is copied by `$02:C903`, 128 bytes at a time. Pointers are CPU addresses.
+- The new layout lookup uses `$2C + 2 * (number / 128)` as the bank, and always copies 1,024
+  bytes, so layouts can be in any order and 255 and 127 are safe.
+- A trigger tile without a record makes the search run on past the table. No such tile
+  can be walked to from any door on the original maps, so this should never show. (Path search)
+- An NPC script that is only `$FF` breaks the script routine at `$00:F03F` when run, in the
+  original ROM too: it copies without end. 45 numbers are like that, and 32 of them are
+  placed on maps. Never make one for a character that can be talked to.
 
 ## Map layouts
 
@@ -82,7 +103,8 @@ check for indirect reads, before moving a table.
   `$7F:4400` and unpacks them to `$7F:5C71`, 256 bytes for each row. Run in the simulator,
   it gives the same tiles as the editor for all 308 layouts. (Code, simulator)
 - The length is worked out from the next pointer, within 32 KB. The last number of each half
-  (255 and 127) has no safe next pointer, so do not use it. (Code)
+  (255 and 127) has no safe next pointer, so do not use it in the 1 MB ROM. (Code)
+- The longest packed layout is 863 bytes, and one can never need more than 1,024. (ROM)
 - 307 layouts are used, and 78 by more than one layer. Layout 35, plain black, is layer 2
   of 126 maps. 45 layouts are layer 1 of one map and layer 2 of another. Free numbers: 46 in
   the first half, 7 in the second. (ROM)

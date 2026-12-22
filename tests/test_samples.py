@@ -20,7 +20,7 @@ SAMPLES = [
     check["id"]
     for sheet in json.loads(_TEXT)["sheets"]
     for check in sheet["checks"]
-    if "edit" in check["start"]
+    if "edit" in check["start"] and "tile" in check["start"]
 ]
 
 

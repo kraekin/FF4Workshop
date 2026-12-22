@@ -1,18 +1,26 @@
 """Building an edited ROM.
 
 The build starts from the clean ROM, writes only the tables that changed, then reads them
-back from the finished ROM and compares them with the project.
+back from the finished ROM and compares them with the project. In an expanded ROM all the
+tables that can grow are written, because they all have new places.
 """
 
 from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ff4workshop.errors import DataError, ExportError
-from ff4workshop.model.entries import join, split
+from ff4workshop.model.entries import Entries, join, part_of, read_pointers, split
+from ff4workshop.patches import load_patch
 from ff4workshop.project.files import is_same_file, write_atomic
 from ff4workshop.project.session import Session
-from ff4workshop.rom.checksum import CHECKSUM, checksum_bytes, has_valid_checksum
-from ff4workshop.rom.space import POOL_OF, POOLS, Pool
+from ff4workshop.rom.checksum import (
+    CHECKSUM,
+    SIZE_2MB,
+    SIZE_BYTE,
+    checksum_bytes,
+    has_valid_checksum,
+)
+from ff4workshop.rom.space import EXPANDED_SIZE, MOVED, Part, Pool, pool_of, pools
 from ff4workshop.schema.tables import Table
 from ff4workshop.services.bps import apply_patch, create_patch
 
@@ -49,71 +57,126 @@ class _Writer:
 
 
 def pool_use(session: Session, pool: Pool) -> PoolUse:
-    start = session.table(pool.tables[0]).offset
     used = 0
-    for key in pool.tables:
-        entries = session.entries(key)
+    for part in pool.parts:
+        entries = _entries(session, part)
         used += len(entries.lead) + sum(map(len, entries.blocks))
-    return PoolUse(pool.name, used, pool.end - start)
+    return PoolUse(pool.name, used, pool.end - _start(session, pool))
 
 
-def space_report(session: Session) -> list[PoolUse]:
-    return [pool_use(session, pool) for pool in POOLS]
+def space_report(session: Session, expanded: bool | None = None) -> list[PoolUse]:
+    """The room in each pool, now or if the ROM were the other size."""
+    expanded = session.expanded if expanded is None else expanded
+    return [pool_use(session, pool) for pool in pools(expanded)]
+
+
+def room_for(session: Session, key: str, index: int = 0) -> PoolUse:
+    """The room where an entry of a table is stored."""
+    pool = pool_of(session.expanded, key, index)
+    if pool is None:
+        raise DataError(f"{session.table(key).name} cannot change size")
+    return pool_use(session, pool)
+
+
+def fits(session: Session, expanded: bool | None = None) -> bool:
+    return all(use.free >= 0 for use in space_report(session, expanded))
+
+
+def _start(session: Session, pool: Pool) -> int:
+    return session.table(pool.parts[0].table).offset if pool.start is None else pool.start
+
+
+def _entries(session: Session, part: Part) -> Entries:
+    entries = session.entries(part.table)
+    if part.count is None or (part.first, part.count) == (0, len(entries)):
+        return entries
+    return part_of(entries, part.first, part.count)
+
+
+def _table(session: Session, part: Part) -> Table:
+    """The table as it is described where the part is stored."""
+    table = session.table(part.table)
+    if part.pointers is None:
+        return table
+    return replace(table, pointers=part.pointers, count=part.pointers.count)
 
 
 def build_rom(session: Session) -> bytes:
     writer = _Writer(session.rom.data)
-    placed: list[Table] = []
+    if session.expanded:
+        _expand(session, writer)
+    placed: list[tuple[Table, Entries]] = []
     changed = session.changed_tables()
-    for pool in POOLS:
-        if any(key in changed for key in pool.tables):
+    available = pools(session.expanded)
+    for pool in available:
+        if pool.start is not None or any(key in changed for key in pool.tables):
             placed += _write_pool(session, writer, pool)
+    movable = {key for pool in available for key in pool.tables}
     for key in changed:
-        if key not in POOL_OF:
+        if key not in movable:
             placed.append(_write_fixed(session, writer, session.table(key)))
     result = writer.data
     result[CHECKSUM : CHECKSUM + 4] = checksum_bytes(result)
-    _read_back(session, bytes(result), placed)
+    _read_back(bytes(result), placed)
     return bytes(result)
 
 
-def _write_pool(session: Session, writer: _Writer, pool: Pool) -> list[Table]:
+def _expand(session: Session, writer: _Writer) -> None:
+    """Double the ROM, make the game read the tables' new places, and blank the old ones."""
+    writer.data += bytes([_FILLER]) * (EXPANDED_SIZE - len(writer.data))
+    writer.write(SIZE_BYTE, bytes([SIZE_2MB]), "ROM size")
+    for change in load_patch("expansion"):
+        end = change.offset + len(change.before)
+        if writer.data[change.offset : end] != change.before:
+            raise ExportError(f"The code at 0x{change.offset:X} is not what it should be")
+        writer.write(change.offset, change.after, "Expansion code")
+    for pool in MOVED:
+        for key in pool.tables:
+            pointers = session.table(key).pointers
+            blank = bytes([_FILLER]) * pointers.length
+            writer.write(pointers.offset, blank, f"Old {pool.name} pointers")
+        start = _start(session, pool)
+        writer.write(start, bytes([_FILLER]) * (pool.end - start), f"Old {pool.name}")
+
+
+def _write_pool(session: Session, writer: _Writer, pool: Pool) -> list[tuple[Table, Entries]]:
     use = pool_use(session, pool)
     if use.free < 0:
-        raise ExportError(f"{pool.name}: {-use.free} bytes too many for the original ROM size")
+        size = "expanded ROM" if session.expanded else "original ROM size"
+        raise ExportError(f"{pool.name}: {-use.free:,} bytes too many for the {size}")
     placed = []
-    start = at = session.table(pool.tables[0]).offset
-    old_end = session.table(pool.tables[-1]).end
+    start = at = _start(session, pool)
     body = bytearray()
-    for key in pool.tables:
-        table = session.table(key)
-        data, pointers = join(table, session.entries(key), at)
+    for part in pool.parts:
+        table, entries = _table(session, part), _entries(session, part)
+        data, pointers = join(table, entries, at)
         body += data
         writer.write(table.pointers.offset, pointers, f"{table.name} pointers")
-        placed.append(replace(table, offset=at, length=len(data)))
+        placed.append((replace(table, offset=at, length=len(data)), entries))
         at += len(data)
-    body += bytes([_FILLER]) * max(0, old_end - at)
+    if pool.start is None:
+        old_end = session.table(pool.tables[-1]).end
+        body += bytes([_FILLER]) * max(0, old_end - at)
     writer.write(start, bytes(body), pool.name)
     return placed
 
 
-def _write_fixed(session: Session, writer: _Writer, table: Table) -> Table:
-    data, pointers = join(table, session.entries(table.key))
+def _write_fixed(session: Session, writer: _Writer, table: Table) -> tuple[Table, Entries]:
+    entries = session.entries(table.key)
+    data, pointers = join(table, entries)
     if len(data) > table.length:
         extra = len(data) - table.length
         raise ExportError(f"{table.name}: {extra} bytes too many")
-    placed = replace(table, length=len(data))
     writer.write(table.offset, data + bytes([_FILLER]) * (table.length - len(data)), table.name)
     if pointers:
         writer.write(table.pointers.offset, pointers, f"{table.name} pointers")
-    return placed
+    return replace(table, length=len(data)), entries
 
 
-def _read_back(session: Session, data: bytes, placed: list[Table]) -> None:
+def _read_back(data: bytes, placed: list[tuple[Table, Entries]]) -> None:
     if not has_valid_checksum(data):
         raise ExportError("The exported ROM has a wrong checksum")
-    for table in placed:
-        expected = session.entries(table.key)
+    for table, expected in placed:
         try:
             found = split(data, table)
         except DataError as error:
@@ -121,6 +184,16 @@ def _read_back(session: Session, data: bytes, placed: list[Table]) -> None:
         for index in range(len(expected)):
             if found[index] != expected[index]:
                 raise ExportError(f"{table.name} {index} is wrong in the exported ROM")
+
+
+def find_entry(session: Session, rom: bytes, key: str, index: int) -> int:
+    """Where an entry starts in a finished ROM."""
+    pool = pool_of(session.expanded, key, index)
+    for part in pool.parts if pool else ():
+        table = _table(session, part)
+        if part.table == key and part.first <= index < part.first + table.count:
+            return read_pointers(rom, table.pointers)[index - part.first]
+    return read_pointers(rom, session.table(key).pointers)[index]
 
 
 def export_rom(session: Session, target: Path | str) -> None:

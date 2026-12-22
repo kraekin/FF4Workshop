@@ -50,6 +50,19 @@ class Entries:
         return replace(self, blocks=(*self.blocks, self[index]), refs=tuple(refs))
 
 
+def part_of(entries: Entries, first: int, count: int) -> Entries:
+    """Some of the entries, with only the data they use."""
+    refs = entries.refs[first : first + count]
+    used = sorted({ref for ref in refs if ref != OUTSIDE})
+    order = {ref: place for place, ref in enumerate(used)} | {OUTSIDE: OUTSIDE}
+    return Entries(
+        tuple(entries.blocks[ref] for ref in used),
+        tuple(order[ref] for ref in refs),
+        entries.lead if first == 0 else b"",
+        tuple((i - first, at) for i, at in entries.outside if first <= i < first + count),
+    )
+
+
 def read_pointers(rom: bytes, pointers: Pointers) -> list[int]:
     """Return the file offset each pointer refers to."""
     result = []

@@ -21,12 +21,13 @@ from ff4workshop.errors import WorkshopError
 from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
-from ff4workshop.services.export import export_patch, export_rom, space_report
+from ff4workshop.services.export import export_patch, export_rom
 from ff4workshop.ui.export_question import may_export
-from ff4workshop.ui.kit import M, WindowState, mark
+from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.map_canvas import ZOOMS
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
 from ff4workshop.ui.paint_bar import PaintBar
+from ff4workshop.ui.room import RoomButton, RoomDialog, make_room
 from ff4workshop.ui.start_page import StartPage
 from ff4workshop.ui.test_menu import TestMenu
 from ff4workshop.ui.tester import Tester
@@ -95,6 +96,7 @@ class MainWindow(QMainWindow):
         file.addSeparator()
         file.addAction(self._action("&Export ROM...", self.export_as_rom, "Ctrl+E"))
         file.addAction(self._action("Export &patch...", self.export_as_patch))
+        file.addAction(self._action("&Room in the ROM...", self.show_room))
         file.addSeparator()
         file.addAction(self._action("E&xit", self.close, "Ctrl+Q", rom=False))
 
@@ -222,9 +224,11 @@ class MainWindow(QMainWindow):
 
     def _build_status(self) -> None:
         self.position = QLabel()
-        self.space = QLabel()
+        self.space = RoomButton()
+        self.space.clicked.connect(self.show_room)
+        self._needs_rom.append(self.space)
         self.testing_as = QLabel()
-        for label in (self.position, self.testing_as, self.space):
+        for label in (self.position, self.testing_as):
             label.setContentsMargins(M, 0, M, 0)
         self.tester.changed.connect(self._update)
         self.tester.started.connect(
@@ -251,14 +255,7 @@ class MainWindow(QMainWindow):
         if ready:
             name = f"{self.session.project.name}[*] - {name}"
             self.testing_as.setText(f"Tests start at: {self.tester.point.name}")
-            report = space_report(self.session)
-            free = report[0].free
-            fits = free >= 0
-            mark(self.space, role="" if fits else "error").setText(
-                f"Room for maps: {free:,} bytes" if fits else f"Maps: {-free:,} bytes too many"
-            )
-            lines = "\n".join(f"{use.name}: {use.free:,} bytes" for use in report)
-            self.space.setToolTip(f"Free space in the original ROM size\n{lines}")
+            self.space.show_room(self.session, self.view.map_room())
         self.paint_bar.set_active(ready and self.view.mode == TILES)
         self.setWindowTitle(name)
         self.setWindowModified(ready and self.session.is_dirty)
@@ -280,6 +277,10 @@ class MainWindow(QMainWindow):
     def _redo(self) -> None:
         self.view.painter.cancel()
         self.view.reload(self.session.redo())
+        self._update()
+
+    def show_room(self) -> None:
+        RoomDialog(self, self.session).exec()
         self._update()
 
     # Files
@@ -350,6 +351,9 @@ class MainWindow(QMainWindow):
     def _export(self, title: str, extra: str, files: str, suffix: str, work) -> None:
         if not may_export(self, self.view.checks, self.view.maps):
             return
+        if not make_room(self, self.session):
+            return
+        self._update()
         name = self._ask_save(title, extra, files, suffix)
         if name and self._try("Export failed.", lambda: work(self.session, name)):
             self.statusBar().showMessage(f"Exported {name.name}", 5000)

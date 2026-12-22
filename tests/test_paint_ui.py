@@ -291,7 +291,7 @@ def test_the_room_left_is_shown(window):
     tiles = bytes(rng.randrange(128) for _ in range(1024))
     window.view.edit(lambda: window.view.editor.set_layers(OWN, {LAYER1: tiles}))
     free = space_report(window.session)[0].free
-    assert free < 0 and window.space.text() == f"Maps: {-free:,} bytes too many"
+    assert free < 0 and window.space.text() == f"Map layouts: {-free:,} bytes too many"
     window.undo.trigger()
     assert "Room for maps" in window.space.text()
 

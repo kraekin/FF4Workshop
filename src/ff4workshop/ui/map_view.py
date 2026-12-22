@@ -12,7 +12,7 @@ from ff4workshop.project.session import Session
 from ff4workshop.services.checks import Checks
 from ff4workshop.services.details import Details, describe, describe_map
 from ff4workshop.services.events import Events, Script, Step
-from ff4workshop.services.export import space_report
+from ff4workshop.services.export import PoolUse, room_for
 from ff4workshop.services.map_editing import LAYER_NAMES, MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.painting import LAYER2, Pattern, differences
@@ -23,7 +23,7 @@ from ff4workshop.ui.map_list import MapList
 from ff4workshop.ui.painter import Painter
 from ff4workshop.ui.panels import BottomPanel, TopPanel
 from ff4workshop.ui.script_drawer import ScriptDrawer
-from ff4workshop.ui.shared_question import EVERYWHERE, SEPARATE, ask_shared
+from ff4workshop.ui.shared_question import EVERYWHERE, EXPAND, SEPARATE, ask_shared
 from ff4workshop.ui.tileset_dialog import TilesetDialog
 
 TILES, OBJECTS, EVENTS = range(3)
@@ -221,14 +221,20 @@ class MapView(QWidget):
         layout = self.editor.layout_of(number, layer)
         if layout in self._agreed or len(self.editor.uses(number, layer)) == 1:
             return True, False
-        free = space_report(self.maps.session)[0].free
+        free = self.editor.copy_room(number, layer)
         answer = ask_shared(self, self.maps, self.editor, self.scene.map, layer, free)
         if answer == EVERYWHERE:
             self._agreed.add(layout)
             return True, True
-        if answer == SEPARATE:
-            return self.edit(lambda: self.editor.separate(number, layer)), True
+        if answer in (SEPARATE, EXPAND):
+            expand = answer == EXPAND
+            return self.edit(lambda: self.editor.separate(number, layer, expand=expand)), True
         return False, True
+
+    def map_room(self) -> PoolUse:
+        """The room where this map's first layer is stored."""
+        number = self.scene.map.number if self.scene else 0
+        return room_for(self.maps.session, *self.editor.layout_of(number, 0))
 
     def _painter_changed(self) -> None:
         pattern = self.painter.pattern

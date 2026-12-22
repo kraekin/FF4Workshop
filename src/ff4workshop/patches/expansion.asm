@@ -1,0 +1,248 @@
+; Moves the tables that are full into the second megabyte.
+; Assemble with: uv run python tools/assemble_patches.py
+;
+; Bank  Holds                               Pointers  Data
+; $20   Code below
+; $21   Chests, doors and triggers          $8000     $8300
+; $22   NPC placement                       $8000     $8300
+; $23   NPC scripts                         $8000     $8400
+; $24   Event scripts                       $8000     $8200
+; $25   Event dialogue 0-255                $8000     $8200
+; $26   Event dialogue 256-511              $8000     $8200
+; $27   More event dialogue                 $8000     $8200
+; $28   Map dialogue, maps 0-255            $8000     $8200
+; $29   Map dialogue, maps 256 and up       $8000     $8100
+; $2A   Battle dialogue                     $8000     $8174
+; $2C   Map layouts 0-127, two banks        $8000     $8300
+; $2E   Map layouts 128-255, two banks      $2C:8100  $8000
+; $30   Map layouts 256 and up, two banks   $2C:8200  $8000
+; $3F   Kept free for the test start
+;
+; The same places are listed in rom/space.py. The tests compare them.
+
+lorom
+
+!MapTextLow = $288000
+!MapTextHigh = $298000
+
+; Triggers. Only the bank changes.
+org $0096C3 : lda.l $218300,x
+org $0096CB : lda.l $218301,x
+org $009736 : lda.l $218303,x
+org $00973C : lda.l $218304,x
+org $009953 : lda.l $218000,x
+org $009959 : lda.l $218001,x
+org $009981 : lda.l $218300,x
+org $009987 : lda.l $218301,x
+org $009A34 : lda.l $218000,x
+org $009A3A : lda.l $218001,x
+org $009A42 : lda.l $218300,x
+org $009A4B : lda.l $218301,x
+org $009A5C : lda.l $218302,x
+org $009A64 : lda.l $218303,x
+org $009A6F : lda.l $218302,x
+org $009A7A : lda.l $218303,x
+org $009A83 : lda.l $218303,x
+org $009A92 : lda.l $218304,x
+org $009AAC : lda.l $218302,x
+org $009AB6 : lda.l $218303,x
+org $009ABD : lda.l $218304,x
+
+; NPC placement. Only the bank changes.
+org $00BE6F : lda.l $228300,x
+org $00BEA9 : lda.l $228000,x
+org $00BEAF : lda.l $228001,x
+org $00BEC3 : lda.l $228300,x
+org $00BEE3 : lda.l $228300,x
+org $00BF10 : lda.l $228303,x
+org $00BF38 : lda.l $228303,x
+org $00BF49 : lda.l $228300,x
+org $00BF50 : lda.l $228301,x
+org $00BF5B : lda.l $228301,x
+org $00BF66 : lda.l $228302,x
+
+; NPC scripts.
+org $00F056 : lda.l $238002,x
+org $00F05C : lda.l $238003,x
+org $00F065 : lda.l $238400,x
+org $00F07D : lda.l $238400,x
+org $00F08B : lda.l $238000,x
+org $00F091 : lda.l $238001,x
+org $00F099 : lda.l $238400,x
+org $00F0AD : lda.l $238400,x
+org $00F0E4 : lda.l $238401,x
+org $00F0F3 : lda.l $238400,x
+
+; Event scripts. Only the bank changes.
+org $00DF6C : lda.l $248000,x
+org $00DF73 : lda.l $248001,x
+org $00DF89 : lda.l $248200,x
+org $00DFB3 : lda.l $248200,x
+org $00DFBB : lda.l $248200,x
+org $00DFC2 : lda.l $248200,x
+org $00DFE3 : lda.l $248200,x
+org $00DFEC : lda.l $248200,x
+org $00DFF5 : lda.l $248200,x
+org $00DFFE : lda.l $248200,x
+org $00E2D6 : lda.l $248200,x
+
+; Dialogue. $DD says which text is being read. The original uses
+;   0 map, 1 event, 2 more event
+; and here the halves are told apart as well:
+;   0 map low, 1 event low, 2 more event, 3 event high, 4 map high
+org $00B17F                     ; find map dialogue $B2 of the current map
+        jsl     FindMapText
+        rts
+
+org $00B1CB : lda.l $258000,x
+org $00B1D1 : lda.l $258001,x
+
+org $00B1E4 : lda.l $268000,x
+org $00B1EA : lda.l $268001,x
+org $00B1F5 : lda.b #$03
+
+org $00B1FD : lda.l $278000,x
+org $00B203 : lda.l $278001,x
+
+org $00B2BE                     ; read the next byte of text
+        ldx     $0772
+        jsl     ReadText
+        rts
+
+; Battle dialogue.
+org $02C907 : lda.l $2A8000,x
+org $02C90D : lda.l $2A8001,x
+org $02C913 : lda.w #$002A
+
+; Map layouts. The number is in A. The original finds a layout's length from the next
+; pointer, which only works while all of them lie back to back. Unpacking stops by itself
+; after 32 rows, and a packed layout is never longer than its 1,024 tiles, so always copy
+; that many bytes.
+org $00FC98
+CopyLayout:
+org $00FC34
+        jsl     FindLayout
+        bra     CopyLayout
+
+org $208000
+
+; Leaves the text's position in $0772, as the original routine does.
+FindMapText:
+        lda     $1702
+        stz     $3E
+        asl
+        rol     $3E
+        sta     $3D
+        ldx     $3D
+        lda     $1701
+        bne     .high
+
+        lda.l   !MapTextLow,x
+        sta     $3D
+        lda.l   !MapTextLow+1,x
+        sta     $3E
+        ldx     $3D
+        lda     $B2
+        beq     .foundLow
+        tay
+.nextLow
+        inx
+        lda.l   !MapTextLow+$200,x
+        bne     .nextLow
+        lda.l   !MapTextLow+$1FF,x      ; a zero after code 3 or 4 is its number
+        cmp     #$03
+        beq     .nextLow
+        lda.l   !MapTextLow+$1FF,x
+        cmp     #$04
+        beq     .nextLow
+        dey
+        bne     .nextLow
+        inx
+.foundLow
+        stx     $0772
+        stz     $DD
+        rtl
+
+.high
+        lda.l   !MapTextHigh,x
+        sta     $3D
+        lda.l   !MapTextHigh+1,x
+        sta     $3E
+        ldx     $3D
+        lda     $B2
+        beq     .foundHigh
+        tay
+.nextHigh
+        inx
+        lda.l   !MapTextHigh+$100,x
+        bne     .nextHigh
+        lda.l   !MapTextHigh+$FF,x
+        cmp     #$03
+        beq     .nextHigh
+        lda.l   !MapTextHigh+$FF,x
+        cmp     #$04
+        beq     .nextHigh
+        dey
+        bne     .nextHigh
+        inx
+.foundHigh
+        stx     $0772
+        lda     #$04
+        sta     $DD
+        rtl
+
+; Returns the byte at X in A.
+ReadText:
+        lda     $DD
+        beq     .mapLow
+        cmp     #$01
+        beq     .eventLow
+        cmp     #$02
+        beq     .more
+        cmp     #$03
+        beq     .eventHigh
+        lda.l   !MapTextHigh+$100,x
+        rtl
+.mapLow
+        lda.l   !MapTextLow+$200,x
+        rtl
+.eventLow
+        lda.l   $258200,x
+        rtl
+.eventHigh
+        lda.l   $268200,x
+        rtl
+.more
+        lda.l   $278200,x
+        rtl
+
+; Takes a layout number in $3D. Returns its bank in $06, its place in the bank in $3D and
+; the number of bytes to copy in $40. Each 128 layouts have two banks of their own.
+FindLayout:
+        stz     $3E
+        lda     $0FE5
+        and     #$01
+        bne     .second
+        lda     $1701
+        beq     .first
+.second
+        inc     $3E
+.first
+        asl     $3D
+        rol     $3E
+        ldx     $3D
+        lda     $3E
+        asl
+        adc     #$2C
+        sta     $06
+        lda.l   $2C8000,x
+        sta     $3D
+        lda.l   $2C8001,x
+        bpl     .firstBank
+        inc     $06
+        and     #$7F
+.firstBank
+        sta     $3E
+        ldx.w   #$0400
+        stx     $40
+        rtl

@@ -7,6 +7,7 @@ from ff4workshop.errors import ExportError
 HEADER = 0x7FC0
 SIZE_BYTE = HEADER + 0x17
 CHECKSUM = HEADER + 0x1C
+SIZE_2MB = 0x0B
 
 
 def checksum_bytes(data: bytes | bytearray) -> bytes:
