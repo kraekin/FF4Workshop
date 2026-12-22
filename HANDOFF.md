@@ -1,17 +1,16 @@
 # Handoff
 
-Written after M6, 2026-12-21. Rewrite this file after every milestone.
+Written after M7, 2026-12-22. Rewrite this file after every milestone.
 
 ## Where things stand
 
-The editor paints all 383 field maps, changes map properties, tile properties and how tiles
-look, edits chests, doors, triggers and characters, makes new rooms, and starts the game in
-the user's emulator from any tile, script, battle or story point. A project can use a 2 MB
-ROM with room for more. Event scripts and world maps are only shown.
+The editor paints all 383 field maps and the three world maps, changes map properties, tile
+properties and how tiles look, edits chests, doors, triggers and characters, makes new rooms,
+and starts the game in the user's emulator from any tile, script, battle, story point or
+vehicle. A project can use a 2 MB ROM with room for more. Event scripts are only shown.
 Nothing has been pushed, and there is no GitHub repo.
 
     uv run ff4workshop edit <file> --map 44 --mode 3
-    uv run ff4workshop check <rom>
     uv run python tools/build_app.py        (makes build/FF4Workshop.exe)
 
 ## What the user has decided
@@ -29,52 +28,53 @@ Nothing has been pushed, and there is no GitHub repo.
 - `project/session.py` holds the edits: `entries`, `set_entry`, `separate`, `step`, undo.
 - `services/maps.py` makes a `GameMap`, `scene.py` draws it, `events.py` explains scripts.
 - `ui/map_view.py` connects the panels. `ui/kit.py` is the theme, which ruff skips.
-
-**Editing maps:**
 - `services/painting.py` works out which tiles change. `map_editing.py` does the rest:
   properties, tilesets, shared layouts and separate copies.
-- `ui/painter.py` is the mouse. Every other change goes through `MapView.edit`.
+- `ui/painter.py` paints, `map_mouse.py` is the mouse. All else goes through `MapView.edit`.
 
 **Editing objects:**
 - `services/records.py` makes the bytes and keeps unknown bits. `object_editing.py` adds,
   moves and deletes. `characters.py` does sprites and what people say.
-- `object_tiles.py` picks the tile that goes with a thing, `chest_numbers.py` renumbers
-  chests after every change, `new_rooms.py` fills unused map numbers.
+- `object_tiles.py` picks the tile under a thing, `chest_numbers.py` renumbers chests.
 - `checks.py` finds everything that will not work. The canvas marks it, and exporting asks.
 - `ui/object_tools.py` is the mouse, keys and menu; `object_drag.py` shows a drag live.
+
+**World maps** are maps 512 to 514 everywhere. `GameMap.grid` gives the size of any map.
+- `services/world_*.py`: tiles, scene, vehicle rules, battle areas and edits.
+- `ui/world_picture.py` draws only the visible part. `ui/world_*.py` are the other pages.
+- Functions about map properties or characters do not work for them. Check `game_map.world`.
 
 **Room in the ROM:**
 - `rom/space.py` lists where tables go, once for 1 MB (`POOLS`) and once for 2 MB
   (`EXPANDED_POOLS`). A big table can be split into parts with pointers of their own.
 - `patches/expansion.asm` makes the game read the new places. After a change, run
   `uv run python tools/assemble_patches.py`, which needs asar. The app reads only the JSON.
-- `services/export.py` builds either size. `ui/room.py` has the dialog and offers to expand.
 
 **Testing the game** (all in `services/` unless noted):
 - `game_state.py` is the 2 KB saved game: party, levels, items, switches, position.
 - `story.py` replays events to get to a story point. `routes.py` makes exits work in a test.
 - `test_rom.py` builds the temporary 2 MB ROM: saved game and code in bank `$3F`, and three
   patched places in bank 0. `testing.py` has one method for each kind of test.
-- `data/test_sheets.json` has the checks, `sample_edits.py` their edits, `ui/tester.py` the
-  options.
+- `data/test_sheets.json` has the checks, `sample_edits.py` their edits.
 
 ## What has been proven
 
-- All 175 stored tables rebuild exactly. In the simulator (`tests/cpu.py`), the expanded ROM
+- All 176 stored tables rebuild exactly. In the simulator (`tests/cpu.py`), the expanded ROM
   gives the original results for every layout, object, script and line.
-- `tests/test_objects_game.py` runs the game's code on edited objects and battles.
-- The user played the M3, story, M4 and M5 sheets on 2026-12-21. Everything works, except
-  that "A long scene" (M5) started without the SandRuby. Fixed, and still to be repeated.
+- `tests/test_objects_game.py` and `test_worlds.py` run the game's code on edited data.
+- The user played every sheet up to M6. Everything works, except that "A long scene" (M5)
+  started without the SandRuby. Fixed, and still to be repeated.
 
 ## Next
 
-Wait for the user's M6 results. Then M7, world maps: see PLAN.md. Its sheet goes on top.
+Wait for the user's M7 results. Then M8, the first alpha: see PLAN.md. Its sheet goes on top.
 
 ## Watch out for
 
 - In the 1 MB ROM, layout 255 of the first half and 127 of the second must stay unused.
   Only 7 slots are free for maps 256 and up, in both sizes.
 - Only 4 character numbers are free on the overworld side. A new character uses one up.
+- An event on a world map cannot show text or start a battle. `checks.py` reports it.
 - Never name a widget attribute `event`: it replaces `QWidget.event` and crashes.
 - Set `FF4WORKSHOP_SETTINGS` to a folder for test runs. Give `snap.py` the ROM's full path.
 - Disassembly `@xxxx` labels are not 1.1 addresses. Use `uv run`, not the conda `python`.

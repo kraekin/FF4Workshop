@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
 from ff4workshop.services.export import space_report
 from ff4workshop.services.painting import LAYER1, LAYER2, Pattern
-from ff4workshop.ui import export_question, map_view
+from ff4workshop.ui import export_question, shared_question
 from ff4workshop.ui.main_window import MainWindow
 from ff4workshop.ui.map_picture import MapPicture
 from ff4workshop.ui.painter import Tool
@@ -31,7 +31,9 @@ def window(app, rom, tmp_path, monkeypatch):
     window.show()
     assert window.open_path(copy, OWN)
     window.view.canvas.set_animated(False)
-    monkeypatch.setattr(map_view, "ask_shared", lambda *args: pytest.fail("Asked about sharing"))
+    monkeypatch.setattr(
+        shared_question, "ask_shared", lambda *args: pytest.fail("Asked about sharing")
+    )
     yield window
     window.session = None
     window.close()
@@ -41,7 +43,7 @@ def point(window, x, y) -> QPoint:
     canvas = window.view.canvas
     canvas.show_cell(min(x, 31), min(y, 31))
     size = 16 * canvas.zoom
-    return canvas._origin() + QPoint(x * size + size // 2, y * size + size // 2)
+    return canvas.origin() + QPoint(x * size + size // 2, y * size + size // 2)
 
 
 def drag(window, *cells, key=Qt.KeyboardModifier.NoModifier):
@@ -189,7 +191,7 @@ def test_pasting_on_another_map(window):
 
 
 def test_pasting_both_layers_asks_about_the_shared_one(window, monkeypatch):
-    monkeypatch.setattr(map_view, "ask_shared", lambda *args: None)
+    monkeypatch.setattr(shared_question, "ask_shared", lambda *args: None)
     drag(window, (7, 9), (10, 12))
     window.paint_bar.both.setChecked(True)
     window.paint_bar.copy.trigger()
@@ -197,7 +199,7 @@ def test_pasting_both_layers_asks_about_the_shared_one(window, monkeypatch):
     drag(window, (20, 20))
     window.paint_bar.paste.trigger()
     assert window.view.editor.layers(OWN) == before
-    monkeypatch.setattr(map_view, "ask_shared", lambda *args: SEPARATE)
+    monkeypatch.setattr(shared_question, "ask_shared", lambda *args: SEPARATE)
     window.paint_bar.paste.trigger()
     assert_pasted(before[LAYER1], layer(window), (7, 9), (20, 20), (4, 4))
     assert_pasted(before[LAYER2], layer(window, which=LAYER2), (7, 9), (20, 20), (4, 4))
@@ -232,7 +234,7 @@ def test_deselecting(window, way):
     else:
         canvas = window.view.canvas
         canvas.set_zoom(1)
-        QTest.mouseClick(canvas.viewport(), LEFT, pos=canvas._origin() - QPoint(5, 5))
+        QTest.mouseClick(canvas.viewport(), LEFT, pos=canvas.origin() - QPoint(5, 5))
     assert painter.selection is None and window.view.canvas._selection is None
     assert not bar.deselect.isEnabled() and not bar.copy.isEnabled()
     # The next click selects one tile again.
@@ -258,7 +260,7 @@ def test_picking_and_filling(window):
 def test_painting_on_a_shared_layer_asks_once(window, monkeypatch, answer):
     view = window.view
     asked = []
-    monkeypatch.setattr(map_view, "ask_shared", lambda *args: asked.append(args) or answer)
+    monkeypatch.setattr(shared_question, "ask_shared", lambda *args: asked.append(args) or answer)
     uses = view.editor.uses(OWN, LAYER2)
     assert len(uses) > 1
     other = next(use for use in uses if use.map != OWN)
@@ -329,12 +331,12 @@ def test_changing_a_tile_updates_the_map(window):
     view.painter.set_tool(Tool.SELECT)
     drag(window, (8, 10))
     form = view.bottom.tile_form
-    assert view.bottom.tabs.currentWidget() is form
+    assert form.isVisible()
     tile, upper = form.tile, view.scene.flags[form.tile].upper
     form.boxes[0].click()
     assert view.scene.flags[tile].upper != upper
-    form.look.click()
-    dialog = view.tileset
+    form.head.look.click()
+    dialog = view.tilesets.dialog
     dialog.corners.picked.emit(3)
     before = view.canvas.picture.image.copy()
     dialog.graphics.picked.emit((dialog.graphics.selected + 40) % 288)

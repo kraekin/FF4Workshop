@@ -9,6 +9,7 @@ on from there.
 from dataclasses import dataclass
 
 from ff4workshop.errors import DataError, ExportError
+from ff4workshop.model.maps import is_high
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_cpu, to_offset
 from ff4workshop.rom.checksum import CHECKSUM, SIZE_2MB, SIZE_BYTE, checksum_bytes
@@ -124,7 +125,7 @@ def build_test_rom(session: Session, start: TestStart) -> bytes:
 
 def _place_battle(session: Session, rom: bytearray, start: TestStart) -> int:
     """Replace the opening scene with a single battle."""
-    high = (start.state.map or 0) >= 256
+    high = is_high(start.state.map or 0)
     if high != (start.battle >= 256):
         raise DataError("Battles 256 and up only work on underground and moon maps")
     at = find_entry(session, bytes(rom), "eventScript", _BATTLE_EVENT)

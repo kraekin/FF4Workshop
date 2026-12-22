@@ -7,9 +7,10 @@ test party is one the game could have made. Addresses are explained in the engin
 from collections.abc import Iterable
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import Facing
+from ff4workshop.model.maps import FIRST_WORLD_MAP, WORLD_COUNT, Facing, world_of
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_offset
+from ff4workshop.services.world_rules import UNDERGROUND, Vehicle
 
 BASE = 0x1000
 SIZE = 0x800
@@ -30,6 +31,18 @@ _STACK_END = 0x172C
 _STACK = 0x172E
 _STACK_LIMIT = 0xC0
 _LEADER = 0x1703
+_VEHICLES = {
+    Vehicle.CHOCOBO: 0x170F,
+    Vehicle.BLACK_CHOCOBO: 0x1712,
+    Vehicle.HOVERCRAFT: 0x1718,
+    Vehicle.ENTERPRISE: 0x171C,
+    Vehicle.FALCON: 0x1720,
+    Vehicle.WHALE: 0x1724,
+}
+"""Whether each vehicle is there. Its position follows, and for the last four its world."""
+_BLACK_CHOCOBO_TRIP = 0x1715
+_STANDS_LAVA = {Vehicle.ENTERPRISE: 10, Vehicle.FALCON: 57}
+"""The switches that say so. (CheckPlayerMoveWorld)"""
 _LOADED = 0x17FB
 _MARKER = 0x17FE
 _AMMO = range(0x54, 0x60)
@@ -265,9 +278,10 @@ class GameState:
 
     @property
     def map(self) -> int | None:
-        """The field map the party is on, or None for a world map."""
+        """The map the party is on."""
         if self._get(0x1700) != FIELD_MAP:
-            return None
+            world = self._get(0x1701)
+            return FIRST_WORLD_MAP + world if world < WORLD_COUNT else None
         return self._get(0x1702) + (256 if self._get(0x1701) else 0)
 
     @property
@@ -283,7 +297,10 @@ class GameState:
         way_out: Iterable[tuple[int, int, int]] = (),
     ) -> None:
         """Stand on a tile. The way out lists the maps to return to, outermost first."""
-        self._write(0x1700, bytes((FIELD_MAP, number >> 8, number & 0xFF)))
+        if (world := world_of(number)) is None:
+            self._write(0x1700, bytes((FIELD_MAP, number >> 8, number & 0xFF)))
+        else:
+            self._write(0x1700, bytes((world, world)))
         # On foot.
         self._set(0x1704, 0)
         self._write(0x1705, bytes((facing.value, x, y)))
@@ -291,6 +308,22 @@ class GameState:
         self._write(_STACK, steps.ljust(_STACK_LIMIT, b"\0"))
         self._set(_STACK_END, len(steps), 2)
         self.set_leader()
+
+    def bring(self, vehicle: Vehicle) -> None:
+        """Park a vehicle where the party stands on a world map, ready to board."""
+        world, x, y = self._get(0x1701), *self.position
+        for other, at in _VEHICLES.items():
+            here = self._get(at + 1) == x and self._get(at + 2) == y
+            if other is not vehicle and here:
+                self._set(at, 0)
+        at = _VEHICLES[vehicle]
+        self._write(at, bytes((1, x, y)))
+        if vehicle is Vehicle.BLACK_CHOCOBO:
+            self._set(_BLACK_CHOCOBO_TRIP, 0)
+        elif vehicle is not Vehicle.CHOCOBO:
+            self._set(at + 3, world)
+        if world == UNDERGROUND and vehicle in _STANDS_LAVA:
+            self.set_switch(_STANDS_LAVA[vehicle], True)
 
 
 def _spell_kind(spell: int) -> int:

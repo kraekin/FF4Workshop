@@ -19,7 +19,6 @@ from ff4workshop.services.details import title_of
 from ff4workshop.services.object_editing import NAMES, ObjectEditor
 from ff4workshop.services.object_tiles import Cells, ObjectTiles
 from ff4workshop.services.painting import LAYER1
-from ff4workshop.services.scene import CELLS
 from ff4workshop.ui.door_dialog import DoorDialog
 from ff4workshop.ui.object_drag import ObjectDrag
 from ff4workshop.ui.shared_question import EVERYWHERE, SEPARATE, ask_shared_characters
@@ -71,6 +70,14 @@ class ObjectTools(QObject):
         """Whether there is a map to put things on."""
         return bool(self._view.scene and self._view.scene.map.layer1)
 
+    def why_not(self, kind: type[MapObject]) -> str:
+        """Why something cannot be added to this map, or nothing."""
+        if not self.usable:
+            return "This map has no layout"
+        if self._view.scene.map.world is not None and kind in (Chest, Npc):
+            return f"The game cannot have a {NAMES[kind]} on a world map"
+        return ""
+
     def arm(self, kind: type[MapObject] | None) -> None:
         """Make the next click on the map add something."""
         self.placing = kind
@@ -105,7 +112,7 @@ class ObjectTools(QObject):
 
     def drag(self, x: int, y: int) -> None:
         if self._drag.item:
-            self._drag.move(self.tiles, min(max(x, 0), CELLS - 1), min(max(y, 0), CELLS - 1))
+            self._drag.move(self.tiles, *self._view.scene.map.grid.nearest(x, y))
 
     def release(self) -> None:
         held, place = self._drag.item, self._drag.place
@@ -209,7 +216,7 @@ class ObjectTools(QObject):
     def can_fix_tile(self) -> bool:
         """Whether another tile would make the selected thing work."""
         item, game_map = self.selected, self._view.scene.map
-        if item is None or isinstance(item, Npc) or max(item.x, item.y) >= CELLS:
+        if item is None or isinstance(item, Npc) or not game_map.grid.contains(item.x, item.y):
             return False
         runs = self.tiles.runs(game_map, item.x, item.y)
         return not runs and bool(self.tiles.fixing(game_map, item.x, item.y))
@@ -230,7 +237,8 @@ class ObjectTools(QObject):
 
     def _add_door(self, x: int, y: int, cells: Cells) -> None:
         """Ask where a new door leads before making it."""
-        new = Door(0, x, y, self.number, None, x, y, Facing.DOWN)
+        target, (to_x, to_y) = self.editor.start_of_door(self.number, x, y)
+        new = Door(0, x, y, target, None, to_x, to_y, Facing.DOWN)
         dialog = DoorDialog(self._view, self.editor, self.tiles, self.number, new)
         if dialog.exec() == DoorDialog.DialogCode.Accepted:
             self._do(
@@ -307,7 +315,10 @@ class ObjectTools(QObject):
             name = title_of(self.editor.maps, self.clipboard[0])
             menu.addAction(f"Paste {name} here").triggered.connect(self.paste)
         menu.addSeparator()
+        menu.setToolTipsVisible(True)
         for kind in KINDS:
             action = menu.addAction(f"Add {NAMES[kind]} here")
             action.triggered.connect(lambda _=False, kind=kind: self.add(kind, x, y))
+            action.setEnabled(not self.why_not(kind))
+            action.setToolTip(self.why_not(kind))
         menu.addSeparator()

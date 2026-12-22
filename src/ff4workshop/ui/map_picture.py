@@ -1,14 +1,23 @@
 """Turning a scene into a Qt image."""
 
 from PySide6.QtCore import QPoint, QRect, QSize
-from PySide6.QtGui import QColor, QImage, QPainter, qRgb
+from PySide6.QtGui import QColor, QImage, QPainter, qRgb, qRgba
 
 from ff4workshop.services.painting import Pattern
 from ff4workshop.services.scene import BACK1, BACK2, CELLS, FRONT1, FRONT2, PARTS, SIZE, Scene
 from ff4workshop.services.sprites import HEIGHT, WIDTH
+from ff4workshop.services.world_rules import Vehicle, can_cross, can_leave
+from ff4workshop.services.world_scene import WorldScene
 
+TILE = 16
 _CLEAR = 0
-WALK_COLOURS = {"blocked": QColor(229, 83, 75, 110), "lower": QColor(88, 166, 255, 90)}
+_FREE, _BLOCKED, _LOWER, _STOPS = range(4)
+_WALK_COLOURS = [
+    _CLEAR,
+    qRgba(229, 83, 75, 110),
+    qRgba(88, 166, 255, 90),
+    qRgba(86, 211, 100, 90),
+]
 
 
 def colour_table(colours: list[tuple[int, int, int]]) -> list[int]:
@@ -24,6 +33,8 @@ def indexed_image(pixels: bytes, width: int, height: int, table: list[int]) -> Q
 
 
 class MapPicture:
+    size = QSize(SIZE, SIZE)
+
     def __init__(self, scene: Scene) -> None:
         self.scene = scene
         self.show_layer1 = True
@@ -49,6 +60,9 @@ class MapPicture:
         self.image = _empty()
         self._combine(QRect(0, 0, SIZE, SIZE))
         return self.image
+
+    def render(self, painter: QPainter, origin: QPoint, zoom: float, clip: QRect) -> None:
+        painter.drawImage(QRect(origin, self.size * zoom), self.image)
 
     def paint(self, layer: int, cells: dict[int, int]) -> QRect:
         """Put tiles on a layer and redraw only those. Return the area that changed."""
@@ -157,7 +171,7 @@ def _wrapped(x: int, y: int) -> list[QPoint]:
     return [QPoint(a, b) for a in across for b in down]
 
 
-def pattern_image(scene: Scene, pattern: Pattern) -> QImage:
+def pattern_image(scene: Scene | WorldScene, pattern: Pattern) -> QImage:
     """A block of tiles, as it will look on the map."""
     table = colour_table(scene.colours)
     size = QSize(pattern.width * 16, pattern.height * 16)
@@ -167,27 +181,30 @@ def pattern_image(scene: Scene, pattern: Pattern) -> QImage:
     # Layer 2 is behind layer 1.
     ordered = sorted(pattern.layers, key=lambda item: -(item[0] or 0))
     for sheet in (scene.tiles.behind, scene.tiles.front):
+        images: dict[int, QImage] = {}
         for _, tiles in ordered:
             for index, tile in enumerate(tiles):
+                if tile not in images:
+                    images[tile] = indexed_image(b"".join(sheet[tile]), 16, 16, table)
                 at = QPoint(index % pattern.width * 16, index // pattern.width * 16)
-                painter.drawImage(at, indexed_image(b"".join(sheet[tile]), 16, 16, table))
+                painter.drawImage(at, images[tile])
     painter.end()
     return result
 
 
-def walking_image(scene: Scene) -> QImage:
-    """Colours over the tiles that cannot be walked on, or only at the lower level."""
-    image = _empty()
-    painter = QPainter(image)
-    for index in range(CELLS * CELLS):
-        x, y = index % CELLS, index // CELLS
-        flags = scene.floor(x, y)
-        kind = None
-        if flags and not flags.walkable:
-            kind = "blocked"
-        elif flags and not flags.upper:
-            kind = "lower"
-        if kind:
-            painter.fillRect(x * 16, y * 16, 16, 16, WALK_COLOURS[kind])
-    painter.end()
-    return image
+def walking_image(scene: Scene | WorldScene, vehicle: Vehicle = Vehicle.FOOT) -> QImage:
+    """One dot for each tile. Red cannot be crossed.
+
+    Blue is for the lower level only, and green is where the party can leave a vehicle.
+    """
+    kinds = bytearray(256)
+    for tile, flags in enumerate(scene.flags):
+        if vehicle is Vehicle.FOOT:
+            kinds[tile] = _BLOCKED if not flags.walkable else _FREE if flags.upper else _LOWER
+        elif not can_cross(flags, vehicle):
+            kinds[tile] = _BLOCKED
+        elif can_leave(flags, vehicle):
+            kinds[tile] = _STOPS
+    grid = scene.map.grid
+    dots = scene.map.layer1.translate(bytes(kinds))
+    return indexed_image(dots, grid.width, grid.height, _WALK_COLOURS)

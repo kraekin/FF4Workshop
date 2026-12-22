@@ -5,6 +5,7 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog, QMenu, QMessageBox, QWidget
 
 from ff4workshop.services.events import Clause, Script
+from ff4workshop.services.world_rules import NAMES, Vehicle, vehicles
 from ff4workshop.ui.battle_dialog import BattleDialog
 from ff4workshop.ui.map_view import OBJECTS, MapView
 from ff4workshop.ui.sheet_window import SheetWindow
@@ -62,7 +63,7 @@ class TestMenu(QMenu):
 
     # Tests
 
-    def test_here(self) -> None:
+    def test_here(self, vehicle: Vehicle = Vehicle.FOOT) -> None:
         if self._view.last_cell is None:
             QMessageBox.information(
                 self._window,
@@ -70,14 +71,21 @@ class TestMenu(QMenu):
                 "Click a tile on the map first. The test starts there.",
             )
             return
-        self._tester.on_tile(self._view.scene.map.number, *self._view.last_cell)
+        self._tester.on_tile(self._view.scene.map.number, *self._view.last_cell, vehicle)
 
     def map_menu(self, x: int, y: int) -> QMenu:
         menu = QMenu(self._window)
         if self._view.mode == OBJECTS and self._view.objects.usable:
             self._view.objects.fill_menu(menu, x, y)
         here = menu.addAction(f"Test here ({x}, {y})")
-        here.triggered.connect(self.test_here)
+        here.triggered.connect(lambda: self.test_here())
+        if (world := self._view.scene.map.world) is not None:
+            ways = menu.addMenu("Test here with")
+            ways.setToolTipsVisible(True)
+            for vehicle in vehicles(world)[1:]:
+                action = ways.addAction(NAMES[vehicle])
+                action.setToolTip("It waits where you start. Press A to get in.")
+                action.triggered.connect(lambda _=False, vehicle=vehicle: self.test_here(vehicle))
         menu.addAction(f"Tests start at: {self._tester.point.name}...").triggered.connect(
             self.open_story
         )

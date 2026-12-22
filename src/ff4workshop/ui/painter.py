@@ -7,12 +7,17 @@ from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication
 
 from ff4workshop.errors import WorkshopError
+from ff4workshop.model.maps import FIELD, Grid
 from ff4workshop.services import painting
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.painting import LAYER1, Layers, Pattern
-from ff4workshop.services.scene import CELLS, Scene
+from ff4workshop.services.scene import Scene
+from ff4workshop.services.world_scene import WorldScene
 from ff4workshop.ui.map_canvas import MapCanvas
 from ff4workshop.ui.map_picture import pattern_image
+
+_MOST_SHOWN = 4096
+"""Bigger brushes are only outlined, because a picture of them would be too large."""
 
 
 class Tool(Enum):
@@ -40,7 +45,7 @@ class Painter(QObject):
         self._canvas = canvas
         self._may_edit = may_edit
         self.editor: MapEditor | None = None
-        self._scene: Scene | None = None
+        self._scene: Scene | WorldScene | None = None
         self.tool = Tool.SELECT
         self._before_pick = Tool.PENCIL
         self.layer = LAYER1
@@ -58,12 +63,29 @@ class Painter(QObject):
 
     # State
 
-    def load(self, editor: MapEditor, scene: Scene) -> None:
+    def load(self, editor: MapEditor, scene: Scene | WorldScene) -> None:
         """Work on a scene. A changed scene of the same map keeps the selection."""
         same = self._scene is not None and self._scene.map.number == scene.map.number
         self.editor, self._scene = editor, scene
         self._base, self._selecting = None, False
         self.select(self.selection if same else None)
+
+    @property
+    def _grid(self) -> Grid:
+        return self._scene.map.grid if self._scene else FIELD
+
+    @property
+    def on_world(self) -> bool:
+        return bool(self._scene and self._scene.map.world is not None)
+
+    @property
+    def active(self) -> int:
+        """The layer that is painted on. World maps only have the first."""
+        return LAYER1 if self.on_world else self.layer
+
+    def _targets(self, pattern: Pattern) -> list[int]:
+        targets = pattern.targets(self.active)
+        return sorted(targets & {LAYER1} if self.on_world else targets)
 
     def set_tool(self, tool: Tool) -> None:
         self.cancel()
@@ -93,10 +115,12 @@ class Painter(QObject):
         self._refresh()
 
     def _refresh(self) -> None:
-        image = None
+        image, size = None, (1, 1)
         if self._scene and self._scene.map.layer1 is not None and self.tool is Tool.PENCIL:
-            image = pattern_image(self._scene, self.pattern)
-        self._canvas.set_brush(image, self.tool is not Tool.SELECT)
+            size = (self.pattern.width, self.pattern.height)
+            if size[0] * size[1] <= _MOST_SHOWN:
+                image = pattern_image(self._scene, self.pattern)
+        self._canvas.set_brush(image, self.tool is not Tool.SELECT, size)
         self.changed.emit()
 
     # Mouse
@@ -113,7 +137,7 @@ class Painter(QObject):
             self._choose(x, y)
             return
         asked = False
-        for layer in sorted(self.pattern.targets(self.layer)):
+        for layer in self._targets(self.pattern):
             allowed, had_to_ask = self._may_edit(layer)
             if not allowed:
                 return
@@ -122,8 +146,8 @@ class Painter(QObject):
         self._cells = set()
         everywhere = bool(keys & Qt.KeyboardModifier.ShiftModifier)
         if self.tool is Tool.FILL:
-            tiles = self._base.get(self.layer) or next(iter(self._base.values()))
-            self._cells = painting.same_area(tiles, x, y, everywhere)
+            tiles = self._base.get(self.active) or next(iter(self._base.values()))
+            self._cells = painting.same_area(tiles, x, y, everywhere, self._grid)
             self._show()
         else:
             self.drag(x, y)
@@ -134,18 +158,18 @@ class Painter(QObject):
     def drag(self, x: int, y: int) -> None:
         if self._selecting:
             self._placing = False
-            self.select(painting.between(self._start, (x, y)))
+            self.select(painting.between(self._start, (x, y), self._grid))
         if self._base is None or self.tool is Tool.FILL:
             return
         if self.tool is Tool.RECTANGLE:
-            area = painting.between(self._start, (x, y))
-            self._cells = painting.block(*area)
+            area = painting.between(self._start, (x, y), self._grid)
+            self._cells = painting.block(*area, self._grid)
             self._show(area[:2])
             return
         size = self.pattern.width, self.pattern.height
         for point in painting.line(self._last, (x, y)):
             corner = painting.snap(point, self._start, self.pattern)
-            self._cells |= painting.block(*corner, *size)
+            self._cells |= painting.block(*corner, *size, self._grid)
         self._last = (x, y)
         self._show()
 
@@ -182,7 +206,9 @@ class Painter(QObject):
 
     def _show(self, corner: tuple[int, int] | None = None) -> None:
         start = corner or self._start
-        self._put(painting.paint(self._base, self.pattern, self.layer, self._cells, start))
+        self._put(
+            painting.paint(self._base, self.pattern, self.active, self._cells, start, self._grid)
+        )
 
     def _put(self, layers: Layers) -> None:
         for layer, tiles in layers.items():
@@ -193,8 +219,8 @@ class Painter(QObject):
     # Choosing
 
     def tile_at(self, x: int, y: int) -> int | None:
-        tiles = self._scene.layer(self.layer) if self._scene else None
-        return tiles[y * CELLS + x] if tiles else None
+        tiles = self._scene.layer(self.active) if self._scene else None
+        return tiles[self._grid.cell(x, y)] if tiles else None
 
     def _choose(self, x: int, y: int) -> None:
         tile = self.tile_at(x, y)
@@ -217,9 +243,9 @@ class Painter(QObject):
         if self.selection is None or not self._scene:
             return None
         layers = self._layers()
-        if self.layer not in layers:
+        if self.active not in layers:
             return None
-        return painting.copy(layers, self.selection, self.layer, self.both)
+        return painting.copy(layers, self.selection, self.active, self.both, self._grid)
 
     def copy(self) -> None:
         pattern = self.selected_pattern()
@@ -245,19 +271,21 @@ class Painter(QObject):
             self.set_pattern(self.clipboard)
 
     def _paste_area(self, x: int, y: int) -> tuple[int, int, int, int]:
-        """Where the copied tiles go for a click. They always stay whole, inside the map."""
-        width, height = self.clipboard.width, self.clipboard.height
-        return min(x, CELLS - width), min(y, CELLS - height), width, height
+        """Where the copied tiles go for a click. They stay whole, unless the map is smaller."""
+        grid = self._grid
+        width = min(self.clipboard.width, grid.width)
+        height = min(self.clipboard.height, grid.height)
+        return min(x, grid.width - width), min(y, grid.height - height), width, height
 
     def _paste_at(self, x: int, y: int) -> None:
         self.cancel()
-        for layer in sorted(self.clipboard.targets(self.layer)):
+        for layer in self._targets(self.clipboard):
             if not self._may_edit(layer)[0]:
                 return
         area = self._paste_area(x, y)
         before = self._layers()
-        cells = painting.block(*area)
-        after = painting.paint(before, self.clipboard, self.layer, cells, area[:2])
+        cells = painting.block(*area, self._grid)
+        after = painting.paint(before, self.clipboard, self.active, cells, area[:2], self._grid)
         self._placing = True
         self.select(area)
         changed = {layer: tiles for layer, tiles in after.items() if tiles != before[layer]}
@@ -277,7 +305,7 @@ class Painter(QObject):
     def select_all(self) -> None:
         self.set_tool(Tool.SELECT)
         self._placing = False
-        self.select((0, 0, CELLS, CELLS))
+        self.select((0, 0, *self._grid))
 
     def escape(self) -> None:
         """Take back an unfinished stroke, or else go back to selecting."""

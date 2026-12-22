@@ -51,6 +51,20 @@ _CHECKS = (
 )
 
 
+def problem_text(problems: list[Problem]) -> str:
+    """What the red marks on a map mean."""
+    count = sum(problem.text == BARE for problem in problems)
+    texts = [p.text + "." for p in problems if p.text != BARE]
+    if count:
+        some = "A tile runs" if count == 1 else f"{count} tiles run"
+        texts.insert(
+            0,
+            f"{some} a door, chest or event that is not there. The game would run "
+            "a wrong one. Paint another tile, add something there, or undo.",
+        )
+    return "Marked in red: " + "\n".join(dict.fromkeys(texts))
+
+
 class LayoutRow(QWidget):
     """Says who else uses a layout, and offers a separate copy."""
 
@@ -221,16 +235,7 @@ class MapForm(QScrollArea):
 
     def show_problems(self, problems: list[Problem]) -> None:
         self.problems.setVisible(bool(problems))
-        count = sum(problem.text == BARE for problem in problems)
-        texts = [p.text + "." for p in problems if p.text != BARE]
-        if count:
-            some = "A tile runs" if count == 1 else f"{count} tiles run"
-            texts.insert(
-                0,
-                f"{some} a door, chest or event that is not there. The game would run "
-                "a wrong one. Paint another tile, add something there, or undo.",
-            )
-        self.problems.setText("Marked in red: " + "\n".join(dict.fromkeys(texts)))
+        self.problems.setText(problem_text(problems))
 
     # Changing
 

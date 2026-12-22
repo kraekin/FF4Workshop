@@ -36,8 +36,9 @@ def test_world_row_groups():
     packed = tilemap.pack_world_row(row, grouped=True)
     assert packed == b"\x10\x7f\x7f\x7f\x85\x01\xff"
     assert tilemap.unpack_world_row(packed, grouped=True) == row
-    with pytest.raises(DataError, match="rest of its group"):
-        tilemap.pack_world_row(b"\x10\x01\x01\x01", grouped=True)
+    alone = tilemap.pack_world_row(b"\x10\x01\x01\x01", grouped=True)
+    assert alone == b"\x90\x00\x81\x02\xff"
+    assert tilemap.unpack_world_row(alone, grouped=True) == b"\x10\x01\x01\x01"
     plain = tilemap.pack_world_row(b"\x10\x10\x01")
     assert tilemap.unpack_world_row(plain) == b"\x10\x10\x01"
 

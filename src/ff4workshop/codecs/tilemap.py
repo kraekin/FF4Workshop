@@ -74,15 +74,14 @@ def unpack_world_row(data: bytes, grouped: bool = False) -> bytes:
 def pack_world_row(tiles: bytes, grouped: bool = False) -> bytes:
     """Pack one row of a world map.
 
-    In a grouped map, a tile that starts a group must be followed by the rest of it.
+    In a grouped map, a tile that starts a group stands for all four. One that is followed by
+    something else is stored as a run, because runs are never turned into groups.
     """
     result = bytearray()
     i = 0
     while i < len(tiles):
         tile = tiles[i]
-        if grouped and tile in _GROUPS:
-            if tiles[i : i + 4] != _GROUPS[tile]:
-                raise DataError(f"Tile {tile} must be followed by the rest of its group")
+        if grouped and tiles[i : i + 4] == _GROUPS.get(tile):
             result.append(tile)
             i += 4
             continue
@@ -90,7 +89,10 @@ def pack_world_row(tiles: bytes, grouped: bool = False) -> bytes:
         # A run of tile $7F would look like the end marker, so those are stored singly.
         while tile != 0x7F and run < _MAX_RUN and tiles[i + run : i + run + 1] == bytes([tile]):
             run += 1
-        result += pack(tiles[i : i + run])
+        if grouped and run == 1 and tile in _GROUPS:
+            result += bytes([tile | 0x80, 0])
+        else:
+            result += pack(tiles[i : i + run])
         i += run
     result.append(_ROW_END)
     return bytes(result)

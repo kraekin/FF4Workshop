@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc
+from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc, grid_of
 from ff4workshop.project.session import Session
 from ff4workshop.services import records
 from ff4workshop.services.events import Events
@@ -15,6 +15,7 @@ from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
 from ff4workshop.services.painting import LAYER1, Pattern, block, paint
 from ff4workshop.services.random_battles import RandomBattles
+from ff4workshop.services.world_battles import WorldBattles
 
 _KINDS = {"chest": Chest, "door": Door, "event": EventTrigger, "npc": Npc}
 
@@ -33,9 +34,28 @@ def sample(session: Session, edits: Sequence[Sequence[Any]]) -> Maps:
 
 
 def _paint(editor: MapEditor, number: int, layer: int, tile: int, *area: int) -> None:
-    layers = editor.layers(number)
-    cells = block(*area)
-    editor.set_layers(number, paint(layers, Pattern.single(tile), layer, cells, area[:2]))
+    layers, grid = editor.layers(number), grid_of(number)
+    cells = block(*area, grid)
+    editor.set_layers(number, paint(layers, Pattern.single(tile), layer, cells, area[:2], grid))
+
+
+def _rows(editor: MapEditor, number: int, x: int, y: int, rows: Sequence[str]) -> None:
+    """Place tiles written as hexadecimal, one text for each row. Dots stay as they are."""
+    grid, cells = grid_of(number), {}
+    for down, row in enumerate(rows):
+        for right, tile in enumerate(row.split()):
+            if tile != "..":
+                cells[grid.cell(x + right, y + down)] = int(tile, 16)
+    editor.set_cells(number, LAYER1, cells)
+
+
+def _world_flag(editor: MapEditor, world: int, tile: int, bit: int, on: bool) -> None:
+    editor.worlds.set_tile_flag(world, tile, bit, on)
+
+
+def _world_look(editor: MapEditor, world: int, tile: int, source: int) -> None:
+    for corner, graphic in enumerate(editor.worlds.corners(world, source)):
+        editor.worlds.set_corner(world, tile, corner, graphic)
 
 
 def _look(editor: MapEditor, graphics: int, tile: int, source: int, place: int) -> None:
@@ -109,11 +129,21 @@ class _Things:
         battles.set_rate(number, rate)
         battles.set_group(number, group)
 
+    def area(self, world: int, x: int, y: int, rate: int, group: int) -> None:
+        """Change the random battles of the part of a world map that has a tile."""
+        battles = WorldBattles(self.maps)
+        area = battles.area_at(world, x, y)
+        battles.set_rate(area, rate)
+        battles.set_group(area, group)
+
 
 _EDITS = {
     "expand": MapEditor.expand,
     "paint": _paint,
+    "rows": _rows,
     "look": _look,
+    "world_flag": _world_flag,
+    "world_look": _world_look,
     "property": MapEditor.set_property,
     "motion": MapEditor.set_motion,
     "flag": MapEditor.set_tile_flag,
@@ -121,5 +151,5 @@ _EDITS = {
 }
 _THINGS = {
     name: getattr(_Things, name)
-    for name in ("chest", "event", "npc", "door", "room", "move", "delete", "battles")
+    for name in ("chest", "event", "npc", "door", "room", "move", "delete", "battles", "area")
 }

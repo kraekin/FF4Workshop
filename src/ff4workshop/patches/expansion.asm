@@ -13,9 +13,13 @@
 ; $28   Map dialogue, maps 0-255            $8000     $8200
 ; $29   Map dialogue, maps 256 and up       $8000     $8100
 ; $2A   Battle dialogue                     $8000     $8174
+; $2B   Entrances and events of the worlds  $8000     $8006
 ; $2C   Map layouts 0-127, two banks        $8000     $8300
 ; $2E   Map layouts 128-255, two banks      $2C:8100  $8000
 ; $30   Map layouts 256 and up, two banks   $2C:8200  $8000
+; $32   Overworld                           $8000     $8200
+; $33   Underground                         $8000     $8200
+; $34   Moon                                $8000     $8080
 ; $3F   Kept free for the test start
 ;
 ; The same places are listed in rom/space.py. The tests compare them.
@@ -47,6 +51,32 @@ org $009A92 : lda.l $218304,x
 org $009AAC : lda.l $218302,x
 org $009AB6 : lda.l $218303,x
 org $009ABD : lda.l $218304,x
+
+; Triggers on the world maps.
+org $009B7E : lda.l $2B8000,x
+org $009B84 : lda.l $2B8001,x
+org $009B8C : lda.l $2B8006,x
+org $009B95 : lda.l $2B8007,x
+org $009BA6 : lda.l $2B8008,x
+org $009BAE : lda.l $2B8009,x
+org $009BE9 : lda.l $2B8008,x
+org $009BF0 : lda.l $2B8009,x
+org $009BF9 : lda.l $2B800A,x
+org $009C00 : lda.l $2B8009,x
+
+; World maps, which the game unpacks row by row.
+org $00FAEC : lda.l $328000,x
+org $00FAF2 : lda.l $328001,x
+org $00FAFA : lda.l $328200,x
+org $00FB03 : lda.l $328201,x
+org $00FB7A : lda.l $338000,x
+org $00FB80 : lda.l $338001,x
+org $00FB88 : lda.l $338200,x
+org $00FB91 : lda.l $338201,x
+org $00FBC7 : lda.l $348000,x
+org $00FBCD : lda.l $348001,x
+org $00FBD5 : lda.l $348080,x
+org $00FBDE : lda.l $348081,x
 
 ; NPC placement. Only the bank changes.
 org $00BE6F : lda.l $228300,x

@@ -6,7 +6,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QActionGroup, QCloseEvent, QKeySequence
 from PySide6.QtWidgets import (
     QComboBox,
-    QFileDialog,
     QLabel,
     QMainWindow,
     QMessageBox,
@@ -21,24 +20,21 @@ from ff4workshop.errors import WorkshopError
 from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
-from ff4workshop.services.export import export_patch, export_rom
-from ff4workshop.ui.export_question import may_export
 from ff4workshop.ui.kit import M, WindowState
-from ff4workshop.ui.map_canvas import ZOOMS
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
 from ff4workshop.ui.object_bar import ObjectBar
 from ff4workshop.ui.paint_bar import PaintBar
-from ff4workshop.ui.room import RoomButton, RoomDialog, make_room
+from ff4workshop.ui.project_files import ProjectFiles
+from ff4workshop.ui.room import RoomButton, RoomDialog
 from ff4workshop.ui.start_page import StartPage
 from ff4workshop.ui.test_menu import TestMenu
 from ff4workshop.ui.tester import Tester
 
-_ROM_FILES = "SNES ROM (*.sfc *.smc);;All files (*)"
-_PROJECT_FILES = f"FF4Workshop project (*{SUFFIX})"
 _LATER = "Not made yet. It comes in a later version."
+_NOT_ON_WORLDS = "World maps have one layer and no characters"
 
 
-class MainWindow(QMainWindow):
+class MainWindow(ProjectFiles, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.session: Session | None = None
@@ -157,11 +153,13 @@ class MainWindow(QMainWindow):
             None,
             self.markers,
             ("Walkable", canvas.set_walking, "W", False,
-             "Red tiles cannot be walked on. Blue ones only at the lower level (W)"),
+             "Red tiles cannot be walked on. Blue ones only at the lower level. For a world map, "
+             "the Map page on the right can show it for vehicles (W)"),
             ("Grid", canvas.set_grid, "G", False, "Show the tile grid (G)"),
             self.animate,
         ]  # fmt: skip
         self.layer_toggles: list[QAction] = []
+        self._field_only: dict[QAction, str] = {}
         label = QLabel("Show")
         label.setContentsMargins(M, 0, M, 0)
         bar.addWidget(label)
@@ -176,6 +174,8 @@ class MainWindow(QMainWindow):
                 item.setToolTip(tip)
                 if name.startswith("Layer"):
                     self.layer_toggles.append(item)
+                if name in ("Layer 2", "Characters"):
+                    self._field_only[item] = tip
             bar.addAction(item)
             self.view_menu.addAction(item)
         hidden = self._action(
@@ -196,12 +196,20 @@ class MainWindow(QMainWindow):
         gap.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(gap)
         self.zoom = QComboBox(toolTip="Zoom (Ctrl+wheel on the map)")
-        self.zoom.addItems([f"{zoom * 100}%" for zoom in ZOOMS])
-        self.zoom.setCurrentIndex(ZOOMS.index(canvas.zoom))
-        self.zoom.activated.connect(lambda index: canvas.set_zoom(ZOOMS[index]))
-        canvas.zoom_changed.connect(lambda zoom: self.zoom.setCurrentIndex(ZOOMS.index(zoom)))
+        self.zoom.activated.connect(lambda index: canvas.set_zoom(canvas.zooms[index]))
+        canvas.zoom_changed.connect(self._show_zoom)
+        self._show_zoom()
         bar.addWidget(self.zoom)
         self._needs_rom.append(self.zoom)
+
+    def _show_zoom(self) -> None:
+        """World maps can be shown smaller than field maps."""
+        canvas = self.view.canvas
+        names = [f"{zoom * 100:.0f}%" for zoom in canvas.zooms]
+        if names != [self.zoom.itemText(i) for i in range(self.zoom.count())]:
+            self.zoom.clear()
+            self.zoom.addItems(names)
+        self.zoom.setCurrentIndex(canvas.zooms.index(canvas.zoom))
 
     def _build_paint_bar(self) -> None:
         self.addToolBarBreak()
@@ -250,6 +258,11 @@ class MainWindow(QMainWindow):
         ready = self.session is not None
         for item in self._needs_rom:
             item.setEnabled(ready)
+        scene = self.view.scene if ready else None
+        world = scene is not None and scene.map.world is not None
+        for action, tip in self._field_only.items():
+            action.setEnabled(ready and not world)
+            action.setToolTip(_NOT_ON_WORLDS if world else tip)
         undo, redo = (self.session.undo_name, self.session.redo_name) if ready else (None, None)
         self.undo.setEnabled(bool(undo))
         self.undo.setText(f"&Undo {undo.lower()}" if undo else "&Undo")
@@ -290,7 +303,7 @@ class MainWindow(QMainWindow):
         RoomDialog(self, self.session).exec()
         self._update()
 
-    # Files
+    # Opening and closing
 
     def open_path(self, path: Path, first_map: int | None = None) -> bool:
         """Open a project, or start a new one from a ROM."""
@@ -310,99 +323,10 @@ class MainWindow(QMainWindow):
         self.tester.load(self.view.maps, self.view.events)
         self.pages.setCurrentWidget(self.view)
         number = first_map if first_map is not None else self.state.value("map", 0, int)
-        self.view.open_map(number if 0 <= number < self.view.maps.count else 0)
+        self.view.open_map(number if self.view.maps.exists(number) else 0)
         self.view.canvas.setFocus()
         self._update()
         return True
-
-    def open_last(self) -> None:
-        last = self.state.value("last", "", str)
-        if last and Path(last).is_file():
-            self.open_path(Path(last))
-
-    def choose_rom(self) -> None:
-        if self._may_close():
-            name, _ = QFileDialog.getOpenFileName(self, "Choose ROM", self._folder(), _ROM_FILES)
-            if name:
-                self.open_path(Path(name))
-
-    def choose_project(self) -> None:
-        if self._may_close():
-            name, _ = QFileDialog.getOpenFileName(
-                self, "Open project", self._folder(), _PROJECT_FILES
-            )
-            if name:
-                self.open_path(Path(name))
-
-    def save(self) -> bool:
-        if self.session.project.path is None:
-            return self.save_as()
-        return self._try("The project could not be saved.", self.session.save)
-
-    def save_as(self) -> bool:
-        name = self._ask_save("Save project", "", _PROJECT_FILES, SUFFIX)
-        if not name:
-            return False
-        self.session.project.name = name.stem
-        done = self._try("The project could not be saved.", lambda: self.session.save(name))
-        if done:
-            self.state.set_value("last", str(name))
-        return done
-
-    def export_as_rom(self) -> None:
-        self._export("Export ROM", " (edited)", "SNES ROM (*.sfc)", ".sfc", export_rom)
-
-    def export_as_patch(self) -> None:
-        self._export("Export patch", "", "BPS patch (*.bps)", ".bps", export_patch)
-
-    def _export(self, title: str, extra: str, files: str, suffix: str, work) -> None:
-        if not may_export(self, self.view.checks, self.view.maps):
-            return
-        if not make_room(self, self.session):
-            return
-        self._update()
-        name = self._ask_save(title, extra, files, suffix)
-        if name and self._try("Export failed.", lambda: work(self.session, name)):
-            self.statusBar().showMessage(f"Exported {name.name}", 5000)
-
-    def _ask_save(self, title: str, extra: str, files: str, suffix: str) -> Path | None:
-        suggested = Path(self._folder()) / f"{self.session.project.name}{extra}{suffix}"
-        name, _ = QFileDialog.getSaveFileName(self, title, str(suggested), files)
-        if not name:
-            return None
-        path = Path(name)
-        return path if path.suffix.lower() == suffix else path.with_name(path.name + suffix)
-
-    def _folder(self) -> str:
-        last = self.state.value("last", "", str)
-        return str(Path(last).parent) if last else str(Path.home())
-
-    def _try(self, problem: str, work) -> bool:
-        try:
-            work()
-        except (WorkshopError, OSError) as error:
-            self._problem(problem, error)
-            return False
-        self.view.canvas.setFocus()
-        self._update()
-        return True
-
-    def _problem(self, summary: str, error: Exception) -> None:
-        box = QMessageBox(QMessageBox.Icon.Warning, "FF4Workshop", summary, parent=self)
-        box.setInformativeText(str(error))
-        box.exec()
-
-    def _may_close(self) -> bool:
-        if not self.session or not self.session.is_dirty:
-            return True
-        buttons = QMessageBox.StandardButton
-        answer = QMessageBox.question(
-            self,
-            "FF4Workshop",
-            f"Save the changes to {self.session.project.name}?",
-            buttons.Save | buttons.Discard | buttons.Cancel,
-        )
-        return self.save() if answer == buttons.Save else answer == buttons.Discard
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         if not self._may_close():

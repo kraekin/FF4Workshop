@@ -8,6 +8,7 @@ from ff4workshop.services.sample_edits import sample
 from ff4workshop.services.saves import SavedGame
 from ff4workshop.services.story import StoryPoint
 from ff4workshop.services.testing import Options, Testing
+from ff4workshop.services.world_rules import Vehicle
 
 STORY_SHEET = "Story points"
 
@@ -75,7 +76,8 @@ def build(testing: Testing, check: Check, point: StoryPoint | SavedGame | None =
         strong_party=start.get("strong_party", False),
     )
     if "tile" in start:
-        return testing.on_tile(options, *start["tile"])
+        vehicle = Vehicle[start.get("vehicle", "foot").upper()]
+        return testing.on_tile(options, *start["tile"], vehicle)
     if "script" in start:
         number, event = start["script"]
         script, clause = testing.story.find(number, int(event, 16))

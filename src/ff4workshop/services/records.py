@@ -5,13 +5,11 @@ Bits with no known meaning are kept from the record that is changed.
 
 from ff4workshop.codecs.record import Field, fields
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import Facing
+from ff4workshop.model.maps import FIRST_WORLD_MAP, HALF, WORLD_COUNT, Facing, grid_of, is_high
 from ff4workshop.schema.tables import Schema
-from ff4workshop.services.scene import CELLS
 
 FIRST_ITEM = 0xCE  # Cure1
 CHEST, EVENT, FIRST_WORLD = 0xFE, 0xFF, 0xFB
-HALF = 256
 GUARDS = 32
 """How many battles can guard a chest on each side of the game."""
 _GUARDED, _ITEM = 0x40, 0x80
@@ -19,14 +17,15 @@ _SMALL_STEP, _LARGE_STEP = 10, 1000
 MOST_GP = 127 * _LARGE_STEP
 
 
-def check_place(x: int, y: int) -> None:
-    if not (0 <= x < CELLS and 0 <= y < CELLS):
+def check_place(x: int, y: int, number: int = 0) -> None:
+    """Refuse a place that is not on a map. All field maps have the same size."""
+    if not grid_of(number).contains(x, y):
         raise DataError("That is not on the map")
 
 
-def at(record: bytes, x: int, y: int) -> bytes:
-    """A trigger record in another place."""
-    check_place(x, y)
+def at(record: bytes, x: int, y: int, number: int = 0) -> bytes:
+    """A trigger record in another place on a map."""
+    check_place(x, y, number)
     return bytes((x, y)) + record[2:]
 
 
@@ -66,14 +65,14 @@ def refill(record: bytes, **contents: int | None) -> bytes:
 
 def run_event(record: bytes, script: int) -> bytes:
     """Change the script of an event trigger."""
-    return event(record[0], record[1], script)[:4] + record[4:]
+    return record[:3] + bytes((script,)) + record[4:]
 
 
 def door(x: int, y: int, here: int, to_map: int, to_x: int, to_y: int, facing: Facing) -> bytes:
-    """A door to another field map. The map it is on decides which maps it can reach."""
-    check_place(x, y)
+    """A door to a field map. The map it is on decides which maps it can reach."""
+    check_place(x, y, here)
     check_place(to_x, to_y)
-    if (here >= HALF) != (to_map >= HALF):
+    if is_high(here) != is_high(to_map):
         raise DataError("A door cannot lead between the overworld side and the underground or moon")
     if not 0 <= to_map % HALF < FIRST_WORLD:
         raise DataError("No door can lead to this map number")
@@ -81,14 +80,15 @@ def door(x: int, y: int, here: int, to_map: int, to_x: int, to_y: int, facing: F
 
 
 def world_door(x: int, y: int, world: int, to_x: int, to_y: int) -> bytes:
+    """A door on a field map that leads to a world map."""
     check_place(x, y)
-    if not (0 <= world < 3 and 0 <= to_x < 256 and 0 <= to_y < 256):
+    if not (0 <= world < WORLD_COUNT and grid_of(FIRST_WORLD_MAP + world).contains(to_x, to_y)):
         raise DataError("There is no such place on a world map")
     return bytes((x, y, FIRST_WORLD + world, to_x, to_y))
 
 
-def event(x: int, y: int, script: int) -> bytes:
-    check_place(x, y)
+def event(x: int, y: int, script: int, number: int = 0) -> bytes:
+    check_place(x, y, number)
     return bytes((x, y, EVENT, script, 0))
 
 

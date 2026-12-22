@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from ff4workshop.codecs.script import Command, ScriptCodec
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import EventTrigger, GameMap, Npc
+from ff4workshop.model.maps import EventTrigger, GameMap, Npc, is_high, world_of
 from ff4workshop.services.details import title_of
 from ff4workshop.services.maps import WORLDS, Maps
 from ff4workshop.services.verify import split_strings
@@ -15,6 +15,11 @@ _EVENT = 0xFF
 _SWITCH_ON = 0xFE
 _HALF = 256
 _PARTY = 12
+_FIRST_WORLD = 0xFB
+"""Map numbers from here on mean a world map, or the way back."""
+_ROOM_ONLY = {
+    "battle", "dialogYesNo", "door", "eventDialog", "inn", "itemSelect", "mapDialog", "npcDialog",
+}  # fmt: skip
 
 _ACTIONS = (
     "walks up", "walks right", "walks down", "walks left",
@@ -161,6 +166,19 @@ class Events:
     def name(self, event: int) -> str:
         return self.labels.of("eventScript", event)
 
+    def needs_room(self, event: int) -> bool:
+        """Whether an event cannot start on a world map.
+
+        The window for text overwrites the picture of a world map, and after a battle the game
+        always loads a room. Both work once the event has moved the party into one.
+        """
+        for command in self.commands(event) if event else ():
+            if command.key in _ROOM_ONLY:
+                return True
+            if command.key == "map" and command.data[1] < _FIRST_WORLD:
+                return False
+        return False
+
     def said_line(self, event: int) -> int | None:
         """The line of the map that an event says, if that is all it does."""
         commands = self.commands(event)
@@ -174,7 +192,10 @@ class Events:
         """
         names, values = ["Nothing"], [0]
         said = self.map_lines(map_number)
+        world = world_of(map_number) is not None
         for event in range(1, _EVENT):
+            if world and self.needs_room(event):
+                continue
             if any(command.key == "npcDialog" for command in self.commands(event)):
                 continue
             line = self.said_line(event)
@@ -241,7 +262,7 @@ class Events:
         return Step(f"{name} {action}", "action", command.data)
 
     def _battle(self, data: bytes, game_map: GameMap) -> str:
-        number = data[1] + (_HALF if game_map.number >= _HALF else 0)
+        number = data[1] + (_HALF if is_high(game_map.number) else 0)
         return f"Fight {self.labels.battle(number)}"
 
     def _party(self, data: bytes, game_map: GameMap) -> str:
@@ -263,8 +284,8 @@ class Events:
         return f"Turn {'on' if on else 'off'}: {self.labels.switch(data[1])}"
 
     def _map_change(self, data: bytes, game_map: GameMap) -> str:
-        if data[1] >= 0xFB:
-            world = data[1] - 0xFB
+        if data[1] >= _FIRST_WORLD:
+            world = data[1] - _FIRST_WORLD
             name = WORLDS[world] if world < len(WORLDS) else "the previous map"
             return f"Go to {name} at {data[2]}, {data[3]}"
         number = data[1] + (_HALF if data[4] & 0x80 else 0)
@@ -287,7 +308,9 @@ class Events:
         return self._clean(self.labels.of("eventDialog1", number))
 
     def map_lines(self, map_number: int) -> list[str]:
-        """The map's own dialogue, which its characters can say."""
+        """The map's own dialogue, which its characters can say. World maps have none."""
+        if world_of(map_number) is not None:
+            return []
         data = self._session.entries("mapDialog")[map_number]
         return [self._clean(line) for line in split_strings(self.labels.dialogue_codec, data)]
 

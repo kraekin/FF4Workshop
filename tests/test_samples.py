@@ -30,6 +30,19 @@ def testing(rom) -> Testing:
     return Testing(maps, Events(maps))
 
 
+def assert_world(ram, maps, game_map, place):
+    """On a world map the game only keeps the 64 by 64 tiles around the party."""
+    (x, y), world, grid = place, game_map.world, game_map.grid
+    assert (ram[0x1700], ram[0x1706], ram[0x1707]) == (world, x, y)
+    for row in range(y - 8, y + 8):
+        start = LAYOUT + (row % 64) * 256
+        columns = range(x - 8, x + 8)
+        shown = bytes(game_map.layer1[grid.cell(column, row)] for column in columns)
+        assert bytes(ram[start + column] for column in columns) == shown, row
+    properties = maps.session.entries("worldTileProperties")[world]
+    assert ram[TILE_PROPERTIES : TILE_PROPERTIES + 256] == properties
+
+
 @pytest.mark.parametrize("name", SAMPLES)
 def test_the_game_loads_what_the_editor_shows(testing, rom, name):
     check = next(c for sheet in load_sheets(testing) for c in sheet.checks if c.id == name)
@@ -38,9 +51,13 @@ def test_the_game_loads_what_the_editor_shows(testing, rom, name):
     assert Checks(maps, testing._maps).all() == []
     number, x, y = check.start["tile"]
     game_map = maps.get(number)
-    assert maps.tile_flags(game_map.graphics)[game_map.layer1[y * 32 + x]].walkable
+    here = game_map.layer1[game_map.grid.cell(x, y)]
+    assert maps.tile_flags(game_map.graphics)[here].walkable
     cpu = boot(build(testing, check))
     ram = bytes(cpu.ram)
+    if game_map.world is not None:
+        assert_world(ram, maps, game_map, (x, y))
+        return
     assert where(cpu) == (number, x, y)
     rows = range(LAYOUT, LAYOUT + 32 * 256, 256)
     assert b"".join(ram[row : row + 32] for row in rows) == game_map.layer1

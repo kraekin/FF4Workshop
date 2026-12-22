@@ -1,6 +1,6 @@
 """Editing the selected chest, door, event or character."""
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -13,13 +13,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject
+from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, grid_of, is_high
 from ff4workshop.services import records
 from ff4workshop.services.checks import Problem
 from ff4workshop.services.details import describe, title_of
 from ff4workshop.services.events import Events
 from ff4workshop.services.object_editing import guard_battle
-from ff4workshop.services.records import GUARDS, HALF
+from ff4workshop.services.records import GUARDS
 from ff4workshop.ui.fields import GpSpin, SearchCombo, cell_spin, narrow_combo, show_number
 from ff4workshop.ui.kit import L, M, S, mark, set_margins
 from ff4workshop.ui.npc_form import NpcForm
@@ -63,7 +63,7 @@ class ChestForm(QWidget):
 
     def load(self, chest: Chest, events: Events) -> None:
         self._chest = chest
-        labels, high = events.labels, self._tools.number >= HALF
+        labels, high = events.labels, is_high(self._tools.number)
         count = len(self._tools.editor.session.entries("itemNames"))
         self.item.set_names([labels.item(i) for i in range(count)])
         first = guard_battle(0, high)
@@ -134,8 +134,6 @@ class DoorForm(QWidget):
         self.open.setToolTip(
             "You can also double-click the door on the map"
             if self._target
-            else "World maps cannot be shown yet"
-            if door.to_map is None
             else "That map has no layout"
         )
 
@@ -244,6 +242,10 @@ class ObjectForm(QScrollArea):
         self.problem.setText("\n".join(here))
         self.problem.setVisible(bool(here))
         self.fix.setVisible(bool(here) and self._tools.can_fix_tile())
+        grid = grid_of(self._tools.number)
+        for spin, count in ((self.place_x, grid.width), (self.place_y, grid.height)):
+            with QSignalBlocker(spin):
+                spin.setMaximum(count - 1)
         self.show_place(item.x, item.y)
         rows = list(describe(maps, item).technical)
         if isinstance(item, Chest):

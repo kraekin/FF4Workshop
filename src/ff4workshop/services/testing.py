@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import EventTrigger, Facing, GameMap, Npc
+from ff4workshop.model.maps import EventTrigger, Facing, GameMap, Npc, is_high, world_of
 from ff4workshop.project.session import Session
 from ff4workshop.services.events import Clause, Events, Script
 from ff4workshop.services.game_state import GameState
@@ -13,6 +13,7 @@ from ff4workshop.services.routes import Routes, beside
 from ff4workshop.services.saves import SavedGame, state_from
 from ff4workshop.services.story import Story, StoryPoint, matches
 from ff4workshop.services.test_rom import TestStart, build_test_rom
+from ff4workshop.services.world_rules import Vehicle
 
 _HALF = 256
 
@@ -44,9 +45,19 @@ class Testing:
 
     # The three kinds of test. Each returns a finished ROM.
 
-    def on_tile(self, options: Options, number: int, x: int, y: int) -> bytes:
+    def on_tile(
+        self,
+        options: Options,
+        number: int,
+        x: int,
+        y: int,
+        vehicle: Vehicle = Vehicle.FOOT,
+    ) -> bytes:
+        """Start on a tile. On a world map a vehicle can wait there."""
         state = self._state(options)
         self._place(state, number, x, y)
+        if vehicle is not Vehicle.FOOT and world_of(number) is not None:
+            state.bring(vehicle)
         return self._build(options, state)
 
     def script(
@@ -92,7 +103,7 @@ class Testing:
             number, event = point.before
             rows += [("Starts in", self._maps.name(number)), ("Next", self._events.name(event))]
         elif state.map is None:
-            rows.append(("Saved in", "A world map"))
+            rows.append(("Saved in", "An unknown map"))
         else:
             rows.append(("Saved in", self._maps.name(state.map)))
         rows.append(("GP", f"{state.gp:,}"))
@@ -106,7 +117,8 @@ class Testing:
     def battle_map(self, battle: int, number: int | None) -> int:
         """The map to fight on: the wanted one if it can have this battle."""
         high = battle >= _HALF
-        if number is None or (number >= _HALF) != high or not self._maps.is_used(number):
+        fits = number is not None and world_of(number) is None and is_high(number) == high
+        if not fits or not self._maps.is_used(number):
             return _HALF + 9 if high else 0
         return number
 
@@ -138,7 +150,8 @@ class Testing:
     ) -> None:
         if not self._maps.is_used(number):
             raise DataError("This map has no layout, so the game cannot show it")
-        state.place(number, x, y, facing, self._routes.way_out(number))
+        way_out = () if world_of(number) is not None else self._routes.way_out(number)
+        state.place(number, x, y, facing, way_out)
 
     def _stand_beside(
         self, state: GameState, game_map: GameMap, source: EventTrigger | Npc
@@ -154,7 +167,7 @@ class Testing:
         flags = self._maps.tile_flags(game_map.graphics)
         for index, tile in enumerate(game_map.layer1):
             if flags[tile].upper and not flags[tile].trigger:
-                return index % 32, index // 32
+                return game_map.grid.place(index)
         return 0, 0
 
     def _build(

@@ -1,13 +1,52 @@
 """Asking what to do before painting on something that other maps use too."""
 
+from typing import TYPE_CHECKING
+
 from PySide6.QtWidgets import QMessageBox, QWidget
 
 from ff4workshop.model.maps import GameMap
 from ff4workshop.services.map_editing import LAYER_NAMES, MapEditor
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.painting import LAYER2
 from ff4workshop.ui.kit import L
 
+if TYPE_CHECKING:
+    from ff4workshop.ui.map_view import MapView
+
 SEPARATE, EXPAND, EVERYWHERE = "separate", "expand", "everywhere"
+
+
+class SharedLayouts:
+    """Remembers which shared layouts the user wants to change everywhere."""
+
+    def __init__(self, view: "MapView") -> None:
+        self._view = view
+        self._agreed: set[tuple[str, int]] = set()
+
+    def forget(self) -> None:
+        self._agreed.clear()
+
+    def may_paint(self, layer: int) -> tuple[bool, bool]:
+        """Whether painting on a layer may go on, and whether the user had to be asked."""
+        view, editor, game_map = self._view, self._view.editor, self._view.scene.map
+        number = game_map.number
+        if layer == LAYER2 and game_map.layer2 is None:
+            question = f"This map has no {LAYER_NAMES[layer]}. Add one?"
+            answer = QMessageBox.question(view, "FF4Workshop", question)
+            yes = answer == QMessageBox.StandardButton.Yes
+            return yes and view.edit(lambda: editor.add_layer2(number)), True
+        layout = editor.layout_of(number, layer)
+        if layout in self._agreed or len(editor.uses(number, layer)) == 1:
+            return True, False
+        free = editor.copy_room(number, layer)
+        answer = ask_shared(view, view.maps, editor, game_map, layer, free)
+        if answer == EVERYWHERE:
+            self._agreed.add(layout)
+            return True, True
+        if answer in (SEPARATE, EXPAND):
+            expand = answer == EXPAND
+            return view.edit(lambda: editor.separate(number, layer, expand=expand)), True
+        return False, True
 
 
 def ask_shared(

@@ -1,4 +1,7 @@
-"""Changing maps: layouts, map properties, tile properties and tilesets."""
+"""Changing maps: layouts, map properties, tile properties and tilesets.
+
+World maps are stored in another way. Their own editor does the work for them.
+"""
 
 from dataclasses import dataclass
 from operator import is_
@@ -7,10 +10,12 @@ from ff4workshop.codecs.record import Field
 from ff4workshop.codecs.tilemap import FIELD_SIZE, pack, unpack_field
 from ff4workshop.errors import DataError
 from ff4workshop.model.entries import Entries
+from ff4workshop.model.maps import FIRST_WORLD_MAP, world_of
 from ff4workshop.services.export import room_for
-from ff4workshop.services.maps import Maps
+from ff4workshop.services.maps import WORLD_GRAPHICS, WORLD_LAYOUTS, Maps
 from ff4workshop.services.painting import LAYER1, LAYER2, Layers
 from ff4workshop.services.tiles import TILE_COUNT
+from ff4workshop.services.world_editing import WorldEditor
 
 LAYER_NAMES = ("layer 1", "layer 2")
 _KEYS = {LAYER1: "layout1", LAYER2: "layout2"}
@@ -32,6 +37,7 @@ class MapEditor:
     def __init__(self, maps: Maps) -> None:
         self._maps = maps
         self._session = maps.session
+        self.worlds = WorldEditor(maps)
         self._read_from: tuple[Entries, ...] = ()
         self._uses: dict[tuple[str, int], list[Use]] = {}
         self._tilesets: dict[int, list[int]] = {}
@@ -54,6 +60,8 @@ class MapEditor:
 
     def layers(self, number: int) -> Layers:
         """The layers a map has, unpacked."""
+        if (world := world_of(number)) is not None:
+            return {LAYER1: self.worlds.tiles(world)}
         found = {}
         for layer in (LAYER1, LAYER2):
             table, index = self._place(number, layer)
@@ -64,11 +72,16 @@ class MapEditor:
 
     def uses(self, number: int, layer: int) -> list[Use]:
         """Every map and layer that shows the same layout, including this one."""
+        if world_of(number) is not None:
+            return [Use(number, layer)]
         self._look_up()
         return list(self._uses[self._place(number, layer)])
 
     def set_layers(self, number: int, layers: Layers, name: str = "Paint tiles") -> None:
         """Change whole layers as one step. Other maps that share a layout change too."""
+        if (world := world_of(number)) is not None:
+            self.worlds.set_tiles(world, layers[LAYER1], name)
+            return
         with self._session.step(name, number):
             for layer, tiles in layers.items():
                 table, index = self._place(number, layer)
@@ -163,6 +176,8 @@ class MapEditor:
 
     def layout_of(self, number: int, layer: int) -> tuple[str, int]:
         """Identify a layout, to remember that the user agreed to change it everywhere."""
+        if (world := world_of(number)) is not None:
+            return WORLD_LAYOUTS[world], 0
         return self._place(number, layer)
 
     def _field(self, key: str) -> Field:
@@ -175,6 +190,8 @@ class MapEditor:
 
     def maps_with(self, graphics: int) -> list[int]:
         """The used maps that have a tileset."""
+        if graphics >= WORLD_GRAPHICS:
+            return [FIRST_WORLD_MAP + graphics - WORLD_GRAPHICS]
         self._look_up()
         return list(self._tilesets.get(graphics, ()))
 

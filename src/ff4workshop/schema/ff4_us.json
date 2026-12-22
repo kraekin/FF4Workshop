@@ -9045,199 +9045,126 @@
     }
    }
   },
-  "worldTriggers1": {
-   "name": "Overworld Triggers",
+  "worldTriggers": {
+   "name": "World Triggers",
    "kind": "array",
    "offset": "0x0CFE66",
-   "length": 290,
-   "count": 58,
-   "item_length": 5,
+   "length": 410,
+   "count": 3,
+   "pointers": {
+    "offset": "0x0CFE60",
+    "count": 3,
+    "size": 2,
+    "base": "0x0CFE66",
+    "cpu": false
+   },
    "layout": {
-    "type": "assembly",
-    "name": "Overworld Trigger %i",
+    "type": "array",
+    "itemLength": 5,
     "assembly": {
-     "x": {
-      "type": "property",
-      "name": "X Position",
-      "begin": 0,
-      "hidden": true
-     },
-     "y": {
-      "type": "property",
-      "name": "Y Position",
-      "begin": 1,
-      "hidden": true
-     },
-     "map": {
-      "type": "property",
-      "name": "Map",
-      "begin": 2,
-      "max": 253,
-      "stringTable": "mapProperties",
-      "link": "mapProperties[%i]"
-     },
-     "xDest": {
-      "type": "property",
-      "name": "X Destination",
-      "begin": 3,
-      "mask": 63
-     },
-     "yDest": {
-      "type": "property",
-      "name": "Y Destination",
-      "begin": 4
-     },
-     "direction": {
-      "type": "property",
-      "name": "Facing Direction",
-      "begin": 3,
-      "mask": 192,
-      "stringTable": {
-       "string": {
-        "0": "Up",
-        "1": "Right",
-        "2": "Down",
-        "3": "Left"
+     "type": "assembly",
+     "name": "Map Trigger %i",
+     "assembly": {
+      "x": {
+       "type": "property",
+       "name": "X Position",
+       "begin": 0,
+       "hidden": true
+      },
+      "y": {
+       "type": "property",
+       "name": "Y Position",
+       "begin": 1,
+       "hidden": true
+      },
+      "map": {
+       "type": "property",
+       "name": "Map",
+       "begin": 2,
+       "max": 253,
+       "stringTable": "mapProperties",
+       "link": "mapProperties[%i]"
+      },
+      "xDest": {
+       "type": "property",
+       "name": "X Destination",
+       "begin": 3
+      },
+      "yDest": {
+       "type": "property",
+       "name": "Y Destination",
+       "begin": 4
+      },
+      "direction": {
+       "type": "property",
+       "name": "Facing Direction",
+       "begin": 3,
+       "mask": 192,
+       "stringTable": "facingDirections"
+      },
+      "event": {
+       "type": "property",
+       "name": "Trigger Event",
+       "begin": 3,
+       "link": "triggerScript[%i]",
+       "stringTable": "triggerScript"
+      },
+      "treasureType": {
+       "type": "property",
+       "name": "Type",
+       "begin": 3,
+       "mask": 192,
+       "stringTable": {
+        "string": {
+         "0": "GP",
+         "1": "Monsters",
+         "2": "Item",
+         "3": "Monsters"
+        }
+       }
+      },
+      "battle": {
+       "type": "property",
+       "name": "Battle",
+       "begin": 3,
+       "mask": 31,
+       "offset": 448,
+       "link": "battleProperties[%i]",
+       "stringTable": "battleProperties"
+      },
+      "item": {
+       "type": "property",
+       "name": "Item",
+       "begin": 4,
+       "stringTable": "itemNames",
+       "link": "itemProperties[%i]"
+      },
+      "gp10": {
+       "type": "property",
+       "name": "GP (×10)",
+       "begin": 4,
+       "mask": 127,
+       "multiplier": 10
+      },
+      "gp1000": {
+       "type": "property",
+       "name": "GP (×1000)",
+       "begin": 4,
+       "mask": 127,
+       "multiplier": 1000
+      },
+      "gpMultiplier": {
+       "type": "property",
+       "name": "Multiplier",
+       "begin": 4,
+       "mask": 128,
+       "stringTable": {
+        "string": {
+         "0": "×10",
+         "1": "×1000"
+        }
        }
       }
-     },
-     "event": {
-      "type": "property",
-      "name": "Trigger Event",
-      "begin": 3,
-      "link": "triggerScript[%i]"
-     }
-    }
-   }
-  },
-  "worldTriggers2": {
-   "name": "Underground Triggers",
-   "kind": "array",
-   "offset": "0x0CFF88",
-   "length": 85,
-   "count": 17,
-   "item_length": 5,
-   "layout": {
-    "type": "assembly",
-    "name": "Underground Trigger %i",
-    "assembly": {
-     "x": {
-      "type": "property",
-      "name": "X Position",
-      "begin": 0,
-      "hidden": true
-     },
-     "y": {
-      "type": "property",
-      "name": "Y Position",
-      "begin": 1,
-      "hidden": true
-     },
-     "map": {
-      "type": "property",
-      "name": "Map",
-      "begin": 2,
-      "max": 253,
-      "offset": 256,
-      "stringTable": "mapProperties",
-      "link": "mapProperties[%i]"
-     },
-     "xDest": {
-      "type": "property",
-      "name": "X Destination",
-      "begin": 3,
-      "mask": 63
-     },
-     "yDest": {
-      "type": "property",
-      "name": "Y Destination",
-      "begin": 4
-     },
-     "direction": {
-      "type": "property",
-      "name": "Facing Direction",
-      "begin": 3,
-      "mask": 192,
-      "stringTable": {
-       "string": {
-        "0": "Up",
-        "1": "Right",
-        "2": "Down",
-        "3": "Left"
-       }
-      }
-     },
-     "event": {
-      "type": "property",
-      "name": "Trigger Event",
-      "begin": 3,
-      "link": "triggerScript[%i]"
-     }
-    }
-   }
-  },
-  "worldTriggers3": {
-   "name": "Moon Triggers",
-   "kind": "array",
-   "offset": "0x0CFFDD",
-   "length": 35,
-   "count": 7,
-   "item_length": 5,
-   "layout": {
-    "type": "assembly",
-    "name": "Moon Trigger %i",
-    "assembly": {
-     "x": {
-      "type": "property",
-      "name": "X Position",
-      "begin": 0,
-      "hidden": true
-     },
-     "y": {
-      "type": "property",
-      "name": "Y Position",
-      "begin": 1,
-      "hidden": true
-     },
-     "map": {
-      "type": "property",
-      "name": "Map",
-      "begin": 2,
-      "max": 253,
-      "offset": 256,
-      "stringTable": "mapProperties",
-      "link": "mapProperties[%i]"
-     },
-     "xDest": {
-      "type": "property",
-      "name": "X Destination",
-      "begin": 3,
-      "mask": 63
-     },
-     "yDest": {
-      "type": "property",
-      "name": "Y Destination",
-      "begin": 4
-     },
-     "direction": {
-      "type": "property",
-      "name": "Facing Direction",
-      "begin": 3,
-      "mask": 192,
-      "stringTable": {
-       "string": {
-        "0": "Up",
-        "1": "Right",
-        "2": "Down",
-        "3": "Left"
-       }
-      }
-     },
-     "event": {
-      "type": "property",
-      "name": "Trigger Event",
-      "begin": 3,
-      "link": "triggerScript[%i]"
      }
     }
    }
@@ -9353,6 +9280,40 @@
    "length": 64,
    "count": 1,
    "item_length": 64,
+   "layout": {
+    "type": "data",
+    "format": "bgr555"
+   }
+  },
+  "worldWaterColumns": {
+   "name": "World Water Column Order",
+   "kind": "array",
+   "offset": "0x000E7C",
+   "length": 16,
+   "count": 16,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "worldWaterRows": {
+   "name": "World Water Row Order",
+   "kind": "array",
+   "offset": "0x000E8C",
+   "length": 16,
+   "count": 16,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "lavaColours": {
+   "name": "Underground Lava Colours",
+   "kind": "array",
+   "offset": "0x0A7A16",
+   "length": 64,
+   "count": 4,
+   "item_length": 16,
    "layout": {
     "type": "data",
     "format": "bgr555"

@@ -69,8 +69,9 @@ class ObjectBar(QToolBar):
         usable = on and tools.usable
         for kind, action in self.add.items():
             action.setChecked(tools.placing is kind)
-            action.setEnabled(usable)
-            action.setToolTip(self._tips[kind] if usable else "This map has no layout")
+            why = tools.why_not(kind)
+            action.setEnabled(on and not why)
+            action.setToolTip(why or self._tips[kind])
         chosen = on and tools.selected is not None
         for action, verb, key in (
             (self.copy, "Copy", "Ctrl+C"), (self.delete, "Delete", "Del"),

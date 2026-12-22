@@ -6,7 +6,8 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QLineEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
-from ff4workshop.services.maps import NEW_ROOMS, OTHER_MAPS, UNUSED_MAPS, Maps
+from ff4workshop.model.maps import world_of
+from ff4workshop.services.maps import NEW_ROOMS, OTHER_MAPS, UNUSED_MAPS, WORLD_MAPS, Maps
 from ff4workshop.ui.kit import COLORS, M, set_margins
 
 _NUMBER = Qt.ItemDataRole.UserRole
@@ -33,7 +34,7 @@ class MapList(QWidget):
         self.tree.clear()
         self._items.clear()
         groups: dict[str, list[int]] = {}
-        for number in range(maps.count) if numbers is None else numbers:
+        for number in maps.numbers if numbers is None else numbers:
             groups.setdefault(maps.group(number), []).append(number)
         for name in (NEW_ROOMS, OTHER_MAPS, UNUSED_MAPS):
             if name in groups:
@@ -43,12 +44,13 @@ class MapList(QWidget):
             if len(numbers) > 1:
                 parent = QTreeWidgetItem(self.tree, [name])
                 parent.setFlags(Qt.ItemFlag.ItemIsEnabled)
+                parent.setExpanded(name == WORLD_MAPS)
             for number in numbers:
                 text = maps.name(number)
                 short = text.removeprefix(f"{name}: ") if parent is not self.tree else text
                 item = QTreeWidgetItem(parent, [short])
                 item.setData(0, _NUMBER, number)
-                item.setToolTip(0, f"{text}\nMap {number}")
+                item.setToolTip(0, _tip(text, number))
                 if name == UNUSED_MAPS:
                     item.setForeground(0, QColor(COLORS["text_off"]))
                 self._items[number] = item
@@ -58,10 +60,10 @@ class MapList(QWidget):
 
     def refresh(self, maps: Maps, number: int) -> None:
         """Show a changed title, for a map that is listed by its title."""
-        if not maps.labels.has("mapProperties", number):
+        if world_of(number) is None and not maps.labels.has("mapProperties", number):
             name = maps.name(number)
             self._items[number].setText(0, name)
-            self._items[number].setToolTip(0, f"{name}\nMap {number}")
+            self._items[number].setToolTip(0, _tip(name, number))
 
     def select(self, number: int) -> None:
         item = self._items.get(number)
@@ -86,7 +88,7 @@ class MapList(QWidget):
             if group.childCount():
                 shown = any(not group.child(c).isHidden() for c in range(group.childCount()))
                 group.setHidden(not shown)
-                group.setExpanded(bool(words) and shown)
+                group.setExpanded(shown and (bool(words) or group.text(0) == WORLD_MAPS))
         current = self.tree.currentItem()
         if current and not words:
             self.tree.scrollToItem(current)
@@ -96,3 +98,7 @@ class MapList(QWidget):
             if not item.isHidden():
                 self.tree.setCurrentItem(item)
                 return
+
+
+def _tip(name: str, number: int) -> str:
+    return name if world_of(number) is not None else f"{name}\nMap {number}"

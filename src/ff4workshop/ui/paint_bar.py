@@ -45,6 +45,7 @@ class PaintBar(QToolBar):
             action.setCheckable(True)
             layers.addAction(action)
             self.layers[layer] = action
+        self._layer2_tip = self.layers[LAYER2].toolTip()
         self.addSeparator()
         self.copy = self._add("Copy", QKeySequence.StandardKey.Copy, "", painter.copy)
         self.paste = self._add("Paste", QKeySequence.StandardKey.Paste, "", painter.paste)
@@ -96,9 +97,14 @@ class PaintBar(QToolBar):
     def refresh(self) -> None:
         painter, on = self._painter, self._active
         self.tools[painter.tool].setChecked(True)
-        self.layers[painter.layer].setChecked(True)
         for action in (*self.tools.values(), *self.layers.values(), *self.others):
             action.setEnabled(on)
+        self.layers[painter.active].setChecked(True)
+        self.layers[LAYER2].setEnabled(on and not painter.on_world)
+        self.layers[LAYER2].setToolTip(
+            "World maps have one layer" if painter.on_world else self._layer2_tip
+        )
+        self.both.setEnabled(on and not painter.on_world)
         selected = painter.selection is not None
         self.copy.setEnabled(on and selected)
         self.copy.setToolTip("Copy (Ctrl+C)" if selected else "Select part of the map first")

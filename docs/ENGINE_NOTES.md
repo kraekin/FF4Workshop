@@ -71,6 +71,7 @@ Source: ROM, and the game's code run in the simulator (`tests/test_expansion.py`
 
 - Banks `$20`-`$3F` hold the moved tables. The old places are filled with `$FF`, and no code
   in the tests ever reads them. The map is at the top of `patches/expansion.asm`.
+- World layouts have a bank each: `$32`, `$33` and `$34`. World triggers are in `$2B`.
 - Triggers, NPC placement and event scripts only needed a new bank number in each read.
 - `$DD` says which text is read: 0 map, 1 event, 2 more event. The patch adds 3 for event
   dialogue 256-511 and 4 for map dialogue of maps 256 and up, so each half has a bank.
@@ -117,7 +118,7 @@ Source: ROM, from rebuilding every stored table. The code confirms the points ma
   fixes listed in `CORRECTIONS` in `tools/import_schema.py`.
 - Trigger scripts and NPC scripts also find their end from the next pointer. The game
   steps back from it to the last `$FF`. (Code)
-- World map rows end with `$FF`. In the overworld, tiles `$00`, `$10`, `$20` and `$30`
+- World map rows end with `$FF`. See World maps. In the overworld, tiles `$00`, `$10`, `$20` and `$30`
   each stand for four tiles.
 - 204 NPC lists serve 384 maps, so maps share them. Show this before editing one.
 - Original dialogue is not packed as tightly as it could be. Repacking the event dialogue
@@ -217,6 +218,58 @@ Found for M6. Facts marked "simulator" were seen with the game's own code runnin
 - No door can lead to a map number whose low byte is `$FB` or more. (Code)
 - 22 map numbers have no layout: 27, 179, 180, 184, 187, 191, 221, 248-255, 297-299, 349-351
   and 382. Most can become new rooms. (ROM)
+
+## World maps
+
+The addresses are 1.1. "Simulator" means that `tests/test_worlds.py` runs the game's routine
+and compares it with the editor.
+
+**Layouts**
+- The overworld is 256 by 256 tiles, the underground 256 by 256, and the moon 64 by 64. They
+  have one layer, and each row is packed on its own. (ROM, code)
+- `$00:FA95` unpacks a row to `$7F:5C71`. The game keeps 64 rows, and reads the next one as
+  the party moves. It gives the same tiles as the editor for every row. (Simulator)
+- A world must fit in one 32 KB bank. The original overworld uses half of one, but a map of
+  random tiles would not fit. The editor refuses to export that. (Code)
+- Triggers are one table with three lists. In the 1 MB ROM it is full. (ROM)
+- Two original triggers do nothing, at 33, 219 and 34, 219: their tiles run nothing. Two
+  underground tiles run something that is not there, at 50, 12 and 47, 13. (ROM)
+
+**Tiles**
+- Two bytes a tile. First byte: 0 on foot, 1 yellow chocobo, 2 black chocobo flies, 3 black
+  chocobo lands, 4 hovercraft, 5 airships, 6 second level on foot, 7 Lunar Whale. In the
+  underground, bit 1 is for airships that stand lava. Checked at `$00:A966` for every vehicle.
+  (Simulator)
+- Second byte: bits 0-2 battle background, 3 hides feet, 4 airships land, 6 random battles,
+  7 runs an entrance or event. (Code)
+- The set of colours belongs to the 8 by 8 graphic, not to the corner of the tile. (Code)
+- Water moves at `$00:8D83`, by rows and columns. Lava changes 3 colours at `$00:8CC5`.
+  (Simulator)
+
+**Places with their own code**
+- Overworld tiles change with the story at 118, 57 (Damcyan), 97, 118 (Mist) and 104, 210
+  (the hole at Agart), whatever the map says. `$00:9D4E` (Code)
+- Airships change worlds at 105, 211 on the overworld and 112, 15 underground, 3 by 3 tiles
+  each. `$00:9C1D` (Code)
+
+**Battles**
+- `$00:891E` picks them by areas of 32 by 32 tiles. The overworld has a chance for each area,
+  the underground and the moon one each. (Simulator)
+- Underground areas only cover the first 128 by 128 tiles. Further out the game would read
+  other tables. (Code)
+
+**Vehicles**
+- `$1704` is the vehicle in use, 0 on foot. Every vehicle has a byte that is 1 when it is on
+  the map, then X and Y, and most have a world after that (`$171B`, `$171F`, `$1723`,
+  `$1727`). `$00:9CB7` boards one on the same tile. (Simulator)
+- Switch 10 makes the Enterprise stand lava, 57 the Falcon. 48 opens the passage. (Code)
+
+**Events**
+- **An event cannot show text or start a battle on a world map.** After a battle the game
+  always loads a room (`$00:8452`, which sets the screen mode for rooms). The window for
+  text is written to video memory that holds the world's picture. Shops are fine, because
+  the menu knows both screen modes. (Code)
+- The original world events only play scenes, set switches and go to rooms. (ROM)
 
 ## Random battles
 

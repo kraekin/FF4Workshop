@@ -258,5 +258,7 @@ def test_sheet_tiles_can_be_stood_on(testing):
         if "tile" in check.start:
             number, x, y = check.start["tile"]
             game_map = testing._maps.get(number)
-            tile = testing._maps.tile_flags(game_map.graphics)[game_map.layer1[y * 32 + x]]
+            tile = testing._maps.tile_flags(game_map.graphics)[
+                game_map.layer1[game_map.grid.cell(x, y)]
+            ]
             assert tile.walkable and not tile.trigger, check.name

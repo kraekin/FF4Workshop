@@ -1,7 +1,59 @@
-"""A field map and the things on it, as plain values."""
+"""A map and the things on it, as plain values.
+
+Field maps have the numbers the game gives them. The three world maps have no number in the
+game, so here they come after all field maps.
+"""
 
 from dataclasses import dataclass, field
 from enum import Enum
+from typing import NamedTuple
+
+HALF = 256
+"""Field maps from here on are underground or on the moon."""
+WORLD_COUNT = 3
+FIRST_WORLD_MAP = 512
+
+
+def world_of(number: int) -> int | None:
+    """0 for the overworld, 1 for the underground, 2 for the moon, None for a field map."""
+    return number - FIRST_WORLD_MAP if number >= FIRST_WORLD_MAP else None
+
+
+def is_high(number: int) -> bool:
+    """Whether a map is on the side of the underground and moon.
+
+    Many numbers in the game mean something else there, with 256 added to them.
+    """
+    world = world_of(number)
+    return number >= HALF if world is None else world > 0
+
+
+class Grid(NamedTuple):
+    """The size of a map in tiles. A cell is a tile's place, counting row by row."""
+
+    width: int
+    height: int
+
+    def cell(self, x: int, y: int) -> int:
+        return y * self.width + x
+
+    def place(self, cell: int) -> tuple[int, int]:
+        return cell % self.width, cell // self.width
+
+    def contains(self, x: int, y: int) -> bool:
+        return 0 <= x < self.width and 0 <= y < self.height
+
+    def nearest(self, x: int, y: int) -> tuple[int, int]:
+        return min(max(x, 0), self.width - 1), min(max(y, 0), self.height - 1)
+
+
+FIELD = Grid(32, 32)
+WORLD_GRIDS = (Grid(256, 256), Grid(256, 256), Grid(64, 64))
+
+
+def grid_of(number: int) -> Grid:
+    world = world_of(number)
+    return FIELD if world is None else WORLD_GRIDS[world]
 
 
 class Facing(Enum):
@@ -101,7 +153,7 @@ class GameMap:
     title: str
     title_hidden: bool
     layer1: bytes | None
-    """1,024 tile numbers, or None if the map has no layout and is unused."""
+    """Tile numbers, row by row, or None if the map has no layout and is unused."""
     layer2: bytes | None
     layout1: int
     layout2: int
@@ -123,4 +175,12 @@ class GameMap:
     @property
     def high_npcs(self) -> bool:
         """Whether NPC numbers on this map mean 256 and up."""
-        return self.number >= 256 or bool(self.properties[10] & 0x80)
+        return is_high(self.number) or bool(self.properties and self.properties[10] & 0x80)
+
+    @property
+    def world(self) -> int | None:
+        return world_of(self.number)
+
+    @property
+    def grid(self) -> Grid:
+        return grid_of(self.number)

@@ -1,7 +1,6 @@
 """Putting a tile together from four 8 by 8 graphics."""
 
-from PySide6.QtCore import QRect, QSize, Signal
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -19,52 +18,12 @@ from ff4workshop.services.painting import Pattern
 from ff4workshop.services.scene import Scene
 from ff4workshop.ui.kit import XL, L, M, WindowState, mark, set_margins
 from ff4workshop.ui.map_form import Apply
-from ff4workshop.ui.map_picture import colour_table, indexed_image, pattern_image
+from ff4workshop.ui.map_picture import pattern_image
+from ff4workshop.ui.square_grid import GRAPHIC_COLUMNS, SquareGrid, graphic_sheet
 
-_COLUMNS = 16
 _ZOOM = 3
 _CORNER = 64
 _GRAPHIC, _COLOURS, _FRONT, _FLIP_X, _FLIP_Y = 0x3FF, 0x1C00, 0x2000, 0x4000, 0x8000
-
-
-class _Grid(QWidget):
-    """A picture made of equal squares, one of which is chosen."""
-
-    picked = Signal(int)
-
-    def __init__(self, columns: int, size: int) -> None:
-        super().__init__()
-        self._columns, self._size = columns, size
-        self._image = QImage()
-        self._back = QColor(0, 0, 0)
-        self.selected = 0
-
-    def show_image(self, image: QImage, back: QColor, count: int, selected: int) -> None:
-        self._image, self._back, self.selected = image, back, selected
-        self.setFixedSize(
-            QSize(self._columns * self._size, -(-count // self._columns) * self._size)
-        )
-        self.update()
-
-    def rect_of(self, index: int) -> QRect:
-        size = self._size
-        return QRect(index % self._columns * size, index // self._columns * size, size, size)
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        point = event.position().toPoint()
-        if self.rect().contains(point):
-            row = point.y() // self._size
-            self.picked.emit(row * self._columns + point.x() // self._size)
-
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
-        painter = QPainter(self)
-        painter.fillRect(self.rect(), self._back)
-        painter.drawImage(self.rect(), self._image)
-        mark_at = self.rect_of(self.selected)
-        painter.setPen(QPen(QColor(0, 0, 0, 200), 4))
-        painter.drawRect(mark_at.adjusted(2, 2, -2, -2))
-        painter.setPen(QPen(QColor("#ffffff"), 2))
-        painter.drawRect(mark_at.adjusted(2, 2, -2, -2))
 
 
 class TilesetDialog(QDialog):
@@ -83,7 +42,7 @@ class TilesetDialog(QDialog):
 
     def _build(self) -> None:
         self.name = mark(QLabel(), role="heading")
-        self.corners = _Grid(2, _CORNER)
+        self.corners = SquareGrid(2, _CORNER)
         self.corners.picked.connect(self._choose_corner)
         self.colours = QComboBox()
         self.colours.addItems([f"Set {row}" for row in range(8)])
@@ -105,11 +64,11 @@ class TilesetDialog(QDialog):
         for box in (self.flip_x, self.flip_y, self.front):
             left.addWidget(box)
         left.addStretch(1)
-        self.graphics = _Grid(_COLUMNS, 8 * _ZOOM)
+        self.graphics = SquareGrid(GRAPHIC_COLUMNS, 8 * _ZOOM)
         self.graphics.picked.connect(lambda number: self._change(_GRAPHIC, number))
         self.scroll = QScrollArea()
         self.scroll.setWidget(self.graphics)
-        self.scroll.setMinimumWidth(_COLUMNS * 8 * _ZOOM + 20)
+        self.scroll.setMinimumWidth(GRAPHIC_COLUMNS * 8 * _ZOOM + 20)
         layout = set_margins(QHBoxLayout(self), XL, L)
         layout.addLayout(left)
         layout.addWidget(self.scroll, 1)
@@ -126,23 +85,12 @@ class TilesetDialog(QDialog):
         self.corners.show_image(whole, back, 4, self._corner)
         count = scene.tiles.graphic_count
         number = min(word & _GRAPHIC, count - 1)
-        self.graphics.show_image(self._sheet(row, count), back, count, number)
+        pictures = (scene.tiles.graphic(each, row) for each in range(count))
+        self.graphics.show_image(graphic_sheet(pictures, scene.colours), back, count, number)
         self.colours.setCurrentIndex(row)
         self.flip_x.setChecked(bool(word & _FLIP_X))
         self.flip_y.setChecked(bool(word & _FLIP_Y))
         self.front.setChecked(bool(word & _FRONT))
-
-    def _sheet(self, row: int, count: int) -> QImage:
-        rows = -(-count // _COLUMNS)
-        sheet = QImage(_COLUMNS * 8, rows * 8, QImage.Format.Format_ARGB32_Premultiplied)
-        sheet.fill(0)
-        table = colour_table(self._scene.colours)
-        painter = QPainter(sheet)
-        for number in range(count):
-            image = indexed_image(self._scene.tiles.graphic(number, row), 8, 8, table)
-            painter.drawImage(number % _COLUMNS * 8, number // _COLUMNS * 8, image)
-        painter.end()
-        return sheet
 
     def _word(self) -> int:
         return self._editor.tile_words(self._scene.map.graphics, self._tile)[self._corner]

@@ -13,7 +13,7 @@ def hold(window, *cells):  # noqa: F811
     """Press on the first cell and move over the others, without letting go."""
     canvas = window.view.canvas
     canvas.show_cell(*cells[0])
-    at = canvas._cell_rect(*cells[0]).center().toPoint()
+    at = canvas.cell_rect(*cells[0]).center().toPoint()
     QTest.mousePress(canvas.viewport(), Qt.MouseButton.LeftButton, pos=at)
     for cell in cells[1:]:
         canvas.dragged.emit(*cell)
@@ -25,7 +25,7 @@ def let_go(window):  # noqa: F811
 
 
 def look(window):  # noqa: F811
-    return window.view.canvas._image.copy()
+    return window.view.canvas.picture.image.copy()
 
 
 def test_a_chest_follows_the_mouse(window):  # noqa: F811
@@ -118,7 +118,7 @@ def test_pressing_near_the_edge_does_not_scroll(window):  # noqa: F811
     canvas.horizontalScrollBar().setValue(chest.x * 96)
     canvas.verticalScrollBar().setValue(chest.y * 96)
     place = canvas.horizontalScrollBar().value(), canvas.verticalScrollBar().value()
-    at = canvas._cell_rect(chest.x, chest.y).center().toPoint()
+    at = canvas.cell_rect(chest.x, chest.y).center().toPoint()
     QTest.mousePress(canvas.viewport(), Qt.MouseButton.LeftButton, pos=at)
     assert canvas.selected_object == chest
     assert place == (canvas.horizontalScrollBar().value(), canvas.verticalScrollBar().value())

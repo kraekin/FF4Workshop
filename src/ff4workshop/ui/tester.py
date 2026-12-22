@@ -13,6 +13,7 @@ from ff4workshop.services.saves import SavedGame, SaveLibrary
 from ff4workshop.services.story import StoryPoint
 from ff4workshop.services.test_sheet import Check, build
 from ff4workshop.services.testing import Options, Testing
+from ff4workshop.services.world_rules import NAMES, Vehicle
 from ff4workshop.ui.kit import WindowState
 from ff4workshop.ui.room import make_room
 
@@ -66,10 +67,12 @@ class Tester(QObject):
 
     # Starting
 
-    def on_tile(self, number: int, x: int, y: int) -> bool:
-        name = self.service.map_name(number)
+    def on_tile(self, number: int, x: int, y: int, vehicle: Vehicle = Vehicle.FOOT) -> bool:
+        name = f"{self.service.map_name(number)}, {x}, {y}"
+        if vehicle is not Vehicle.FOOT:
+            name += f", {NAMES[vehicle]}. Press A to get in"
         return self._start(
-            f"{name}, {x}, {y}", lambda: self.service.on_tile(self._options(), number, x, y)
+            name, lambda: self.service.on_tile(self._options(), number, x, y, vehicle)
         )
 
     def script(self, number: int, script: Script, clause: Clause, run: bool) -> bool:

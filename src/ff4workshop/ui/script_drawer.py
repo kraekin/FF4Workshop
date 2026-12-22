@@ -17,7 +17,7 @@ from ff4workshop.services.events import Clause, Events, Script, Step
 from ff4workshop.ui.kit import COLORS, M, S, mark, set_margins
 
 _STEP = Qt.ItemDataRole.UserRole
-_HINT = "Choose a script on the right, or click an event or character on the map."
+_HINT = "Choose a script on the right."
 
 
 class ScriptDrawer(QWidget):
@@ -27,7 +27,7 @@ class ScriptDrawer(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        self.title = mark(QLabel(_HINT), role="hint")
+        self.title = mark(QLabel(_HINT, wordWrap=True), role="hint")
         self.title.setTextFormat(Qt.TextFormat.PlainText)
         self.tree = QTreeWidget(headerHidden=True, indentation=18, uniformRowHeights=True)
         self.tree.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)

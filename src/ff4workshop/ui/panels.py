@@ -13,6 +13,7 @@ from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.scene import Scene
 from ff4workshop.services.stamps import StampLibrary
+from ff4workshop.services.world_scene import WorldScene
 from ff4workshop.ui.kit import M, set_margins
 from ff4workshop.ui.map_form import Apply, MapForm
 from ff4workshop.ui.object_form import ObjectForm
@@ -21,6 +22,8 @@ from ff4workshop.ui.side_panels import DetailsPanel, ObjectList, ScriptList
 from ff4workshop.ui.stamp_list import StampList
 from ff4workshop.ui.tile_form import TileForm
 from ff4workshop.ui.tile_palette import TilePalette
+from ff4workshop.ui.world_form import WorldForm
+from ff4workshop.ui.world_tile_form import WorldTileForm
 
 
 class TopPanel(QStackedWidget):
@@ -55,19 +58,30 @@ class BottomPanel(QStackedWidget):
         super().__init__()
         self.map_form = MapForm(apply)
         self.tile_form = TileForm(apply)
+        self.world_form = WorldForm(apply)
+        self.world_tile_form = WorldTileForm(apply)
+        self._map_pages, self._tile_pages = QStackedWidget(), QStackedWidget()
+        for pages, forms in (
+            (self._map_pages, (self.map_form, self.world_form)),
+            (self._tile_pages, (self.tile_form, self.world_tile_form)),
+        ):
+            for form in forms:
+                pages.addWidget(form)
         self.tabs = QTabWidget()
-        self.tabs.addTab(self.map_form, "Map")
-        self.tabs.addTab(self.tile_form, "Tile")
+        self.tabs.addTab(self._map_pages, "Map")
+        self.tabs.addTab(self._tile_pages, "Tile")
         self.details = DetailsPanel()
         self.object_form = ObjectForm(tools)
         for widget in (self.tabs, self.details, self.object_form):
             self.addWidget(widget)
-        self._scene: Scene | None = None
+        self._scene: Scene | WorldScene | None = None
 
     def set_project(self, maps: Maps, editor: MapEditor) -> None:
         self._scene = None
         self.map_form.set_project(maps, editor)
         self.tile_form.set_project(maps, editor)
+        self.world_form.set_project(maps)
+        self.world_tile_form.set_project(editor)
 
     def set_tiles(self, on: bool) -> None:
         self.setCurrentWidget(self.tabs if on else self.details)
@@ -81,15 +95,23 @@ class BottomPanel(QStackedWidget):
         self.object_form.load(item, events, problems)
         self.setCurrentWidget(self.object_form)
 
-    def load(self, scene: Scene, problems: list[Problem]) -> None:
+    @property
+    def _tile_page(self) -> TileForm | WorldTileForm:
+        return self._tile_pages.currentWidget()
+
+    def load(self, scene: Scene | WorldScene, problems: list[Problem]) -> None:
         self._scene = scene
-        self.map_form.load(scene.map)
-        self.map_form.show_problems(problems)
-        self.tile_form.load(scene, self.tile_form.tile or 0)
+        world = scene.map.world is not None
+        self._map_pages.setCurrentIndex(world)
+        self._tile_pages.setCurrentIndex(world)
+        form = self._map_pages.currentWidget()
+        form.load(scene.map)
+        form.show_problems(problems)
+        self._tile_page.load(scene, self._tile_page.tile or 0)
 
     def show_map(self) -> None:
-        self.tabs.setCurrentWidget(self.map_form)
+        self.tabs.setCurrentWidget(self._map_pages)
 
     def show_tile(self, tile: int) -> None:
-        self.tile_form.load(self._scene, tile)
-        self.tabs.setCurrentWidget(self.tile_form)
+        self._tile_page.load(self._scene, tile)
+        self.tabs.setCurrentWidget(self._tile_pages)

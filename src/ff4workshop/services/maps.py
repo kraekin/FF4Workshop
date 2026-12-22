@@ -1,10 +1,13 @@
-"""Reading field maps from the open project."""
+"""Reading field maps and world maps from the open project."""
 
 import re
 
 from ff4workshop.codecs.record import Field, fields
-from ff4workshop.codecs.tilemap import unpack_field
+from ff4workshop.codecs.tilemap import unpack_field, unpack_world_row
+from ff4workshop.model.entries import Entries
 from ff4workshop.model.maps import (
+    FIRST_WORLD_MAP,
+    WORLD_COUNT,
     Chest,
     Door,
     EventTrigger,
@@ -13,11 +16,17 @@ from ff4workshop.model.maps import (
     MapObject,
     Npc,
     TileFlags,
+    is_high,
+    world_of,
 )
 from ff4workshop.project.session import Session
 from ff4workshop.services.labels import Labels
 
 WORLDS = ("Overworld", "Underground", "Moon")
+WORLD_LAYOUTS = ("worldLayout1", "worldLayout2", "worldLayout3")
+WORLD_GRAPHICS = 16
+"""World maps have tilesets of their own, which are counted after the 16 of the field maps."""
+WORLD_MAPS = "World maps"
 NEW_ROOMS = "New rooms"
 OTHER_MAPS = "Other maps"
 UNUSED_MAPS = "Unused map numbers"
@@ -35,15 +44,27 @@ class Maps:
         tables = session.schema.tables
         self.map_fields = fields(tables["mapProperties"].layout)
         self._npc = fields(tables["npcProperties"].layout["assembly"])
+        self._worlds: dict[int, tuple[Entries, bytes]] = {}
 
     @property
     def count(self) -> int:
+        """How many field maps there are."""
         return len(self.session.entries("mapProperties"))
+
+    @property
+    def numbers(self) -> list[int]:
+        """Every map, with the world maps first."""
+        return [*range(FIRST_WORLD_MAP, FIRST_WORLD_MAP + WORLD_COUNT), *range(self.count)]
+
+    def exists(self, number: int) -> bool:
+        return 0 <= number < self.count or 0 <= number - FIRST_WORLD_MAP < WORLD_COUNT
 
     # Names
 
     def name(self, number: int) -> str:
         """Prefer the known name of a map, then its in-game title."""
+        if (world := world_of(number)) is not None:
+            return WORLDS[world]
         if self.labels.has("mapProperties", number):
             return self.labels.of("mapProperties", number)
         title = self.title(number)
@@ -63,6 +84,8 @@ class Maps:
 
     def group(self, number: int) -> str:
         """The area a map belongs to, taken from names such as "Fabul: 1F"."""
+        if world_of(number) is not None:
+            return WORLD_MAPS
         if not self.is_used(number):
             return UNUSED_MAPS
         if self.is_new(number):
@@ -74,15 +97,19 @@ class Maps:
 
     def is_used(self, number: int) -> bool:
         """False for map numbers with no layout, which the game never loads."""
-        return bool(self._layout(number, "layout1"))
+        return world_of(number) is not None or bool(self._layout(number, "layout1"))
 
     def is_new(self, number: int) -> bool:
         """Whether a map was made from a number that the original game does not use."""
+        if world_of(number) is not None:
+            return False
         return self.is_used(number) and not self._layout(number, "layout1", original=True)
 
     # Maps
 
     def get(self, number: int) -> GameMap:
+        if (world := world_of(number)) is not None:
+            return self._world(number, world)
         data = self.session.entries("mapProperties")[number]
         value = {key: item.read(data) for key, item in self.map_fields.items()}
         layer1, layer2 = self._layout(number, "layout1"), self._layout(number, "layout2")
@@ -109,7 +136,43 @@ class Maps:
             properties=data,
         )
 
+    def _world(self, number: int, world: int) -> GameMap:
+        """A world map. What only field maps have is left empty."""
+        return GameMap(
+            number=number,
+            name=WORLDS[world],
+            title="",
+            title_hidden=True,
+            layer1=self.world_tiles(world),
+            layer2=None,
+            layout1=0,
+            layout2=0,
+            graphics=WORLD_GRAPHICS + world,
+            palette=world,
+            npc_palettes=(0, 0),
+            song=0,
+            fill_tile=0,
+            fill_blocked=False,
+            translucent=False,
+            layer2_motion=0,
+            can_warp=False,
+            can_exit=False,
+            objects=tuple(self._triggers(number)),
+        )
+
+    def world_tiles(self, world: int) -> bytes:
+        """The tiles of a world map, unpacked. They are kept until an edit changes them."""
+        entries = self.session.entries(WORLD_LAYOUTS[world])
+        known = self._worlds.get(world)
+        if known is None or known[0] is not entries:
+            rows = (unpack_world_row(entries[row], world == 0) for row in range(len(entries)))
+            known = self._worlds[world] = entries, b"".join(rows)
+        return known[1]
+
     def tile_flags(self, graphics: int) -> tuple[TileFlags, ...]:
+        if graphics >= WORLD_GRAPHICS:
+            data = self.session.entries("worldTileProperties")[graphics - WORLD_GRAPHICS]
+            return tuple(_world_flags(data[at : at + 2]) for at in range(0, len(data), 2))
         data = self.session.entries("mapTileProperties")[graphics]
         result = []
         for at in range(0, len(data), 2):
@@ -129,9 +192,9 @@ class Maps:
         return layouts[index] if index < len(layouts) else b""
 
     def _triggers(self, number: int) -> list[MapObject]:
-        high = number >= _HALF
-        table = self.session.entries("mapTriggers2" if high else "mapTriggers1")
-        data = table[number % _HALF]
+        high = is_high(number)
+        table, place = trigger_table(number)
+        data = self.session.entries(table)[place]
         result: list[MapObject] = []
         for index, at in enumerate(range(0, len(data) - 4, 5)):
             raw = data[at : at + 5]
@@ -155,6 +218,9 @@ class Maps:
         return self.map_fields["npc"].read(data) + (_HALF if high else 0)
 
     def characters(self, number: int) -> list[Npc]:
+        """The characters of a map. World maps cannot have any."""
+        if world_of(number) is not None:
+            return []
         index = self.npc_list(number)
         high = index >= _HALF
         lists = self.session.entries("npcProperties")
@@ -189,6 +255,33 @@ class Maps:
             visible_at_start=bool(switches[number >> 3] >> (number & 7) & 1),
             raw=raw,
         )
+
+
+def trigger_table(number: int) -> tuple[str, int]:
+    """The table with a map's chests, doors and events, and the map's place in it."""
+    if (world := world_of(number)) is not None:
+        return "worldTriggers", world
+    return ("mapTriggers2" if number >= _HALF else "mapTriggers1"), number % _HALF
+
+
+def _world_flags(raw: bytes) -> TileFlags:
+    """What means the same on a world map as on a field map. World_rules has the rest."""
+    one, two = raw
+    return TileFlags(
+        upper=bool(one & 0x01),
+        lower=bool(one & 0x40),
+        bridge=False,
+        save_point=False,
+        door=False,
+        damage=False,
+        hides_sprite=False,
+        hides_feet=bool(two & 0x08),
+        exit=False,
+        through=False,
+        battles=bool(two & 0x40),
+        trigger=bool(two & 0x80),
+        raw=raw,
+    )
 
 
 def _chest(index: int, raw: bytes, high: bool) -> Chest:

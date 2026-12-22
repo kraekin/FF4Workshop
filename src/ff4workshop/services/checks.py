@@ -4,16 +4,29 @@ from collections import Counter
 from collections.abc import Iterator
 from dataclasses import dataclass
 
-from ff4workshop.model.maps import Chest, Door, GameMap, MapObject, Npc
+from ff4workshop.model.maps import (
+    FIRST_WORLD_MAP,
+    Chest,
+    Door,
+    EventTrigger,
+    GameMap,
+    MapObject,
+    Npc,
+)
 from ff4workshop.services.chest_numbers import ChestNumbers
-from ff4workshop.services.maps import Maps
-from ff4workshop.services.scene import CELLS
+from ff4workshop.services.events import Events
+from ff4workshop.services.maps import WORLD_LAYOUTS, Maps
 
 _NAMES = {Chest: "chest", Door: "door"}
 _TABLES = (
     "mapProperties", "mapLayouts1", "mapLayouts2", "mapTileProperties",
-    "mapTriggers1", "mapTriggers2", "npcProperties",
+    "mapTriggers1", "mapTriggers2", "npcProperties", "worldTileProperties", "worldTriggers",
+    *WORLD_LAYOUTS,
 )  # fmt: skip
+NEEDS_ROOM = (
+    "This event shows text or starts a battle, which the game can only do inside a room. "
+    "Choose another event"
+)
 BARE = "This tile runs a door, chest or event, but there is none here"
 
 
@@ -51,7 +64,7 @@ class Checks:
             return []
         return [
             problem
-            for number in range(self._maps.count)
+            for number in self._maps.numbers
             if self._maps.is_used(number)
             for problem in self.on_map(self._maps.get(number))
         ]
@@ -68,35 +81,52 @@ def _problems(maps: Maps, game_map: GameMap) -> Iterator[Problem]:
     runs = {tile for tile, flag in enumerate(flags) if flag.trigger}
     things = [item for item in game_map.objects if not isinstance(item, Npc)]
     count = Counter((item.x, item.y) for item in things)
-    for cell, tile in enumerate(game_map.layer1):
-        if tile in runs and (cell % CELLS, cell // CELLS) not in count:
-            yield Problem(game_map.number, cell % CELLS, cell // CELLS, BARE)
+    marks = game_map.layer1.translate(bytes(tile in runs for tile in range(256)))
+    cell = marks.find(1)
+    while cell >= 0:
+        place = game_map.grid.place(cell)
+        if place not in count:
+            yield Problem(game_map.number, *place, BARE)
+        cell = marks.find(1, cell + 1)
     for item in things:
         text = _wrong_place(game_map, item, runs, count)
-        if text is None and isinstance(item, Door) and item.to_map is not None:
+        if text is None and isinstance(item, Door):
             text = _wrong_door(maps, item)
         if text:
             yield Problem(game_map.number, item.x, item.y, text)
+    if game_map.world is not None:
+        yield from _wrong_events(maps, game_map)
 
 
 def _wrong_place(game_map: GameMap, item: MapObject, runs: set[int], count: Counter) -> str | None:
     name = _NAMES.get(type(item), "event")
-    if item.x >= CELLS or item.y >= CELLS:
+    if not game_map.grid.contains(item.x, item.y):
         return f"This {name} is not on the map"
-    if game_map.layer1[item.y * CELLS + item.x] not in runs:
+    if game_map.layer1[game_map.grid.cell(item.x, item.y)] not in runs:
         return f"This {name} does nothing, because the tile under it does not run anything"
     if count[item.x, item.y] > 1:
         return "Two things are on this tile. The game only finds the first one"
     return None
 
 
+def _wrong_events(maps: Maps, game_map: GameMap) -> Iterator[Problem]:
+    """Events of a world map that would leave a broken picture behind."""
+    if not any(isinstance(item, EventTrigger) for item in game_map.objects):
+        return
+    events = Events(maps)
+    for script in events.on_map(game_map):
+        if any(events.needs_room(clause.event) for clause in script.clauses):
+            yield Problem(game_map.number, script.source.x, script.source.y, NEEDS_ROOM)
+
+
 def _wrong_door(maps: Maps, door: Door) -> str | None:
-    if door.to_map >= maps.count or not maps.is_used(door.to_map):
+    number = door.to_map if door.to_world is None else FIRST_WORLD_MAP + door.to_world
+    if not maps.exists(number) or not maps.is_used(number):
         return "This door leads to a map that has no layout"
-    target = maps.get(door.to_map)
-    if door.to_x >= CELLS or door.to_y >= CELLS:
+    target = maps.get(number)
+    if not target.grid.contains(door.to_x, door.to_y):
         return "This door leads to a place that is not on the map"
-    tile = target.layer1[door.to_y * CELLS + door.to_x]
+    tile = target.layer1[target.grid.cell(door.to_x, door.to_y)]
     if not maps.tile_flags(target.graphics)[tile].walkable:
         return "This door leads into a wall"
     return None

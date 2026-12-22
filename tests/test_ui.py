@@ -33,7 +33,7 @@ def click(window, x, y):
     canvas = window.view.canvas
     canvas.show_cell(x, y)
     size = 16 * canvas.zoom
-    point = canvas._origin() + QPoint(x * size + size // 2, y * size + size // 2)
+    point = canvas.origin() + QPoint(x * size + size // 2, y * size + size // 2)
     QTest.mouseClick(canvas.viewport(), Qt.MouseButton.LeftButton, pos=point)
     QApplication.processEvents()
 
@@ -108,6 +108,6 @@ def test_searching_the_map_list(window):
 
 
 def test_every_kind_of_object_has_a_marker_colour():
-    from ff4workshop.ui.map_canvas import MARKER_COLOURS
+    from ff4workshop.ui.canvas_marks import MARKER_COLOURS
 
     assert set(MARKER_COLOURS) == {Chest, Door, EventTrigger, Npc}

@@ -9,20 +9,26 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QRadioButton,
-    QSpinBox,
     QSplitter,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from ff4workshop.model.maps import Door, Facing, GameMap
+from ff4workshop.model.maps import (
+    FIRST_WORLD_MAP,
+    HALF,
+    WORLD_COUNT,
+    Door,
+    Facing,
+    GameMap,
+    is_high,
+    world_of,
+)
 from ff4workshop.services import records
-from ff4workshop.services.maps import WORLDS
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
-from ff4workshop.services.records import FIRST_WORLD, HALF
-from ff4workshop.services.scene import CELLS, Scene
+from ff4workshop.services.records import FIRST_WORLD
+from ff4workshop.services.scene import open_scene
 from ff4workshop.ui.kit import XL, L, M, mark, set_margins
 from ff4workshop.ui.map_canvas import MapCanvas
 from ff4workshop.ui.map_list import MapList
@@ -45,36 +51,34 @@ class DoorDialog(QDialog):
         self._editor, self._tiles, self._maps = editor, tiles, editor.maps
         self._number = number
         self._map: GameMap | None = None
-        self.arrival = (min(door.to_x, CELLS - 1), min(door.to_y, CELLS - 1))
+        self.arrival = (door.to_x, door.to_y)
         self.back = (0, 0)
         self._build()
-        side = range(HALF, self._maps.count) if number >= HALF else range(FIRST_WORLD)
-        self.list.load(self._maps, [n for n in side if self._maps.is_used(n)])
+        side = range(HALF, self._maps.count) if is_high(number) else range(FIRST_WORLD)
+        numbers = [n for n in side if self._maps.is_used(n)]
+        if world_of(number) is None:
+            numbers = [*range(FIRST_WORLD_MAP, FIRST_WORLD_MAP + WORLD_COUNT), *numbers]
+        self.list.load(self._maps, numbers)
         self.list.chosen.connect(self._open)
         self.facing.setCurrentIndex((door.facing or Facing.DOWN).value)
-        self.kind.setCurrentIndex(0 if door.to_world is None else door.to_world + 1)
-        self.pages.setCurrentIndex(min(self.kind.currentIndex(), 1))
-        if door.to_world is not None:
-            self.world_x.setValue(door.to_x)
-            self.world_y.setValue(door.to_y)
-        known = door.to_map is not None and door.to_map < self._maps.count
-        self.list.select(door.to_map if known and self._maps.is_used(door.to_map) else number)
+        target = door.to_map if door.to_world is None else FIRST_WORLD_MAP + door.to_world
+        self.list.select(
+            target if target in numbers else number if number in numbers else numbers[0]
+        )
         self._refresh()
 
     def _build(self) -> None:
         layout = set_margins(QVBoxLayout(self), XL, L)
-        self.kind = QComboBox()
-        self.kind.addItems(["Another map", *(name[0].upper() + name[1:] for name in WORLDS)])
-        self.kind.currentIndexChanged.connect(self._kind_changed)
         self.facing = QComboBox()
         self.facing.addItems([facing.label for facing in Facing])
         self.facing.activated.connect(self._guess_back)
         self._facing_label = QLabel("Facing")
         top = set_margins(QHBoxLayout(), 0, M)
-        for widget in (QLabel("Leads to"), self.kind, self._facing_label, self.facing):
+        self.target = mark(QLabel(), role="heading")
+        self.target.setTextFormat(Qt.TextFormat.PlainText)
+        top.addWidget(self.target, 1)
+        for widget in (self._facing_label, self.facing):
             top.addWidget(widget)
-        top.insertSpacing(2, L)
-        top.addStretch(1)
         layout.addLayout(top)
 
         self.list, self.canvas = MapList(), MapCanvas()
@@ -85,35 +89,18 @@ class DoorDialog(QDialog):
         split.addWidget(self.canvas)
         split.setStretchFactor(1, 1)
         split.setSizes([230, 560])
-        maps = QWidget()
-        column = set_margins(QVBoxLayout(maps), 0, M)
-        column.addWidget(split, 1)
+        layout.addWidget(split, 1)
         self.set_arrival = QRadioButton("Click sets where the party &arrives", checked=True)
         self.set_back = QRadioButton("Click sets the &door back")
         self.want_back = QCheckBox("Add a door &back")
-        self.want_back.setToolTip("A second door on that map, which leads back here")
         self.want_back.toggled.connect(self._back_wanted)
         row = set_margins(QHBoxLayout(), 0, L)
         for widget in (self.want_back, self.set_arrival, self.set_back):
             row.addWidget(widget)
         row.addStretch(1)
-        column.addLayout(row)
+        layout.addLayout(row)
         self.note = mark(QLabel(wordWrap=True), role="hint")
-        column.addWidget(self.note)
-
-        world = QWidget()
-        spins = set_margins(QHBoxLayout(world), 0, M)
-        self.world_x, self.world_y = QSpinBox(maximum=255), QSpinBox(maximum=255)
-        spins.addWidget(QLabel("Arrives at column"))
-        spins.addWidget(self.world_x)
-        spins.addWidget(QLabel("row"))
-        spins.addWidget(self.world_y)
-        spins.addStretch(1)
-        spins.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.pages = QStackedWidget()
-        self.pages.addWidget(maps)
-        self.pages.addWidget(world)
-        layout.addWidget(self.pages, 1)
+        layout.addWidget(self.note)
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
         self.use = buttons.addButton("Use this place", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -128,17 +115,42 @@ class DoorDialog(QDialog):
 
     # Choosing
 
-    def _kind_changed(self, index: int) -> None:
-        self.pages.setCurrentIndex(min(index, 1))
-        for widget in (self.facing, self._facing_label):
-            widget.setVisible(index == 0)
-
     def _open(self, number: int) -> None:
+        first = self._map is None
         self._map = self._maps.get(number)
-        self.canvas.set_scene(Scene(self._maps, self._map))
+        self.arrival = self._map.grid.nearest(*self.arrival)
+        if self._map.world is not None and not first:
+            self.arrival = self._place_outside()
+        self.canvas.set_scene(open_scene(self._maps, self._map))
         self.canvas.set_markers(True)
+        self.target.setText(f"Leads to {self._map.name}")
+        world = self._map.world is not None
+        for widget in (self.facing, self._facing_label):
+            widget.setVisible(not world)
+        possible = is_high(number) == is_high(self._number)
+        self.want_back.setText("Add an &entrance" if world else "Add a door &back")
+        self.set_back.setText(f"Click sets the {'entrance' if world else '&door back'}")
+        self.want_back.setEnabled(possible)
+        if not possible:
+            self.want_back.setChecked(False)
+        self.want_back.setToolTip(self._about_back(world, possible))
         self._guess_back()
         self.canvas.show_cell(*self.arrival)
+
+    def _place_outside(self) -> tuple[int, int]:
+        """Where to start looking on a world map: the way into this map, or any entrance."""
+        doors = [item for item in self._map.objects if isinstance(item, Door)]
+        same = [door for door in doors if door.to_map == self._number]
+        return next(((door.x, door.y) for door in same or doors), self.arrival)
+
+    def _about_back(self, world: bool, possible: bool) -> str:
+        if not possible:
+            return "Entrances on this world map cannot lead to the map that the door is on"
+        if world:
+            return "A town or cave on the world map, which leads to the map that the door is on"
+        if world_of(self._number) is not None:
+            return "Exit tiles bring the party back by themselves, so this is only for other tiles"
+        return "A second door on that map, which leads back here"
 
     def _clicked(self, x: int, y: int) -> None:
         if self.set_back.isChecked():
@@ -149,10 +161,17 @@ class DoorDialog(QDialog):
             self._guess_back()
 
     def _guess_back(self) -> None:
-        """The door back is behind the party, unless there is an unused door tile near."""
+        """The door back is behind the party, unless there is an unused door tile near.
+
+        Whoever leaves a town stands on it on the world map, so there it is the same tile.
+        """
+        if self._map.world is not None:
+            self.back = self.arrival
+            self._refresh()
+            return
         (x, y), (dx, dy) = self.arrival, _BEHIND[Facing(self.facing.currentIndex())]
         around = [(x + dx, y + dy), (x, y + 1), (x, y - 1), (x - 1, y), (x + 1, y)]
-        places = [(a, b) for a, b in around if 0 <= a < CELLS and 0 <= b < CELLS]
+        places = [place for place in around if self._map.grid.contains(*place)]
         used = {(item.x, item.y) for item in self._map.objects}
         ready = [p for p in places if p not in used and self._tiles.runs(self._map, *p)]
         self.back = (ready or places)[0]
@@ -166,17 +185,22 @@ class DoorDialog(QDialog):
     def _refresh(self) -> None:
         back = self.want_back.isChecked()
         self.set_back.setEnabled(back)
-        self.set_back.setToolTip("" if back else "Only with a door back")
-        labels = [(*self.arrival, "Arrives here")]
-        if back:
-            labels.append((*self.back, "Door back"))
+        self.set_back.setToolTip(
+            "" if back else f"Turn on {self.want_back.text().replace('&', '')} first"
+        )
+        world = self._map.world is not None
+        name = "Entrance" if world else "Door back"
+        same = back and self.back == self.arrival
+        labels = [(*self.arrival, f"{name}, arrives here" if world and same else "Arrives here")]
+        if back and not (world and same):
+            labels.append((*self.back, name))
         self.canvas.set_labels(labels)
         x, y = self.arrival
-        tile = self._map.layer1[y * CELLS + x]
+        tile = self._map.layer1[self._map.grid.cell(x, y)]
         flags = self._maps.tile_flags(self._map.graphics)[tile]
         if not flags.walkable:
-            text = "The party would arrive inside a wall. Choose a tile that can be walked on."
-        elif back and self.back == self.arrival:
+            text = "Nobody can walk on this tile. Choose another place to arrive."
+        elif same and not world:
             text = "The door back is where the party arrives. Put it on another tile."
         elif back and not self._tiles.runs(self._map, *self.back) and not self._back_tile():
             text = (
@@ -198,12 +222,12 @@ class DoorDialog(QDialog):
     def apply(self, door: Door) -> Door:
         """Change a door on the map, and add the one back if it is wanted."""
         x, y, number = door.x, door.y, self._number
-        if self.kind.currentIndex():
-            place = (self.kind.currentIndex() - 1, self.world_x.value(), self.world_y.value())
-            self._editor.change(number, door, records.world_door(x, y, *place))
-            return self._editor.find(number, door)
-        facing, target = Facing(self.facing.currentIndex()), self._map.number
-        record = records.door(x, y, number, target, *self.arrival, facing)
+        target, world = self._map.number, self._map.world
+        if world is None:
+            facing = Facing(self.facing.currentIndex())
+            record = records.door(x, y, number, target, *self.arrival, facing)
+        else:
+            record = records.world_door(x, y, world, *self.arrival)
         self._editor.change(number, door, record)
         changed = self._editor.find(number, door)
         if self.want_back.isChecked():

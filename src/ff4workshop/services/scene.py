@@ -1,4 +1,4 @@
-"""A whole map as pictures, kept up to date as it animates.
+"""A whole field map as pictures, kept up to date as it animates.
 
 The game draws, from back to front: the back parts of layer 2 and layer 1, characters,
 then the front parts of layer 2 and layer 1. Each part is one picture here.
@@ -6,12 +6,13 @@ then the front parts of layer 2 and layer 1. Each part is one picture here.
 
 from dataclasses import replace
 
-from ff4workshop.model.maps import GameMap, Npc
+from ff4workshop.model.maps import FIELD, GameMap, Npc
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.sprites import SpriteImage, Sprites
 from ff4workshop.services.tiles import TileSet
+from ff4workshop.services.world_scene import WorldScene
 
-CELLS = 32
+CELLS = FIELD.width
 SIZE = CELLS * 16
 
 BACK2, BACK1, FRONT2, FRONT1 = range(4)
@@ -121,6 +122,10 @@ class Scene:
         if self.map.layer1 is None or not (0 <= x < CELLS and 0 <= y < CELLS):
             return None
         return self.flags[self.map.layer1[y * CELLS + x]]
+
+
+def open_scene(maps: Maps, game_map: GameMap) -> Scene | WorldScene:
+    return Scene(maps, game_map) if game_map.world is None else WorldScene(maps, game_map)
 
 
 def _compose(layer: bytes | None, sheet: list[tuple[bytes, ...]]) -> bytearray:

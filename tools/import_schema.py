@@ -49,13 +49,40 @@ ADDED = {
     "towerBlueShift": ("Tower Moving Blue Light", 0xA7826, 32, 1, "bgr555"),
     "undergroundLights": ("Underground Cave Lights", 0xA7BC6, 64, 1, "bgr555"),
     "sylvanLights": ("Sylvan Cave Lights", 0xA7C06, 64, 1, "bgr555"),
+    "worldWaterColumns": ("World Water Column Order", 0x00E7C, 1, 16, None),
+    "worldWaterRows": ("World Water Row Order", 0x00E8C, 1, 16, None),
+    "lavaColours": ("Underground Lava Colours", 0xA7A16, 16, 4, "bgr555"),
 }
+
+# The source has one table for each world. The ROM has three pointers and one shared area,
+# so a list can grow when another one shrinks.
+_WORLD_LISTS = ("worldTriggers1", "worldTriggers2", "worldTriggers3")
+_WORLD_POINTERS, _WORLD_DATA, _WORLD_END = 0xCFE60, 0xCFE66, 0xD0000
 
 
 def added(name: str, start: int, size: int, count: int, form: str | None) -> dict:
     layout = {"type": "data"} | ({"format": form} if form else {})
     result = {"name": name, "kind": "array", "offset": f"0x{start:06X}", "length": size * count}
     return result | {"count": count, "item_length": size, "layout": layout}
+
+
+def world_triggers(tables: dict) -> dict:
+    """One entry for each world, laid out like the triggers of a field map."""
+    return {
+        "name": "World Triggers",
+        "kind": "array",
+        "offset": f"0x{_WORLD_DATA:06X}",
+        "length": _WORLD_END - _WORLD_DATA,
+        "count": len(_WORLD_LISTS),
+        "pointers": {
+            "offset": f"0x{_WORLD_POINTERS:06X}",
+            "count": len(_WORLD_LISTS),
+            "size": 2,
+            "base": f"0x{_WORLD_DATA:06X}",
+            "cpu": False,
+        },
+        "layout": tables["mapTriggers1"]["layout"],
+    }
 
 
 def offset(cpu: int) -> int:
@@ -191,14 +218,16 @@ def main() -> None:
     source = json.loads(SOURCE.read_text(encoding="utf-8"))
     # A condition is 4 bytes: byte 2 picks a status group, and byte 3 is a one-byte mask.
     source["assembly"]["monsterCondition"]["assembly"]["assembly"]["status"]["mask"] = "0xFF"
+    tables = {
+        key: table(value) | CORRECTIONS.get(key, {})
+        for key, value in source["assembly"].items()
+        if key not in _WORLD_LISTS
+    }
+    tables["worldTriggers"] = world_triggers(tables)
     schema = {
         "about": "Data definitions for the US 1.1 ROM. Adapted from "
         "https://github.com/everything8215/ff4 (GPL-3.0) by tools/import_schema.py.",
-        "tables": {
-            key: table(value) | CORRECTIONS.get(key, {})
-            for key, value in source["assembly"].items()
-        }
-        | {key: added(*value) for key, value in ADDED.items()},
+        "tables": tables | {key: added(*value) for key, value in ADDED.items()},
         "characters": characters(source["charTable"]),
         "text": {key: value["charTable"] for key, value in source["textEncoding"].items()},
         "scripts": scripts(source["scriptEncoding"]),

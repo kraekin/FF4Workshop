@@ -67,7 +67,7 @@ def test_copying_one_or_both_layers():
 
 
 def test_damaged_patterns_are_refused():
-    for size, tiles in (((2, 2), bytes(3)), ((1, 1), b"\x80"), ((33, 1), bytes(33))):
+    for size, tiles in (((2, 2), bytes(3)), ((1, 1), b"\x80"), ((257, 1), bytes(257))):
         with pytest.raises(DataError):
             Pattern(*size, ((None, tiles),))
 

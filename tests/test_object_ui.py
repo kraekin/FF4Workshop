@@ -14,7 +14,7 @@ from ff4workshop.ui.map_view import OBJECTS, TILES
 from ff4workshop.ui.new_room_dialog import NewRoomDialog
 from ff4workshop.ui.shared_question import EVERYWHERE, SEPARATE
 
-KAIPO, INN, MISTY_CAVE, SHARED = 2, 14, 108, 207
+KAIPO, INN, MISTY_CAVE, SHARED, OVERWORLD = 2, 14, 108, 207, 512
 
 
 @pytest.fixture
@@ -38,7 +38,7 @@ def mouse(window, *cells):
 
     def at(cell):
         canvas.show_cell(*cell)
-        return canvas._cell_rect(*cell).center().toPoint()
+        return canvas.cell_rect(*cell).center().toPoint()
 
     QTest.mousePress(canvas.viewport(), Qt.MouseButton.LeftButton, pos=at(cells[0]))
     for cell in cells[1:]:
@@ -237,9 +237,15 @@ def test_a_new_door_asks_where_it_leads(window, monkeypatch):
 
 def test_a_door_to_a_world_map(window, monkeypatch):
     def choose(dialog):
-        dialog.kind.setCurrentIndex(1)
-        dialog.world_x.setValue(100)
-        dialog.world_y.setValue(50)
+        dialog.list.select(OVERWORLD)
+        # It starts at the way into this map.
+        assert dialog.arrival in {
+            (item.x, item.y)
+            for item in dialog._map.objects
+            if isinstance(item, Door) and item.to_map == MISTY_CAVE
+        }
+        assert not dialog.facing.isVisibleTo(dialog)
+        dialog._clicked(100, 50)
         return DoorDialog.DialogCode.Accepted
 
     monkeypatch.setattr(DoorDialog, "exec", choose)
@@ -247,7 +253,8 @@ def test_a_door_to_a_world_map(window, monkeypatch):
     door = window.view.canvas.selected_object
     assert (door.to_world, door.to_x, door.to_y) == (0, 100, 50)
     form = window.view.bottom.object_form.door
-    assert not form.open.isEnabled() and form.open.toolTip()
+    form.open.click()
+    assert window.view.scene.map.number == OVERWORLD
 
 
 def test_a_tile_that_runs_nothing_can_be_fixed(window):

@@ -4,7 +4,7 @@ from collections import deque
 from collections.abc import Iterator
 from operator import is_
 
-from ff4workshop.model.maps import Door, Facing, GameMap
+from ff4workshop.model.maps import FIRST_WORLD_MAP, WORLD_COUNT, Door, Facing, GameMap
 from ff4workshop.services.events import Events
 from ff4workshop.services.maps import Maps
 
@@ -12,8 +12,8 @@ FIRST_WORLD = 0xFB
 _HALF = 256
 _FIRST_MOON_MAP = 352
 _SOURCES = (
-    "mapProperties", "mapTriggers1", "mapTriggers2", "worldTriggers1", "worldTriggers2",
-    "worldTriggers3", "npcProperties", "npcScript", "triggerScript", "eventScript",
+    "mapProperties", "mapTriggers1", "mapTriggers2", "worldTriggers", "npcProperties",
+    "npcScript", "triggerScript", "eventScript",
 )  # fmt: skip
 _AROUND = (
     (0, 1, Facing.UP),
@@ -55,13 +55,9 @@ class Routes:
                 ways[target] = way
                 by_door.append(target)
 
-        session = self._maps.session
-        for world, key in enumerate(("worldTriggers1", "worldTriggers2", "worldTriggers3")):
-            table = session.entries(key)
-            for index in range(len(table)):
-                x, y, target, _, _ = table[index]
-                if target < FIRST_WORLD:
-                    reach(target + (_HALF if world else 0), ((FIRST_WORLD + world, x, y),))
+        for world in range(WORLD_COUNT):
+            for x, y, target in self._doors(FIRST_WORLD_MAP + world):
+                reach(target, ((FIRST_WORLD + world, x, y),))
         # What is left is entered only by cutscenes. Start with maps no door leads to.
         doors = {number: self._doors(number) for number in range(self._maps.count)}
         targets = {target for found in doors.values() for _, _, target in found}
@@ -92,8 +88,7 @@ class Routes:
     def _outside(self, number: int) -> tuple[int, int, int]:
         """The first way into any map of the same world."""
         world = 0 if number < _HALF else 1 if number < _FIRST_MOON_MAP else 2
-        table = self._maps.session.entries(f"worldTriggers{world + 1}")
-        x, y = next(table[i][:2] for i in range(len(table)) if table[i][2] < FIRST_WORLD)
+        x, y, _ = next(iter(self._doors(FIRST_WORLD_MAP + world)), (0, 0, 0))
         return FIRST_WORLD + world, x, y
 
     def _event_targets(self, number: int) -> Iterator[tuple[int, int, int]]:
@@ -112,20 +107,20 @@ def beside(
     maps: Maps, game_map: GameMap, x: int, y: int, avoid: set[tuple[int, int]]
 ) -> tuple[int, int, Facing]:
     """A walkable tile next to another, and the direction to face it."""
-    flags = maps.tile_flags(game_map.graphics)
+    flags, grid = maps.tile_flags(game_map.graphics), game_map.grid
     for allow_level in ("upper", "lower"):
         for dx, dy, facing in _AROUND:
             nx, ny = x + dx, y + dy
-            if not (0 <= nx < 32 and 0 <= ny < 32) or (nx, ny) in avoid:
+            if not grid.contains(nx, ny) or (nx, ny) in avoid:
                 continue
-            tile = flags[game_map.layer1[ny * 32 + nx]]
+            tile = flags[game_map.layer1[grid.cell(nx, ny)]]
             if getattr(tile, allow_level) and not tile.trigger:
                 return nx, ny, facing
     # Shop keepers stand behind a counter, two tiles away.
     for dx, dy, facing in _AROUND:
         nx, ny = x + dx * 2, y + dy * 2
-        if 0 <= nx < 32 and 0 <= ny < 32 and flags[game_map.layer1[ny * 32 + nx]].walkable:
-            between = flags[game_map.layer1[(y + dy) * 32 + x + dx]]
+        if grid.contains(nx, ny) and flags[game_map.layer1[grid.cell(nx, ny)]].walkable:
+            between = flags[game_map.layer1[grid.cell(x + dx, y + dy)]]
             if between.through:
                 return nx, ny, facing
     return x, y, Facing.DOWN

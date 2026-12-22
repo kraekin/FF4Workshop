@@ -2,8 +2,8 @@
 
 from dataclasses import dataclass
 
-from ff4workshop.model.maps import Chest, Door, EventTrigger, GameMap, MapObject
-from ff4workshop.services.maps import WORLDS, Maps
+from ff4workshop.model.maps import FIRST_WORLD_MAP, Chest, Door, EventTrigger, GameMap, MapObject
+from ff4workshop.services.maps import WORLD_LAYOUTS, WORLDS, Maps
 
 SPEEDS = ("Slow", "Normal", "Fast", "Very fast")
 _SCROLL = ("up", "right", "down", "left")
@@ -52,7 +52,9 @@ def describe(maps: Maps, item: MapObject) -> Details:
         if item.facing:
             rows.append(("Facing", item.facing.label))
         target = None
-        if item.to_map is not None and item.to_map < maps.count and maps.is_used(item.to_map):
+        if item.to_world is not None:
+            target = (FIRST_WORLD_MAP + item.to_world, item.to_x, item.to_y)
+        elif item.to_map is not None and item.to_map < maps.count and maps.is_used(item.to_map):
             target = (item.to_map, item.to_x, item.to_y)
         return Details(title, tuple(rows), tuple(technical), target)
     if isinstance(item, EventTrigger):
@@ -74,6 +76,8 @@ def describe(maps: Maps, item: MapObject) -> Details:
 
 
 def describe_map(maps: Maps, game_map: GameMap) -> Details:
+    if game_map.world is not None:
+        return _describe_world(maps, game_map)
     labels = maps.labels
     hidden = " (not shown)" if game_map.title_hidden and game_map.title else ""
     rows = [
@@ -93,6 +97,20 @@ def describe_map(maps: Maps, game_map: GameMap) -> Details:
         ("Bytes", game_map.properties.hex(" ").upper()),
     )
     return Details(game_map.name, tuple(rows), technical)
+
+
+def _describe_world(maps: Maps, game_map: GameMap) -> Details:
+    width, height = game_map.grid
+    entrances = sum(isinstance(item, Door) for item in game_map.objects)
+    entries = maps.session.entries(WORLD_LAYOUTS[game_map.world])
+    size = sum(len(entries[row]) for row in range(len(entries)))
+    rows = (
+        ("Size", f"{width} by {height} tiles"),
+        ("Entrances", str(entrances)),
+        ("Events", str(len(game_map.objects) - entrances)),
+    )
+    technical = (("World number", str(game_map.world)), ("Packed size", f"{size:,} bytes"))
+    return Details(game_map.name, rows, technical)
 
 
 def tileset_name(maps: Maps, graphics: int) -> str:

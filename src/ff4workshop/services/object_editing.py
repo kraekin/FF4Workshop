@@ -1,15 +1,26 @@
 """Adding, moving, copying, changing and deleting the things on a map."""
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc
+from ff4workshop.model.maps import (
+    FIRST_WORLD_MAP,
+    HALF,
+    Chest,
+    Door,
+    EventTrigger,
+    Facing,
+    MapObject,
+    Npc,
+    is_high,
+    world_of,
+)
 from ff4workshop.services import records
 from ff4workshop.services.characters import Characters
 from ff4workshop.services.chest_numbers import ChestNumbers
 from ff4workshop.services.events import Events
 from ff4workshop.services.map_editing import MapEditor
-from ff4workshop.services.maps import Maps
+from ff4workshop.services.maps import Maps, trigger_table
 from ff4workshop.services.painting import LAYER1
-from ff4workshop.services.records import CHEST, HALF, NpcRecord
+from ff4workshop.services.records import CHEST, NpcRecord
 from ff4workshop.services.routes import beside
 
 MOST_CHARACTERS = 12
@@ -39,20 +50,24 @@ class ObjectEditor:
 
     def add(self, number: int, kind: type[MapObject], x: int, y: int) -> MapObject:
         """Add something plain, to be changed afterwards."""
+        self._check_kind(number, kind)
         if kind is Npc:
             return self._add_npc(number, x, y)
         if kind is Chest:
             record = records.chest(x, y, item=records.FIRST_ITEM)
         elif kind is Door:
-            record = records.door(x, y, number, number, x, y, Facing.DOWN)
+            target, to = self.start_of_door(number, x, y)
+            record = records.door(x, y, number, target, *to, Facing.DOWN)
         else:
             with self.session.step("Add event", number):
-                return self._add_record(number, records.event(x, y, self.script_for(0)), "event")
+                record = records.event(x, y, self.script_for(0), number)
+                return self._add_record(number, record, "event")
         return self._add_record(number, record, NAMES[kind])
 
     def paste(self, number: int, item: MapObject, from_map: int, x: int, y: int) -> MapObject:
         """Put a copy of something on a map."""
-        records.check_place(x, y)
+        records.check_place(x, y, number)
+        self._check_kind(number, type(item))
         if isinstance(item, Npc):
             if (item.number >= HALF) != (self.maps.npc_list(number) >= HALF):
                 raise DataError(
@@ -61,10 +76,27 @@ class ObjectEditor:
                 )
             record = self.npc_record.change(item.raw, x=x, y=y)
             return self._add_npc_record(number, record, "Paste character")
-        other_side = (number >= HALF) != (from_map >= HALF)
-        if other_side and isinstance(item, Door) and item.to_map is not None:
-            raise DataError("This door leads to a map that cannot be reached from here")
-        return self._add_record(number, records.at(item.raw, x, y), NAMES[type(item)], "Paste")
+        if isinstance(item, Door):
+            if item.to_map is None and world_of(number) is not None:
+                raise DataError("A door on a world map cannot lead to a world map")
+            if item.to_map is not None and is_high(number) != is_high(from_map):
+                raise DataError("This door leads to a map that cannot be reached from here")
+        record = records.at(item.raw, x, y, number)
+        return self._add_record(number, record, NAMES[type(item)], "Paste")
+
+    @staticmethod
+    def _check_kind(number: int, kind: type[MapObject]) -> None:
+        if world_of(number) is not None and kind in (Chest, Npc):
+            raise DataError(f"The game cannot have a {NAMES[kind]} on a world map")
+
+    def start_of_door(self, number: int, x: int, y: int) -> tuple[int, tuple[int, int]]:
+        """Where a new door leads, until something else is chosen."""
+        if world_of(number) is None:
+            return number, (x, y)
+        for item in self.maps.get(number).objects:
+            if isinstance(item, Door) and item.to_map is not None:
+                return item.to_map, (item.to_x, item.to_y)
+        return (HALF if is_high(number) else 0), (0, 0)
 
     def _add_record(self, number: int, record: bytes, what: str, verb: str = "Add") -> MapObject:
         found = self._records(number)
@@ -92,7 +124,7 @@ class ObjectEditor:
         if isinstance(item, Npc):
             self.change(number, item, self.npc_record.change(item.raw, x=x, y=y), "Move")
         else:
-            self.change(number, item, records.at(item.raw, x, y), "Move")
+            self.change(number, item, records.at(item.raw, x, y, number), "Move")
 
     def change(self, number: int, item: MapObject, record: bytes, verb: str = "Change") -> None:
         """Replace a record. It keeps its place, so a chest stays a chest."""
@@ -128,12 +160,17 @@ class ObjectEditor:
 
     def add_way_back(self, door: Door, from_map: int, x: int, y: int) -> MapObject:
         """Add a door at x, y on the map a door leads to, that leads back to it."""
+        if (world := world_of(from_map)) is not None:
+            # The game itself puts the party back on the entrance.
+            record = records.world_door(x, y, world, door.x, door.y)
+            return self._add_record(door.to_map, record, "way back")
+        target = door.to_map if door.to_world is None else FIRST_WORLD_MAP + door.to_world
         game_map = self.maps.get(from_map)
         npcs = {(npc.x, npc.y) for npc in game_map.objects if isinstance(npc, Npc)}
         to_x, to_y, facing = beside(self.maps, game_map, door.x, door.y, npcs)
         away = Facing((facing.value + 2) % 4)
-        record = records.door(x, y, door.to_map, from_map, to_x, to_y, away)
-        return self._add_record(door.to_map, record, "way back")
+        record = records.door(x, y, target, from_map, to_x, to_y, away)
+        return self._add_record(target, record, "way back")
 
     # Tiles under things
 
@@ -238,12 +275,12 @@ class ObjectEditor:
     # Storing
 
     def _records(self, number: int) -> list[bytes]:
-        table, index = _trigger_table(number)
+        table, index = trigger_table(number)
         data = self.session.entries(table)[index]
         return [data[at : at + 5] for at in range(0, len(data) - 4, 5)]
 
     def _store(self, number: int, found: list[bytes]) -> None:
-        table, index = _trigger_table(number)
+        table, index = trigger_table(number)
         before = sum(record[2] == CHEST for record in self._records(number))
         self.session.separate(table, index)
         self.session.set_entry(table, index, b"".join(found))
@@ -262,10 +299,6 @@ class ObjectEditor:
 
 def _is_npc(item: MapObject) -> bool:
     return isinstance(item, Npc)
-
-
-def _trigger_table(number: int) -> tuple[str, int]:
-    return ("mapTriggers2" if number >= HALF else "mapTriggers1"), number % HALF
 
 
 def guard_battle(guard: int, high: bool) -> int:

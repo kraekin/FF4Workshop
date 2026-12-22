@@ -1,0 +1,42 @@
+"""The window for changing how tiles look. World maps have one of their own."""
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from ff4workshop.ui.tileset_dialog import TilesetDialog
+from ff4workshop.ui.world_tileset_dialog import WorldTilesetDialog
+
+if TYPE_CHECKING:
+    from ff4workshop.ui.map_view import MapView
+
+
+class TilesetWindows:
+    def __init__(self, view: "MapView", apply: Callable) -> None:
+        self._view, self._apply = view, apply
+        self.dialog: TilesetDialog | WorldTilesetDialog | None = None
+
+    def open(self, tile: int) -> None:
+        kind = TilesetDialog if self._view.scene.map.world is None else WorldTilesetDialog
+        if not isinstance(self.dialog, kind):
+            self.close()
+            self.dialog = kind(self._view.editor, self._apply, self._view)
+        self.dialog.load(self._view.scene, tile)
+        self.dialog.show()
+        self.dialog.raise_()
+
+    def refresh(self) -> None:
+        """Show the tileset as it is now."""
+        if self.dialog:
+            self.dialog.load(self._view.scene)
+
+    def map_changed(self) -> None:
+        """A window for field maps cannot show a world map, or the other way round."""
+        world = self._view.scene.map.world is not None
+        if self.dialog and isinstance(self.dialog, WorldTilesetDialog) != world:
+            self.close()
+
+    def close(self) -> None:
+        if self.dialog:
+            self.dialog.close()
+            self.dialog.deleteLater()
+            self.dialog = None
