@@ -63,11 +63,10 @@ use a 2 MB ROM. Event scripts are only shown. Nothing has been pushed; no GitHub
 - All 176 stored tables rebuild exactly. In the simulator (`tests/cpu.py`), the expanded ROM
   gives the original results for every layout, object, script and line.
 - `test_objects_game.py`, `test_worlds.py` and `test_texts.py` run the game's code on edits.
-- The user played M3 to M6 and M9: all works. M7: leaving towns was wrong, fixed since. "A long
-  scene" (M5) is to be repeated: it started without the SandRuby, which is fixed.
+- The user played every test sheet, M3 to M7 and M9, and all of it works.
 
 ## Next
-Wait for the seven M7 checks. Then M8, the first alpha: see PLAN.md. The prophecy, the credits
+M8, the first alpha, when the user says so: see PLAN.md. The prophecy, the credits
 and menu labels cannot be edited yet; M9 left them out.
 
 ## Watch out for
