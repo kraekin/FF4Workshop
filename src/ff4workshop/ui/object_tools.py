@@ -6,13 +6,22 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QMenu, QMessageBox
 
-from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc
+from ff4workshop.model.maps import (
+    Chest,
+    Door,
+    EventTrigger,
+    Facing,
+    GameMap,
+    MapObject,
+    Npc,
+)
 from ff4workshop.services.details import title_of
 from ff4workshop.services.object_editing import NAMES, ObjectEditor
 from ff4workshop.services.object_tiles import Cells, ObjectTiles
 from ff4workshop.services.painting import LAYER1
 from ff4workshop.services.scene import CELLS
 from ff4workshop.ui.door_dialog import DoorDialog
+from ff4workshop.ui.object_drag import ObjectDrag
 from ff4workshop.ui.shared_question import EVERYWHERE, SEPARATE, ask_shared_characters
 
 if TYPE_CHECKING:
@@ -35,8 +44,7 @@ class ObjectTools(QObject):
         self.placing: type[MapObject] | None = None
         """What the next click on the map adds."""
         self.clipboard: tuple[MapObject, int] | None = None
-        self._held: MapObject | None = None
-        self._target: tuple[int, int] | None = None
+        self._drag = ObjectDrag(view)
         self._again = False
         self._agreed: set[int] = set()
         """Shared character lists that the user wants to change everywhere."""
@@ -45,6 +53,7 @@ class ObjectTools(QObject):
         self.editor, self.tiles = editor, ObjectTiles(editor.maps)
         self.clipboard = None
         self._agreed.clear()
+        self._drag.drop()
         self.cancel()
 
     # State
@@ -76,7 +85,7 @@ class ObjectTools(QObject):
         self.changed.emit()
 
     def cancel(self) -> None:
-        self._held = self._target = None
+        self.put_back()
         self.arm(None)
 
     # Mouse
@@ -88,30 +97,37 @@ class ObjectTools(QObject):
             self.add(kind, x, y)
             return
         found = self._view.objects_at(x, y)
-        self._target = None
         self._again = self.selected in found
         if not self._again:
-            self._view.show_object(found[0] if found else None)
-        self._held = self.selected
+            # Scrolling now would move the map under the mouse.
+            self._view.show_object(found[0] if found else None, scroll=False)
+        self._drag.start(self.selected)
 
     def drag(self, x: int, y: int) -> None:
-        if self._held:
-            self._target = min(max(x, 0), CELLS - 1), min(max(y, 0), CELLS - 1)
-            self._view.canvas.set_target(self._target)
+        if self._drag.item:
+            self._drag.move(self.tiles, min(max(x, 0), CELLS - 1), min(max(y, 0), CELLS - 1))
 
     def release(self) -> None:
-        held, target = self._held, self._target
-        self._held = self._target = None
-        self._view.canvas.set_target(None)
-        if held is None or held != self.selected:
+        held, place = self._drag.item, self._drag.place
+        if held is None:
             return
-        if target and target != (held.x, held.y):
-            self.move(*target)
-        elif target is None and self._again:
+        if place and place != (held.x, held.y):
+            self._move(self._drag.map, held, *place)
+        elif place is None and self._again:
             # Clicking again moves on to the next thing in the same place.
             found = self._view.objects_at(held.x, held.y)
             if held in found:
-                self._view.show_object(found[(found.index(held) + 1) % len(found)])
+                following = found[(found.index(held) + 1) % len(found)]
+                self._view.show_object(following, scroll=False)
+        self.put_back()
+
+    def put_back(self) -> None:
+        """Stop dragging without moving anything."""
+        self._drag.put_back()
+
+    def drop(self) -> MapObject | None:
+        """Stop dragging, because the map is drawn again. Return what was held."""
+        return self._drag.drop()
 
     # Editing
 
@@ -129,9 +145,11 @@ class ObjectTools(QObject):
 
     def move(self, x: int, y: int) -> None:
         item = self.selected
-        if (item.x, item.y) == (x, y):
-            return
-        cells = self.tiles.moving(self._view.scene.map, item, x, y)
+        if (item.x, item.y) != (x, y):
+            self._move(self._view.scene.map, item, x, y)
+
+    def _move(self, game_map: GameMap, item: MapObject, x: int, y: int) -> None:
+        cells = self.tiles.moving(game_map, item, x, y)
         self._do(
             f"Move {NAMES[type(item)]}", lambda: self.editor.move(self.number, item, x, y),
             cells, people=isinstance(item, Npc),
@@ -152,6 +170,7 @@ class ObjectTools(QObject):
         self._do(name, lambda: work() and None, people=people)
 
     def delete(self) -> None:
+        self.put_back()
         item = self.selected
         if item is None or not self._may_delete(item):
             return
@@ -162,12 +181,14 @@ class ObjectTools(QObject):
         )  # fmt: skip
 
     def copy(self) -> None:
+        self.put_back()
         if self.selected:
             self.clipboard = (self.selected, self.number)
             self.hint.emit("Click a tile, then paste")
             self.changed.emit()
 
     def paste(self) -> None:
+        self.put_back()
         if not self.clipboard or not self.usable:
             return
         if self._view.last_cell is None:
@@ -222,15 +243,18 @@ class ObjectTools(QObject):
         *, people: bool = False, keep: bool = True,
     ) -> None:  # fmt: skip
         """Make one undo step of an edit and the tiles that go with it, then select it."""
-        item, number, made = self.selected, self.number, []
+        dragged = self._drag.item
+        item, number, made = dragged or self.selected, self.number, []
         separate = False
         if people:
             answer = self._ask_about_list()
             if answer is None:
+                self.put_back()
                 self._view.show_object(item)
                 return
             separate = answer == SEPARATE
         if cells and not self._view.may_paint(LAYER1)[0]:
+            self.put_back()
             self._view.show_object(item)
             return
 
@@ -244,7 +268,7 @@ class ObjectTools(QObject):
 
         if self._view.edit(edit):
             chosen = made[0] or (self.editor.find(number, item) if item and keep else None)
-            self._view.show_object(chosen)
+            self._view.show_object(chosen, scroll=not dragged)
 
     def _ask_about_list(self) -> str | None:
         """What to do about other maps with the same characters. None stops the edit."""

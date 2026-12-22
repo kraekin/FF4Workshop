@@ -244,13 +244,16 @@ class ObjectForm(QScrollArea):
         self.problem.setText("\n".join(here))
         self.problem.setVisible(bool(here))
         self.fix.setVisible(bool(here) and self._tools.can_fix_tile())
-        for spin, value in ((self.place_x, item.x), (self.place_y, item.y)):
-            show_number(spin, value)
+        self.show_place(item.x, item.y)
         rows = list(describe(maps, item).technical)
         if isinstance(item, Chest):
             number = self._tools.editor.numbers.of(self._tools.number, item)
             rows.append(("Chest number", f"{number} (${number:02X})"))
         self.technical.set_rows(tuple(rows))
+
+    def show_place(self, x: int, y: int) -> None:
+        show_number(self.place_x, x)
+        show_number(self.place_y, y)
 
     def _move(self) -> None:
         self._tools.move(self.place_x.value(), self.place_y.value())

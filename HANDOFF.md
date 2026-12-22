@@ -41,7 +41,7 @@ Nothing has been pushed, and there is no GitHub repo.
 - `object_tiles.py` picks the tile that goes with a thing, `chest_numbers.py` renumbers
   chests after every change, `new_rooms.py` fills unused map numbers.
 - `checks.py` finds everything that will not work. The canvas marks it, and exporting asks.
-- `ui/object_tools.py` is the mouse, keys and menu.
+- `ui/object_tools.py` is the mouse, keys and menu; `object_drag.py` shows a drag live.
 
 **Room in the ROM:**
 - `rom/space.py` lists where tables go, once for 1 MB (`POOLS`) and once for 2 MB

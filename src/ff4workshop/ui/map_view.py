@@ -114,7 +114,7 @@ class MapView(QWidget):
         self.bottom.map_form.open_map.connect(self.open_map)
         self.bottom.map_form.room_wanted.connect(self.make_room_here)
         self.bottom.tile_form.change_look.connect(self._open_tileset)
-        self.top.objects.picked.connect(self.show_object)
+        self.top.objects.picked.connect(lambda item: self.show_object(item))
         self.top.scripts.picked.connect(self._show_script)
         self.drawer.picked.connect(self._show_step)
         self.drawer.test_wanted.connect(self.test_script)
@@ -174,6 +174,7 @@ class MapView(QWidget):
     def reload(self, number: int | None = None) -> None:
         """Show the project as it is now, after an edit or undo."""
         self.painter.cancel()
+        held = self.objects.drop()
         old = self.scene.map
         if number is not None and number != old.number:
             self.open_map(number)
@@ -201,7 +202,7 @@ class MapView(QWidget):
                 self.canvas.paint(layer, differences(now, tiles))
         if self.mode != TILES or new.objects != old.objects:
             # Names, looks and scripts can change without the things themselves changing.
-            selected = self.canvas.selected_object
+            selected = held or self.canvas.selected_object
             self.scene.show_objects(new)
             self.canvas.show_objects()
             self._list_objects()
@@ -213,9 +214,22 @@ class MapView(QWidget):
         self._refresh_forms()
 
     def _refresh_forms(self) -> None:
+        self._check()
+        self.bottom.load(self.scene, self._problems)
+
+    def _check(self) -> None:
+        """Mark what is wrong with the map as it is shown now."""
         self._problems = self.checks.on_map(self.scene.map)
         self.canvas.set_problems(list({(item.x, item.y): 0 for item in self._problems}))
-        self.bottom.load(self.scene, self._problems)
+
+    def show_moved(
+        self, item: MapObject, objects: tuple[MapObject, ...], cells: dict[int, int]
+    ) -> None:
+        """Show something in another place while it is dragged. The project stays as it is."""
+        self.canvas.show_moved(item, objects, cells)
+        self.top.objects.show_place(item.x, item.y)
+        self.bottom.object_form.show_place(item.x, item.y)
+        self._check()
 
     # Editing
 
@@ -365,6 +379,7 @@ class MapView(QWidget):
     def _menu_wanted(self, x: int, y: int, place: QPoint) -> None:
         self.last_cell = (x, y)
         if self.mode == OBJECTS:
+            self.objects.put_back()
             found = self.objects_at(x, y)
             if self.canvas.selected_object not in found:
                 self.show_object(found[0] if found else None)
@@ -389,7 +404,7 @@ class MapView(QWidget):
                 self.go_to(*target)
                 return
 
-    def show_object(self, item: MapObject | None) -> None:
+    def show_object(self, item: MapObject | None, *, scroll: bool = True) -> None:
         """Select something on the map, or nothing."""
         if item is None:
             self._clear_selection()
@@ -397,7 +412,8 @@ class MapView(QWidget):
                 self.canvas.select_cell(*self.last_cell)
             return
         self.canvas.select_object(item)
-        self.canvas.show_cell(item.x, item.y)
+        if scroll:
+            self.canvas.show_cell(item.x, item.y)
         self.top.objects.select(item)
         if self.mode == OBJECTS:
             self.bottom.show_object(item, self.events, self._problems)

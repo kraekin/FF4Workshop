@@ -1,5 +1,7 @@
 """The map view: zooming, scrolling, selecting and overlays."""
 
+from dataclasses import replace
+
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QColor,
@@ -14,6 +16,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QWidget
 
 from ff4workshop.model.maps import Chest, Door, EventTrigger, MapObject, Npc
+from ff4workshop.services.painting import LAYER1
 from ff4workshop.services.scene import CELLS, SIZE, Scene
 from ff4workshop.ui.kit import ACCENT, COLORS
 from ff4workshop.ui.map_picture import MapPicture, walking_image
@@ -55,7 +58,6 @@ class MapCanvas(QAbstractScrollArea):
         self._selection: tuple[int, int, int, int] | None = None
         self._problems: list[tuple[int, int]] = []
         self._labels: list[tuple[int, int, str]] = []
-        self._target: tuple[int, int] | None = None
         self._brush: QImage | None = None
         self._show_brush = False
         self._hover: tuple[int, int] | None = None
@@ -110,6 +112,18 @@ class MapCanvas(QAbstractScrollArea):
         self.picture.chosen_npc = None
         self.refresh()
 
+    def show_moved(
+        self, item: MapObject, objects: tuple[MapObject, ...], cells: dict[int, int]
+    ) -> None:
+        """Draw one thing in another place, and the layer 1 tiles that change with it."""
+        scene = self.picture.scene
+        scene.show_objects(replace(scene.map, objects=objects))
+        if cells:
+            self.paint(LAYER1, cells)
+        if isinstance(item, Npc):
+            self.refresh()
+        self.select_object(item)
+
     def set_problems(self, cells: list[tuple[int, int]]) -> None:
         if cells != self._problems:
             self._problems = cells
@@ -118,11 +132,6 @@ class MapCanvas(QAbstractScrollArea):
     def set_labels(self, places: list[tuple[int, int, str]]) -> None:
         """Mark tiles with a name: x, y, name."""
         self._labels = places
-        self.viewport().update()
-
-    def set_target(self, cell: tuple[int, int] | None) -> None:
-        """Show where something that is being dragged would go."""
-        self._target = cell
         self.viewport().update()
 
     def set_option(self, name: str, on: bool) -> None:
@@ -346,8 +355,8 @@ class MapCanvas(QAbstractScrollArea):
             x, y, width, height = self._selection
             first, last = self._cell_rect(x, y), self._cell_rect(x + width - 1, y + height - 1)
             self._outline(painter, first.united(last))
-        elif self._target or self.selected_cell:
-            self._outline(painter, self._cell_rect(*(self._target or self.selected_cell)))
+        elif self.selected_cell:
+            self._outline(painter, self._cell_rect(*self.selected_cell))
 
     def _paint_brush(self, painter: QPainter) -> None:
         rect = self._cell_rect(*self._hover)

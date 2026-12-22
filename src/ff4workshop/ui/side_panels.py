@@ -61,6 +61,11 @@ class ObjectList(QTreeWidget):
     def select(self, target: MapObject | None) -> None:
         _select(self, target)
 
+    def show_place(self, x: int, y: int) -> None:
+        """Write another position next to the selected thing."""
+        if row := self.currentItem():
+            row.setText(1, f"{x}, {y}")
+
     def _changed(self, item: QTreeWidgetItem | None) -> None:
         if item and item.data(0, _DATA) is not None:
             self.picked.emit(item.data(0, _DATA))
