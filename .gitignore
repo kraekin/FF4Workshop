@@ -52,3 +52,6 @@ Thumbs.db
 # Local settings
 local-config.json
 .claude/settings.local.json
+
+# Test files
+.pytest_tmp/

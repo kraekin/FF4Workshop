@@ -29,7 +29,7 @@ Source: ROM. This is the unused filler between the end of the table and the next
 
 | Table | Used | Free |
 |---|---|---|
-| Map triggers | 4,895 | 1 |
+| Map triggers | 4,895 | 0 |
 | Map dialogue | 31,995 | 5 |
 | NPC placement | 5,096 | 24 |
 | NPC scripts | 1,683 | 109 |
@@ -38,6 +38,9 @@ Source: ROM. This is the unused filler between the end of the table and the next
 | Event dialogue, main bank | 31,265 | 479 |
 | Event dialogue, second bank | 9,872 | 1,136 |
 | Event scripts | 25,739 | 2,421 |
+| Battle dialogue | 2,968 | 244 |
+
+One byte does follow the triggers, but it holds `$80` instead of filler, so leave it alone.
 
 ## Routines and table reads in 1.1
 
@@ -75,6 +78,25 @@ check for indirect reads, before moving a table.
 - The loader finds a layout's length from the **next** pointer, so pointer order matters
   if layouts are moved. (Code)
 - Tile numbers use 7 bits, so a tileset holds 128 tiles.
+
+## Table layouts
+
+Source: ROM, from rebuilding all 165 stored tables. The code confirms the points marked so.
+
+- Text, map and record formats in the disassembly's definitions match 1.1, apart from the
+  fixes listed in `CORRECTIONS` in `tools/import_schema.py`.
+- Trigger scripts and NPC scripts also find their end from the next pointer. The game
+  steps back from it to the last `$FF`. (Code)
+- World map rows end with `$FF`. In the overworld, tiles `$00`, `$10`, `$20` and `$30`
+  each stand for four tiles.
+- 204 NPC lists serve 384 maps, so maps share them. Show this before editing one.
+- Original dialogue is not packed as tightly as it could be. Repacking the event dialogue
+  would save 1,708 bytes.
+- Monster 74 and monster 159 have one unused byte after their record.
+- Monster script commands `$E8`-`$EF` all take a parameter. The definitions stopped at
+  `$EE`. (Code)
+- In a monster status condition, byte 2 picks the status group and byte 3 is a one-byte
+  mask. (Code)
 
 ## Palettes
 

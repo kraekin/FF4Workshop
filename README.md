@@ -3,7 +3,7 @@
 A desktop editor for Final Fantasy IV on the SNES, for the US release "Final Fantasy II"
 version 1.1.
 
-**In early development. There is nothing to run yet.** The first alpha will cover map
+**In early development. There is no editor window yet.** The first alpha will cover map
 editing. See [PLAN.md](PLAN.md) for the roadmap.
 
 You need your own copy of the game. This project does not include or distribute ROMs or

@@ -1,0 +1,174 @@
+"""An open project: the current state of every table, with undo and redo."""
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from ff4workshop.errors import DataError, ProjectError
+from ff4workshop.model.entries import Entries, split
+from ff4workshop.project.document import Project
+from ff4workshop.rom.image import RomImage
+from ff4workshop.schema.tables import Schema, Table, load_schema
+
+
+@dataclass
+class Step:
+    """One undoable change. Keeps each table's state before and after."""
+
+    name: str
+    before: dict[str, Entries] = field(default_factory=dict)
+    after: dict[str, Entries] = field(default_factory=dict)
+
+
+class Session:
+    def __init__(self, rom: RomImage, project: Project) -> None:
+        self.rom = rom
+        self.project = project
+        self.schema: Schema = load_schema()
+        self._original: dict[str, Entries] = {}
+        self._current: dict[str, Entries] = {}
+        self._undo: list[Step] = []
+        self._redo: list[Step] = []
+        self._open: Step | None = None
+        self._apply(project.edits)
+        self._saved = self.edits()
+
+    @classmethod
+    def new(cls, rom: RomImage, name: str) -> "Session":
+        if rom.path is None:
+            raise ProjectError("A project needs a ROM file")
+        return cls(rom, Project(name, rom.path))
+
+    @classmethod
+    def open(cls, path: Path | str) -> "Session":
+        project = Project.load(path)
+        return cls(RomImage.load(project.rom_path), project)
+
+    # Reading
+
+    def table(self, key: str) -> Table:
+        """Return a table, following second names to the table that holds the data."""
+        try:
+            table = self.schema.tables[key]
+        except KeyError:
+            raise DataError(f"There is no table called {key}") from None
+        return self.schema.tables[table.alias_of] if table.alias_of else table
+
+    def original(self, key: str) -> Entries:
+        table = self.table(key)
+        if table.key not in self._original:
+            self._original[table.key] = split(self.rom.data, table)
+        return self._original[table.key]
+
+    def entries(self, key: str) -> Entries:
+        table = self.table(key)
+        return self._current.get(table.key) or self.original(table.key)
+
+    def changed_tables(self) -> list[str]:
+        return [key for key, entries in self._current.items() if entries != self.original(key)]
+
+    # Changing
+
+    @contextmanager
+    def step(self, name: str) -> Iterator[None]:
+        """Group changes into one undo step. If anything fails, none of them are kept."""
+        if self._open:
+            yield
+            return
+        step = self._open = Step(name)
+        try:
+            yield
+        except BaseException:
+            self._current.update(step.before)
+            raise
+        finally:
+            self._open = None
+        step.after = {key: self._current[key] for key in step.before}
+        if step.after != step.before:
+            self._undo.append(step)
+            self._redo.clear()
+
+    def set_entry(self, key: str, index: int, data: bytes) -> None:
+        """Change an entry. Entries that share its data change too."""
+        self._replace(key, index, lambda entries: entries.with_data(index, data))
+
+    def separate(self, key: str, index: int) -> None:
+        """Give an entry its own copy of shared data."""
+        self._replace(key, index, lambda entries: entries.separated(index))
+
+    def _replace(self, key: str, index: int, change: Any) -> None:
+        table = self.table(key)
+        entries = self.entries(key)
+        if not 0 <= index < len(entries):
+            raise DataError(f"{table.name} has no entry {index}")
+        with self.step(f"Change {table.name}"):
+            self._open.before.setdefault(table.key, entries)
+            self._current[table.key] = change(entries)
+
+    # Undo
+
+    @property
+    def undo_name(self) -> str | None:
+        return self._undo[-1].name if self._undo else None
+
+    @property
+    def redo_name(self) -> str | None:
+        return self._redo[-1].name if self._redo else None
+
+    def undo(self) -> None:
+        if self._undo:
+            step = self._undo.pop()
+            self._current.update(step.before)
+            self._redo.append(step)
+
+    def redo(self) -> None:
+        if self._redo:
+            step = self._redo.pop()
+            self._current.update(step.after)
+            self._undo.append(step)
+
+    # Saving
+
+    @property
+    def is_dirty(self) -> bool:
+        return self.edits() != self._saved
+
+    def save(self, path: Path | str | None = None) -> None:
+        edits = self.edits()
+        self.project.edits = edits
+        self.project.save(path)
+        self._saved = edits
+
+    def edits(self) -> dict[str, Any]:
+        """Describe every difference from the original ROM."""
+        result = {}
+        for key in sorted(self.changed_tables()):
+            original, current = self.original(key), self._current[key]
+            first_new = len(original.blocks)
+            own = sorted(
+                (i for i, ref in enumerate(current.refs) if ref >= first_new),
+                key=lambda i: current.refs[i],
+            )
+            data = {}
+            for ref, block in enumerate(current.blocks):
+                user = current.refs.index(ref)
+                before = original[user] if ref >= first_new else original.blocks[ref]
+                if block != before:
+                    data[str(user)] = block.hex()
+            result[key] = {"own": own, "data": data}
+        return result
+
+    def _apply(self, edits: dict[str, Any]) -> None:
+        for key, edit in edits.items():
+            table = self.table(key)
+            entries = self.original(key)
+            for index in (*edit.get("own", []), *map(int, edit.get("data", {}))):
+                if not 0 <= index < len(entries):
+                    raise ProjectError(f"The project changes {table.name} {index}, not in the ROM")
+            for index in edit.get("own", []):
+                entries = entries.separated(index)
+            for index, data in edit.get("data", {}).items():
+                entries = entries.with_data(int(index), bytes.fromhex(data))
+            self._current[table.key] = entries

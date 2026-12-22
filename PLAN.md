@@ -105,7 +105,7 @@ reference/   ignored local copies of the reference repositories
 
 ### Expansion to 2 MB
 
-The original layout has almost no room: 1 byte after the triggers, 24 after NPC
+The original layout has almost no room: none after the triggers, 24 bytes after NPC
 placement, 359 after the map layouts. The mode adds banks `$20`-`$3F`.
 
 - **Triggers, NPC placement and event scripts** are each read in a few known places using
