@@ -283,6 +283,20 @@ def test_code_places_the_same_characters(rom, session, built):
     assert_not_old(seen[True], session)
 
 
+def note_events(cpu) -> list[int]:
+    """Write down the events that run, instead of running them."""
+    events = []
+
+    def note(event):
+        events.append(event)
+        cpu._rts("-", 0)
+
+    cpu.hooks[0x00DF63] = lambda cpu: note(cpu.a & 0xFF)
+    # The 2 MB ROM comes in here, with twice the number in $3D.
+    cpu.hooks[0x00DF6A] = lambda cpu: note((cpu.ram[0x63D] | cpu.ram[0x63E] << 8) // 2)
+    return events
+
+
 def test_code_picks_the_same_npc_scripts(rom, session, built):
     """Run every character's script choice with random story switches, up to the event."""
     chosen = random.Random(1)
@@ -299,11 +313,7 @@ def test_code_picks_the_same_npc_scripts(rom, session, built):
             cpu = ready(data, seen[data is built])
             cpu.ram[0x1701] = index >> 8
             cpu.ram[0x1280:0x12C0] = switches
-            events = []
-            cpu.hooks[0x00DF63] = lambda cpu, events=events: (
-                events.append(cpu.a & 0xFF),
-                cpu._rts("-", 0),
-            )
+            events = note_events(cpu)
             cpu.a = index & 0xFF
             cpu.call(0x00F03F)
             results.append((events, bytes(cpu.ram[0xA49:0xA6B])))

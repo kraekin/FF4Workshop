@@ -13,6 +13,7 @@ from ff4workshop.model.maps import (
     is_high,
     world_of,
 )
+from ff4workshop.model.scripts import Choice, read_choices, write_choices
 from ff4workshop.services import records
 from ff4workshop.services.characters import Characters
 from ff4workshop.services.chest_numbers import ChestNumbers
@@ -29,7 +30,6 @@ MOST_CHARACTERS = 12
 NAMES = {Chest: "chest", Door: "door", EventTrigger: "event", Npc: "character"}
 _FIRST_GUARD = 448
 """The battles that guard chests, 32 for each side. (OpenTreasure)"""
-_ALWAYS = 0xFF
 
 
 class ObjectEditor:
@@ -208,26 +208,28 @@ class ObjectEditor:
 
     def event_of(self, script: int) -> int | None:
         """The event of a trigger script that always runs the same one, or None."""
-        data = self.session.entries("triggerScript")[script]
-        return data[1] if len(data) >= 2 and data[0] == _ALWAYS else None
+        choices = read_choices(self.session.entries("triggerScript")[script])
+        return choices[0].event if choices and not choices[0].conditions else None
 
     def script_for(self, event: int) -> int:
         """A trigger script that always runs an event. Makes one if there is none."""
-        if event == _ALWAYS:
-            raise DataError("Event 255 cannot be used here, because 255 marks the end of a script")
+        return self.script_with(write_choices([Choice(event)]))
+
+    def script_with(self, data: bytes) -> int:
+        """A trigger script with this content. Fills an unused one if there is none."""
         scripts = self.session.entries("triggerScript")
         free = None
-        for index in range(len(scripts)):
-            data = scripts[index]
-            if len(data) >= 2 and data[0] == _ALWAYS and data[1] == event:
+        # The game finds the end of a script by looking at the next one, so the last is no use.
+        for index in range(len(scripts) - 1):
+            if scripts[index] == data:
                 return index
-            if not data and free is None:
+            if not scripts[index] and free is None:
                 free = index
         if free is None:
             raise DataError("The game has no unused trigger script left")
         with self.session.step("Add trigger script"):
             self.session.separate("triggerScript", free)
-            self.session.set_entry("triggerScript", free, bytes((_ALWAYS, event)))
+            self.session.set_entry("triggerScript", free, data)
         return free
 
     # Lists of characters, which maps can share

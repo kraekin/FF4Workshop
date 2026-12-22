@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 from ff4workshop.errors import DataError, ExportError
 from ff4workshop.model.maps import is_high
+from ff4workshop.model.scripts import HALF
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_cpu, to_offset
 from ff4workshop.rom.checksum import CHECKSUM, SIZE_2MB, SIZE_BYTE, checksum_bytes
@@ -80,12 +81,20 @@ def _event_code(event: int) -> bytes:
     body = bytearray()
     body += bytes.fromhex("A9 01 8F FB 17 00")  # lda #1, sta $17FB: done
     body += bytes.fromhex("85 B1 64 AB")  # an event is running, nobody is walking
+    body += bytes.fromhex("85 D5")  # sta $D5: the party can move, or its first step gets lost
+    if event < HALF:
+        start = bytes((0xA9, event))  # lda #event
+        start += b"\x5c" + _RUN_EVENT[0].to_bytes(3, "little")  # jml
+    else:
+        # Skip the part that works out the place in the list of pointers from one byte.
+        low, high = (event * 2).to_bytes(2, "little")
+        start = bytes((0xA9, low, 0x85, 0x3D, 0xA9, high, 0x85, 0x3E))  # lda, sta $3D, $3E
+        start += b"\x5c" + (_RUN_EVENT[0] + 7).to_bytes(3, "little")  # jml
     # Event code returns within bank 0, so send it to a far return there.
     body += bytes.fromhex("4B")  # phk
-    body += bytes.fromhex("62 08 00")  # per: come back to after the jump
+    body += bytes((0x62, len(start) + 2, 0))  # per: come back to after the jump
     body += b"\xf4" + ((_FAR_RETURN[0] & 0xFFFF) - 1).to_bytes(2, "little")  # pea
-    body += bytes((0xA9, event))  # lda #event
-    body += b"\x5c" + _RUN_EVENT[0].to_bytes(3, "little")  # jml
+    body += start
     body += bytes.fromhex("64 B1")  # stz $B1
     code = bytearray(b"\x22" + _MAIN_LOOP[1][1:])  # jsl: what was here before
     code += bytes.fromhex("AF FB 17 00 C9") + bytes([_RUN_FIRST])  # lda $17FB, cmp #2

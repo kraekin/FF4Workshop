@@ -178,8 +178,8 @@ class EventForm(QWidget):
             "Which event runs depends on the story. The Events mode (F3) shows when. Choosing "
             "one here makes it run every time."
             if event is None
-            else "Runs every time someone steps here. Events can turn themselves off only with "
-            "conditions, which come in a later version."
+            else "Runs every time someone steps here. The Events mode (F3) can change its steps, "
+            "and let it depend on the story."
         )
 
     def _change(self) -> None:

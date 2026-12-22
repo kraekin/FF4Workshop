@@ -6,19 +6,19 @@ from operator import is_
 from ff4workshop.codecs.monster import unpack_monster
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import Chest, GameMap, Npc, is_high
+from ff4workshop.model.maps import Chest, GameMap, Npc, is_high, world_of
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.events import Events, Script
 
 _HALF = 256
-_FIRST_WORLD = 0xFB
 _FIRST_DESCRIBED_ITEM = 0xCE
 """The game only looks up a description for items from here on. (DrawItemDesc)"""
 _MOON_SCRIPTS = (range(0x15A, 0x15D), range(0x167, 0x17F))
 """The maps where monsters use a second list of actions. (ExecBattle, $00:8757)"""
 _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",
-    "triggerScript", "eventScript", "mapLayouts1", "mapLayouts2", "worldTriggers", "mapTitle",
+    "triggerScript", "eventScript", "moreEvents", "mapLayouts1", "mapLayouts2",
+    "worldTriggers", "mapTitle",
     "itemDescriptionIndex", "itemNames", "monsterProperties", "monsterScript", "monsterAction",
     "monsterActionMoon", "monsterName", "battleProperties", "battleGroup", "mapBattle",
     "mapBattleProbability",
@@ -71,10 +71,6 @@ class TextUses:
         self._fights: dict[int, set[bool]] = {}
         for number, text in _BY_THE_GAME.items():
             self._add("eventDialog1", number, Use(text))
-        self._commands = {
-            event: self._events.commands(event)
-            for event in range(1, len(self._session.entries("eventScript")))
-        }
         ran: set[int] = set()
         for number in self._maps.numbers:
             if self._maps.is_used(number):
@@ -83,7 +79,7 @@ class TextUses:
                     ran |= self._add_script(number, script)
                 self._add_title(number, game_map)
                 self._add_fights(number, game_map)
-        for event in set(self._commands) - ran:
+        for event in set(self._events.numbers) - ran:
             self._add_event(event, Use(self._events.name(event), event=event))
         self._add_descriptions()
         self._add_monsters()
@@ -112,22 +108,20 @@ class TextUses:
         self, event: int, use: Use, number: int | None = None, lines: tuple[int, ...] = ()
     ) -> None:
         """Follow an event. The map can change on the way, and so do the lines it can use."""
-        for command in self._commands.get(event, ()):
+        for _, command, here in self._events.flow(event, number) if event else ():
             data = command.data
+            room = here if here is not None and world_of(here) is None else None
             if command.key == "eventDialog" and data[0] == 0xF6:
                 self._add("eventDialog2", data[1], use)
             elif command.key in ("eventDialog", "dialogYesNo"):
                 second = command.key == "dialogYesNo" or data[0] == 0xF1
                 self._add("eventDialog1", data[1] + (_HALF if second else 0), use)
-            elif command.key == "map":
-                on_world = data[1] >= _FIRST_WORLD
-                number = None if on_world else data[1] + (_HALF if data[4] & 0x80 else 0)
-            elif command.key == "battle" and number is not None:
-                self._add_fight(data[1] + (_HALF if is_high(number) else 0), number)
-            elif command.key == "mapDialog" and number is not None:
-                self._add("mapDialog", number, use, data[1])
-            elif command.key == "npcDialog" and number is not None and data[1] < len(lines):
-                self._add("mapDialog", number, use, lines[data[1]])
+            elif command.key == "battle" and here is not None:
+                self._add_fight(data[1] + (_HALF if is_high(here) else 0), here)
+            elif command.key == "mapDialog" and room is not None:
+                self._add("mapDialog", room, use, data[1])
+            elif command.key == "npcDialog" and room is not None and data[1] < len(lines):
+                self._add("mapDialog", room, use, lines[data[1]])
 
     # Items and monsters
 

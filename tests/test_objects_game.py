@@ -1,7 +1,7 @@
 """Edited chests, doors, events and characters, checked with the game's own code."""
 
 import pytest
-from test_expansion import ready
+from test_expansion import note_events, ready
 from test_testing import boot
 
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Npc
@@ -14,7 +14,7 @@ from ff4workshop.services.testing import Options, Testing
 
 NEXT_CHESTS, FIRST_CHEST = 0x0711, 0x0FE7
 STEP, NPC_TALK, FIND_CHEST, FOUND_CHEST = 0x009A17, 0x00F03F, 0x0096B5, 0x009742
-RUN_TRIGGER, RUN_EVENT, SOUND = 0x00EFA5, 0x00DF63, 0x008B7B
+RUN_TRIGGER, SOUND = 0x00EFA5, 0x008B7B
 RANDOM_BATTLE = 0x008A35
 KAIPO, ROOM, CAVE = 2, 27, 108
 EDITS = {
@@ -72,8 +72,8 @@ def test_an_event_runs(maps, built):
     trigger = things(maps, ROOM, EventTrigger)[0]
     scripts, _ = step_on(built, ROOM, 3, 4)
     assert scripts == [trigger.script]
-    cpu, events = ready(built), []
-    cpu.hooks[RUN_EVENT] = lambda cpu: (events.append(cpu.a & 0xFF), cpu._rts("-", 0))
+    cpu = ready(built)
+    events = note_events(cpu)
     cpu.a = trigger.script
     cpu.call(RUN_TRIGGER)
     assert events == [0x7D]
@@ -81,8 +81,8 @@ def test_an_event_runs(maps, built):
 
 def test_a_new_character(maps, built):
     npc = things(maps, ROOM, Npc)[0]
-    cpu, events = ready(built), []
-    cpu.hooks[RUN_EVENT] = lambda cpu: (events.append(cpu.a & 0xFF), cpu._rts("-", 0))
+    cpu = ready(built)
+    events = note_events(cpu)
     on_map(cpu, ROOM)
     cpu.a = npc.number
     cpu.call(NPC_TALK)

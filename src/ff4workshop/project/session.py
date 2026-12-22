@@ -67,7 +67,11 @@ class Session:
     def original(self, key: str) -> Entries:
         table = self.table(key)
         if table.key not in self._original:
-            self._original[table.key] = split(self.rom.data, table)
+            if table.blank is None:
+                self._original[table.key] = split(self.rom.data, table)
+            else:
+                blocks = (table.blank,) * table.count
+                self._original[table.key] = Entries(blocks, tuple(range(table.count)))
         return self._original[table.key]
 
     def entries(self, key: str) -> Entries:

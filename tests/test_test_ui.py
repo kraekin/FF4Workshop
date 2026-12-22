@@ -87,7 +87,7 @@ def test_testing_a_script(window):
     view.open_map(43)
     scripts = view.events.on_map(view.scene.map)
     script = next(s for s in scripts if any(c.event == 0x12 for c in s.clauses))
-    view._show_script(script)
+    view.show_object(script.source)
     assert drawer.run.isEnabled()
     drawer.run.click()
     drawer.beside.click()

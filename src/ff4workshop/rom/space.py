@@ -46,7 +46,6 @@ def _original(name: str, tables: tuple[str, ...], end: int) -> Pool:
 
 
 _STAY = (
-    _original("Event trigger scripts", ("triggerScript",), 0x97660),
     _original("Item descriptions", ("itemDescription",), 0x7B000),
     _original("Battle messages", ("battleMessage",), 0x7B400),
     _original("Names of conditions", ("statusName",), 0x7B500),
@@ -60,6 +59,7 @@ POOLS = (
     _original("NPC placement", ("npcProperties",), 0x99700),
     _original("NPC scripts", ("npcScript",), 0x9A300),
     _original("Event scripts", ("eventScript",), 0x97000),
+    _original("Event trigger scripts", ("triggerScript",), 0x97660),
     _original("Event dialogue", ("eventDialog1",), 0x88000),
     _original("Map dialogue", ("mapDialog",), 0x90000),
     _original("More event dialogue", ("eventDialog2",), 0x9D200),
@@ -94,6 +94,10 @@ def _single(name: str, bank: int, table: str, count: int, data: int, first: int 
 
 _BATTLE = Part("battleDialog", 0, 186, Pointers(0x2A * BANK_SIZE, 186, 2, 0x2A0000, cpu=True))
 
+_MORE_EVENTS = Part(
+    "moreEvents", 0, 256, Pointers(0x24 * BANK_SIZE + 0x200, 256, 2, 0x360000, True)
+)
+
 
 def _layouts(name: str, group: int, table: str, first: int) -> Pool:
     """128 layouts in two banks. The pointers of all groups are together in the first."""
@@ -117,7 +121,9 @@ EXPANDED_POOLS = (
     ),
     _single("NPC placement", 0x22, "npcProperties", 384, 0x8300),
     _single("NPC scripts", 0x23, "npcScript", 512, 0x8400),
-    _single("Event scripts", 0x24, "eventScript", 256, 0x8200),
+    _single("Event scripts", 0x24, "eventScript", 256, 0x8400),
+    _moved("Event scripts from 256 on", 0x36, 0x8000, _MORE_EVENTS),
+    _single("Event trigger scripts", 0x37, "triggerScript", 256, 0x8200),
     _single("Event dialogue 0 to 255", 0x25, "eventDialog1", 256, 0x8200),
     _single("Event dialogue 256 to 511", 0x26, "eventDialog1", 256, 0x8200, first=256),
     _single("Map dialogue, overworld side", 0x28, "mapDialog", 256, 0x8200),

@@ -1,6 +1,6 @@
 # Status
 
-**Now:** M1 to M7 and M9 are done. The user has played every test sheet, and every check passes.
+**Now:** M10 (events) is built and tested. Its test sheet waits for the user.
 **Next:** M8, the first alpha, when the user says so.
 **Version:** 0.1.0, in development. First alpha after M8.
 
@@ -14,7 +14,8 @@
 | M6 Objects | Done, all 9 checks pass in the game |
 | M7 World maps | Done, all 12 checks pass in the game |
 | M9 Dialogue and text | Done, all 9 checks pass in the game |
+| M10 Events | Built, 9 checks to play |
 | M8 First alpha | Not started |
 
-**Waiting on the user:** the word to start M8.
+**Waiting on the user:** the results of the M10 test sheet.
 **Known problems:** none.

@@ -19,6 +19,7 @@ from ff4workshop.model.maps import (
     is_high,
     world_of,
 )
+from ff4workshop.model.scripts import read_choices
 from ff4workshop.project.session import Session
 from ff4workshop.services.labels import Labels
 
@@ -81,6 +82,22 @@ class Maps:
         index = self.map_fields["title"].read(data)
         in_range = index < len(self.session.entries("mapTitle"))
         return self.labels.of("mapTitle", index) if in_range else ""
+
+    def npc_name(self, who: int) -> str:
+        """The name of a character, or what it looks like."""
+        if name := self.labels.npc(who):
+            return name
+        sprite = self.session.entries("npcGraphicsProperties")[who][0]
+        return f"{self.labels.of('mapSpriteGraphics', sprite)} ({who})"
+
+    def trigger_name(self, script: int) -> str:
+        """The known name of a trigger's script, or the event it runs in the end."""
+        data = self.session.entries("triggerScript")[script]
+        same = data == self.session.original("triggerScript")[script]
+        if same and self.labels.has("triggerScript", script):
+            return self.labels.of("triggerScript", script)
+        events = [choice.event for choice in read_choices(data) if choice.event]
+        return self.labels.event(events[-1]) if events else "Nothing"
 
     def group(self, number: int) -> str:
         """The area a map belongs to, taken from names such as "Fabul: 1F"."""

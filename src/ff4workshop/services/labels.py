@@ -36,13 +36,28 @@ class Labels:
     def item(self, index: int) -> str:
         return self.of("itemNames", index) or "Nothing"
 
+    def own(self, table: str, index: int) -> str:
+        """A name that the user has given, or nothing."""
+        return self._session.entries(table)[index].decode("utf-8", "replace")
+
     def switch(self, index: int) -> str:
+        if own := self.own("switchNames", index):
+            return own
         if self.has("initEventSwitch", index):
             return self.of("initEventSwitch", index)
         return f"Event switch {index}"
 
+    def event(self, index: int) -> str:
+        if index == 0:
+            return "Nothing"
+        return self.own("eventNames", index) or self.of("eventScript", index)
+
     def npc(self, number: int) -> str:
-        return self.of("initNPCSwitch", number)
+        """The name of a character, or nothing if it only has a number."""
+        if own := self.own("npcNames", number):
+            return own
+        known = self.has("initNPCSwitch", number)
+        return self.of("initNPCSwitch", number) if known else ""
 
     def song(self, index: int) -> str:
         return self.of("songScripts", index)

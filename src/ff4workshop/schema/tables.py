@@ -37,6 +37,8 @@ class Table:
     outside: bool = False
     """True if some pointers deliberately refer to data outside the table."""
     alias_of: str | None = None
+    blank: bytes | None = None
+    """What an entry holds at first in a table that the original ROM does not have."""
     layout: dict[str, Any] = field(default_factory=dict, hash=False, compare=False)
     labels: Any = field(default=None, hash=False, compare=False)
 
@@ -48,6 +50,11 @@ class Table:
     def in_rom(self) -> bool:
         """False for lists of names and views that have no storage of their own."""
         return self.offset is not None
+
+    @property
+    def is_note(self) -> bool:
+        """True for what the project remembers but the game does not need."""
+        return self.layout.get("type") == "note"
 
 
 @dataclass(frozen=True)
@@ -99,9 +106,21 @@ def _with_aliases(tables: dict[str, Table]) -> dict[str, Table]:
     return result
 
 
+_NAME = {"type": "note"}
+_ADDED = (
+    Table("moreEvents", "More Event Scripts", "array", None, 0, 256, blank=b"\xff",
+          layout={"type": "script"}),
+    Table("eventNames", "Your names of events", "array", None, 0, 512, blank=b"", layout=_NAME),
+    Table("switchNames", "Your names of switches", "array", None, 0, 256, blank=b"", layout=_NAME),
+    Table("npcNames", "Your names of characters", "array", None, 0, 512, blank=b"", layout=_NAME),
+)  # fmt: skip
+"""Events 256 and up, which need the 2 MB ROM, and notes that stay in the project."""
+
+
 @cache
 def load_schema() -> Schema:
     text = resources.files(__package__).joinpath("ff4_us.json").read_text(encoding="utf-8")
     source = json.loads(text)
     tables = {key: _table(key, value) for key, value in source["tables"].items()}
+    tables |= {table.key: table for table in _ADDED}
     return Schema(_with_aliases(tables), source["characters"], source["text"], source["scripts"])

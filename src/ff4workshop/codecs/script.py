@@ -31,15 +31,20 @@ class ScriptCodec:
         result = []
         i = 0
         while i < len(data):
-            entry = self._commands.get(data[i], self._default)
-            if entry is None:
-                raise DataError(f"Unknown {self.encoding} command ${data[i]:02X}")
-            key, length = entry
-            if i + length > len(data):
-                raise DataError(f"The {self.encoding} script ends inside a command")
-            result.append(Command(key, data[i : i + length]))
-            i += length
+            result.append(self.command_at(data, i))
+            i += len(result[-1].data)
         return result
+
+    def command_at(self, data: bytes, i: int) -> Command:
+        if i >= len(data):
+            raise DataError(f"The {self.encoding} script ends inside a command")
+        entry = self._commands.get(data[i], self._default)
+        if entry is None:
+            raise DataError(f"Unknown {self.encoding} command ${data[i]:02X}")
+        key, length = entry
+        if i + length > len(data):
+            raise DataError(f"The {self.encoding} script ends inside a command")
+        return Command(key, data[i : i + length])
 
     @staticmethod
     def encode(commands: list[Command]) -> bytes:

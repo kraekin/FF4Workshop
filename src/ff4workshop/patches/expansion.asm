@@ -6,7 +6,7 @@
 ; $21   Chests, doors and triggers          $8000     $8300
 ; $22   NPC placement                       $8000     $8300
 ; $23   NPC scripts                         $8000     $8400
-; $24   Event scripts                       $8000     $8200
+; $24   Event scripts 0-255                 $8000     $8400
 ; $25   Event dialogue 0-255                $8000     $8200
 ; $26   Event dialogue 256-511              $8000     $8200
 ; $27   More event dialogue                 $8000     $8200
@@ -21,6 +21,8 @@
 ; $33   Underground                         $8000     $8200
 ; $34   Moon                                $8000     $8080
 ; $35   Map names                           none      $8000
+; $36   Event scripts 256 and up            $24:8200  $8000
+; $37   Event trigger scripts               $8000     $8200
 ; $3F   Kept free for the test start
 ;
 ; The same places are listed in rom/space.py. The tests compare them.
@@ -29,6 +31,10 @@ lorom
 
 !MapTextLow = $288000
 !MapTextHigh = $298000
+!EventText = $248400
+!MoreEvents = $360000            ; plus the place in the bank, which begins at $8000
+!Choices = $238400              ; what characters run
+!TriggerChoices = $378200
 !WaysBack = $209000             ; world + $FB, X, Y, map. Ends with $FF.
 
 ; Triggers. Only the bank changes.
@@ -112,21 +118,43 @@ org $00F08B : lda.l $238000,x
 org $00F091 : lda.l $238001,x
 org $00F099 : lda.l $238400,x
 org $00F0AD : lda.l $238400,x
-org $00F0E4 : lda.l $238401,x
 org $00F0F3 : lda.l $238400,x
 
-; Event scripts. Only the bank changes.
+; Event trigger scripts.
+org $00EFAE : lda.l $378002,x
+org $00EFB4 : lda.l $378003,x
+org $00EFBD : lda.l $378200,x
+org $00EFCF : lda.l $378000,x
+org $00EFD5 : lda.l $378001,x
+org $00EFDD : lda.l $378200,x
+org $00EFF1 : lda.l $378200,x
+org $00F011 : lda.l $378200,x
+
+; More than 256 events. An event in a script is one byte, so events 256 and up have
+; "switch 253 is off" twice in front of them. That is always true, because nothing uses that
+; switch. These two places start the event that was found. The routines return its place in
+; the list of pointers, and the game's own routine carries on after working that out.
+org $00F033
+        jsl     TriggerEvent
+        beq     $03
+        jsr     $DF6A
+org $00F0E4
+        jsl     CharacterEvent
+        beq     $03
+        jsr     $DF6A
+
+; Event scripts. Those from 256 on have a bank of their own.
 org $00DF6C : lda.l $248000,x
 org $00DF73 : lda.l $248001,x
-org $00DF89 : lda.l $248200,x
-org $00DFB3 : lda.l $248200,x
-org $00DFBB : lda.l $248200,x
-org $00DFC2 : lda.l $248200,x
-org $00DFE3 : lda.l $248200,x
-org $00DFEC : lda.l $248200,x
-org $00DFF5 : lda.l $248200,x
-org $00DFFE : lda.l $248200,x
-org $00E2D6 : lda.l $248200,x
+org $00DF89 : jsl ReadEvent
+org $00DFB3 : jsl ReadEvent
+org $00DFBB : jsl ReadEvent
+org $00DFC2 : jsl ReadEvent
+org $00DFE3 : jsl ReadEvent
+org $00DFEC : jsl ReadEvent
+org $00DFF5 : jsl ReadEvent
+org $00DFFE : jsl ReadEvent
+org $00E2D6 : jsl ReadEvent
 
 ; Dialogue. $DD says which text is being read. The original uses
 ;   0 map, 1 event, 2 more event
@@ -332,4 +360,66 @@ LeaveRoom:
         lda     $1730
         sta     $1707
 .done
+        rtl
+
+; Returns the byte of an event at X in A.
+ReadEvent:
+        cpx.w   #$8000
+        bcs     .more
+        lda.l   !EventText,x
+        rtl
+.more
+        lda.l   !MoreEvents,x
+        rtl
+
+; Take the place of the mark in front of an event in X. Return twice the event's number in
+; $3D, and zero in A if it is event 0, which means nothing happens.
+TriggerEvent:
+        stz     $3E
+        lda.l   !TriggerChoices-1,x
+        cmp     #$FD
+        bne     .low
+        lda.l   !TriggerChoices-2,x
+        cmp     #$FD
+        bne     .low
+        lda.l   !TriggerChoices+1,x
+        asl
+        sta     $3D
+        lda     #$01
+        rol
+        sta     $3E
+        rtl
+.low
+        lda.l   !TriggerChoices+1,x
+        beq     .nothing
+        asl
+        sta     $3D
+        rol     $3E
+        lda     #$01
+.nothing
+        rtl
+
+CharacterEvent:
+        stz     $3E
+        lda.l   !Choices-1,x
+        cmp     #$FD
+        bne     .low
+        lda.l   !Choices-2,x
+        cmp     #$FD
+        bne     .low
+        lda.l   !Choices+1,x
+        asl
+        sta     $3D
+        lda     #$01
+        rol
+        sta     $3E
+        rtl
+.low
+        lda.l   !Choices+1,x
+        beq     .nothing
+        asl
+        sta     $3D
+        rol     $3E
+        lda     #$01
+.nothing
         rtl

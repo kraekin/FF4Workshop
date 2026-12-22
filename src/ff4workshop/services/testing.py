@@ -69,9 +69,20 @@ class Testing:
         state = self._state(options)
         self._prepare(state, script, clause)
         game_map = self._maps.get(number)
-        x, y, facing = self._stand_beside(state, game_map, script.source)
+        x, y, facing = self._where_to_start(state, game_map, script.source, run)
         self._place(state, number, x, y, facing)
         return self._build(options, state, event=clause.event if run else None)
+
+    def _where_to_start(
+        self, state: GameState, game_map: GameMap, source: EventTrigger | Npc | None, run: bool
+    ) -> tuple[int, int, Facing]:
+        if source is None:
+            return (*self._somewhere_to_stand(game_map), Facing.DOWN)
+        x, y, facing = self._stand_beside(state, game_map, source)
+        if run and isinstance(source, EventTrigger):
+            # The party is on the tile when it runs, and walks on from there.
+            return source.x, source.y, facing
+        return x, y, facing
 
     def text(self, options: Options, ref: TextRef, number: int) -> bytes:
         """Show a dialogue as soon as the map appears. Lines of a map need their own map."""
@@ -152,7 +163,7 @@ class Testing:
     def _prepare(self, state: GameState, script: Script, clause: Clause) -> None:
         """Set the switches, and give what the event asks the player to choose."""
         prepare(state, script, clause)
-        for command in self._events.commands(clause.event):
+        for command in self._events.commands(clause.event, everything=True):
             if command.key == "itemSelect" and command.data[1] not in state.items:
                 state.give_item(command.data[1])
 

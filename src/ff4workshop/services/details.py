@@ -28,10 +28,8 @@ def title_of(maps: Maps, item: MapObject) -> str:
         known = item.to_map < maps.count
         return f"To {maps.name(item.to_map)}" if known else f"To map {item.to_map}"
     if isinstance(item, EventTrigger):
-        return labels.of("triggerScript", item.script)
-    if labels.has("initNPCSwitch", item.number):
-        return labels.npc(item.number)
-    return f"{labels.of('mapSpriteGraphics', item.sprite)} ({item.number})"
+        return maps.trigger_name(item.script)
+    return maps.npc_name(item.number)
 
 
 def describe(maps: Maps, item: MapObject) -> Details:

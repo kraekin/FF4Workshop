@@ -1,7 +1,8 @@
 """Small input fields that several forms share."""
 
-from PySide6.QtCore import QSignalBlocker, Qt
-from PySide6.QtWidgets import QComboBox, QCompleter, QSpinBox
+from PySide6.QtCore import QSignalBlocker, QSize, Qt
+from PySide6.QtGui import QPainter, QPaintEvent
+from PySide6.QtWidgets import QComboBox, QCompleter, QLabel, QSpinBox
 
 from ff4workshop.services.records import MOST_GP, nearest_gp
 
@@ -26,15 +27,17 @@ class SearchCombo(QComboBox):
         self.completer().setFilterMode(Qt.MatchFlag.MatchContains)
         self.lineEdit().editingFinished.connect(self._put_back)
         self._names: list[str] = []
+        self._values: list = []
 
     def set_names(self, names: list[str], values: list | None = None) -> None:
         """Fill the list, unless it already has these names. Values default to 0, 1, 2..."""
-        if names != self._names or values is not None:
-            self._names = list(names)
+        values = list(values) if values else list(range(len(names)))
+        if names != self._names or values != self._values:
+            self._names, self._values = list(names), values
             with QSignalBlocker(self):
                 self.clear()
                 for place, name in enumerate(names):
-                    self.addItem(name, values[place] if values else place)
+                    self.addItem(name, values[place])
 
     def show_value(self, value: object) -> None:
         with QSignalBlocker(self):
@@ -47,6 +50,24 @@ class SearchCombo(QComboBox):
         if self.lineEdit().text() != name:
             self.lineEdit().setText(name)
         self.lineEdit().setCursorPosition(0)
+
+
+class ElidedLabel(QLabel):
+    """One line that ends in dots if it does not fit. The tooltip then has all of it."""
+
+    def __init__(self, text: str = "") -> None:
+        super().__init__(text)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802
+        return QSize(60, super().minimumSizeHint().height())
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.width())
+        self.setToolTip(self.text() if text != self.text() else "")
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.drawText(self.rect(), Qt.AlignmentFlag.AlignVCenter, text)
 
 
 def cell_spin(name: str) -> QSpinBox:

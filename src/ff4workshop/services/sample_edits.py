@@ -3,11 +3,14 @@
 from collections.abc import Sequence
 from typing import Any
 
+from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc, grid_of
+from ff4workshop.model.scripts import HALF, Choice, EventScript
 from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
 from ff4workshop.services import records
+from ff4workshop.services.event_editing import EventEditor
 from ff4workshop.services.events import Events
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
@@ -72,7 +75,9 @@ class _Things:
     def __init__(self, maps: Maps) -> None:
         self.maps = maps
         self.editor = MapEditor(maps)
-        self.objects = ObjectEditor(maps, Events(maps), self.editor)
+        events = Events(maps)
+        self.objects = ObjectEditor(maps, events, self.editor)
+        self.events = EventEditor(events, self.objects)
         self.tiles = ObjectTiles(maps)
         self.texts = Texts(maps)
 
@@ -134,6 +139,30 @@ class _Things:
         """Add a line to a map."""
         self.texts.add_line(number, text)
 
+    def runs(self, number: int, kind: str, place: int, cases: Sequence[Sequence[Any]]) -> None:
+        """Let a tile or character run events. Each case has the switches that must be on or
+        off, and what to do: the commands of a new event as hexadecimal, or an event number."""
+        choices = []
+        for conditions, does in cases:
+            event = does if isinstance(does, int) else self._event(does)
+            switches = tuple((int(switch), on) for switch, on in conditions.items())
+            choices.append(Choice(event, switches))
+            # Taken from here on, although nothing runs it yet.
+            if not isinstance(does, int):
+                self.events.set_name(event, f"Sample {event}")
+        item = self._item(number, kind, place)
+        self.events.set_choices(number, item, choices, alone=kind == "event")
+
+    def _event(self, commands: str) -> int:
+        """Make an event. In the 2 MB ROM, it is one that the original cannot have."""
+        free = self.events.uses.free_events()
+        first = HALF if self.maps.session.expanded else 1
+        number = next(event for event in free if event >= first)
+        codec = ScriptCodec(self.maps.session.schema, "event")
+        script = EventScript.parse(codec, bytes.fromhex(commands))
+        self.events.store(number, script, "Sample")
+        return number
+
     def battles(self, number: int, rate: int, group: int) -> None:
         battles = RandomBattles(self.maps)
         battles.set_rate(number, rate)
@@ -164,6 +193,7 @@ _THINGS = {
     for name in (
         "chest",
         "event",
+        "runs",
         "npc",
         "door",
         "room",

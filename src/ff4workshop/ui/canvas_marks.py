@@ -2,13 +2,14 @@
 
 from collections.abc import Iterable
 
-from PySide6.QtCore import QRect, QRectF, Qt
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen
 
 from ff4workshop.model.maps import Chest, Door, EventTrigger, MapObject, Npc
 from ff4workshop.ui.kit import ACCENT, COLORS
 
 MARKER_COLOURS = {Chest: "#e3b341", Door: "#58a6ff", EventTrigger: "#d773e0", Npc: "#56d364"}
+PATH_COLOUR = "#ffd166"
 _SMALLEST = 9.0
 """Marks stay at least this big when the map is zoomed out."""
 
@@ -62,6 +63,42 @@ def paint_grid(painter: QPainter, target: QRect, size: int, clip: QRect) -> None
     for y in range(first, shown.bottom() + size + 1, size):
         if y <= bottom:
             painter.drawLine(shown.left(), y, shown.right(), y)
+
+
+def paint_path(painter: QPainter, points: list[QPointF], strong: bool) -> None:
+    """The way someone walks, with an arrow at the end if it is the chosen step."""
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    colour = QColor(PATH_COLOUR)
+    widths = (6, 3) if strong else (4, 1.5)
+    for line, width in zip((QColor(0, 0, 0, 200), colour), widths, strict=True):
+        pen = QPen(line, width)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        if not strong and line is colour:
+            pen.setStyle(Qt.PenStyle.DotLine)
+        painter.setPen(pen)
+        painter.drawPolyline(points)
+        if strong and len(points) > 1:
+            painter.drawPolyline(_arrow(points[-2], points[-1]))
+
+
+def paint_stop(painter: QPainter, rect: QRectF) -> None:
+    """Where someone in the chosen step stands."""
+    painter.setBrush(Qt.BrushStyle.NoBrush)
+    circle = at_least(rect.adjusted(2, 2, -2, -2))
+    for colour, width in ((QColor(0, 0, 0, 200), 5), (QColor(PATH_COLOUR), 2)):
+        painter.setPen(QPen(colour, width))
+        painter.drawEllipse(circle)
+
+
+def _arrow(start: QPointF, end: QPointF) -> list[QPointF]:
+    dx, dy = end.x() - start.x(), end.y() - start.y()
+    length = max((dx * dx + dy * dy) ** 0.5, 1)
+    size = max(min(length * 0.35, 14), 5)
+    dx, dy = dx / length * size, dy / length * size
+    back = QPointF(end.x() - dx, end.y() - dy)
+    side = QPointF(-dy * 0.8, dx * 0.8)
+    return [back + side, end, back - side]
 
 
 def paint_marker(painter: QPainter, item: MapObject, rect: QRectF, zoom: float) -> None:

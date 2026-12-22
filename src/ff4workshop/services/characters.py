@@ -27,7 +27,14 @@ class Characters:
         self._in_events: set[int] = set()
 
     def _look_up(self) -> None:
-        keys = ("mapProperties", "npcProperties", "eventScript", "mapLayouts1", "mapLayouts2")
+        keys = (
+            "mapProperties",
+            "npcProperties",
+            "eventScript",
+            "moreEvents",
+            "mapLayouts1",
+            "mapLayouts2",
+        )
         source = tuple(self._session.entries(key) for key in keys)
         if self._read_from and all(map(is_, source, self._read_from)):
             return
@@ -36,8 +43,8 @@ class Characters:
             if self._maps.is_used(number):
                 for who in {npc.number for npc in self._maps.characters(number)}:
                     self._places.setdefault(who, []).append(number)
-        for event in range(len(self._session.entries("eventScript"))):
-            for command in self._events.commands(event):
+        for event in self._events.numbers:
+            for command in self._events.commands(event, everything=True):
                 if command.key == "switch" and command.data[0] & 4:
                     self._in_events.add(command.data[1])
         self._read_from = source
@@ -62,11 +69,7 @@ class Characters:
         ]
 
     def name(self, who: int) -> str:
-        """A known name, or what the character looks like."""
-        if self._maps.labels.has("initNPCSwitch", who):
-            return self._maps.labels.npc(who)
-        look = self._maps.labels.of("mapSpriteGraphics", self.sprite(who))
-        return f"{look} ({who})"
+        return self._maps.npc_name(who)
 
     # Look and visibility
 
@@ -125,7 +128,7 @@ class Characters:
     def lines_needed(self, event: int) -> int:
         """How many lines of its own a character needs to run an event."""
         # The game skips event 0, whatever is in it. (ExecNPCScript)
-        commands = self._events.commands(event) if event != NOTHING else []
+        commands = self._events.commands(event, everything=True) if event != NOTHING else []
         said = (command.data[1] + 1 for command in commands if command.key == "npcDialog")
         return max(said, default=0)
 

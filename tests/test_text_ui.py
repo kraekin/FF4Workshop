@@ -256,16 +256,16 @@ def test_from_a_script_to_its_text(window):  # noqa: F811
     view = window.view
     window.modes.actions()[EVENTS].trigger()
     drawer = view.drawer
-    assert not drawer.text.isEnabled()
+    edit = view.event_panel.step.edit
     for script in view.events.on_map(view.scene.map):
-        view._show_script(script)
+        view.show_object(script.source)
         clause = drawer.tree.topLevelItem(0)
         for row in range(clause.childCount() if clause else 0):
             drawer.tree.setCurrentItem(clause.child(row))
-            step = drawer._step()
-            assert drawer.text.isEnabled() == (step.says is not None)
+            step = drawer.current_step()
+            assert (edit.isVisible() and edit.isEnabled()) == (step.says is not None)
             if step.says:
-                drawer.text.click()
+                edit.click()
                 assert window.texts.window.pane.ref == step.says
                 shown = window.texts.window._texts.codes.plain(
                     window.texts.window._texts.get(step.says)

@@ -7,11 +7,12 @@ from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import QMessageBox, QSplitter, QVBoxLayout, QWidget
 
 from ff4workshop.errors import WorkshopError
-from ff4workshop.model.maps import GameMap, MapObject, Npc
+from ff4workshop.model.maps import GameMap, MapObject
 from ff4workshop.project.session import Session
 from ff4workshop.services.checks import Checks, Problem
-from ff4workshop.services.details import Details, describe, describe_map
-from ff4workshop.services.events import Events, Script, Step
+from ff4workshop.services.details import describe, describe_map
+from ff4workshop.services.event_editing import EventEditor
+from ff4workshop.services.events import Events
 from ff4workshop.services.export import PoolUse, room_for
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
@@ -21,6 +22,8 @@ from ff4workshop.services.painting import Pattern, differences
 from ff4workshop.services.scene import Scene, open_scene
 from ff4workshop.services.world_rules import PLACES
 from ff4workshop.services.world_scene import WorldScene
+from ff4workshop.ui.event_panel import EventPanel
+from ff4workshop.ui.event_tools import EventTools
 from ff4workshop.ui.kit import M
 from ff4workshop.ui.map_canvas import MapCanvas
 from ff4workshop.ui.map_list import MapList
@@ -30,6 +33,7 @@ from ff4workshop.ui.object_tools import ObjectTools
 from ff4workshop.ui.painter import Painter
 from ff4workshop.ui.panels import BottomPanel, TopPanel
 from ff4workshop.ui.script_drawer import ScriptDrawer
+from ff4workshop.ui.script_place import ScriptPlace
 from ff4workshop.ui.shared_question import SharedLayouts
 from ff4workshop.ui.tileset_windows import TilesetWindows
 
@@ -54,12 +58,16 @@ class MapView(MapMouse, QWidget):
         """The tile that was clicked last on this map."""
         self.list = MapList()
         self.canvas = MapCanvas()
-        self.drawer = ScriptDrawer()
+        self.scripts = EventTools(self)
+        self.drawer = ScriptDrawer(self.scripts)
         self.top = TopPanel()
         self.painter = Painter(self.canvas, self.may_paint)
         self.objects = ObjectTools(self)
         self.bottom = BottomPanel(self.edit, self.objects)
         self.details = self.bottom.details
+        self.event_panel = EventPanel(self.scripts)
+        self.bottom.add_events(self.event_panel)
+        self.script_place = ScriptPlace(self, self.event_panel)
         self._problems: list[Problem] = []
         self.editor: MapEditor | None = None
         self.checks: Checks | None = None
@@ -81,7 +89,7 @@ class MapView(MapMouse, QWidget):
         self.right.addWidget(self.bottom)
         self.right.setSizes([460, 340])
         self.across = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
-        for widget, width in ((self.list, 170), (self.middle, 320), (self.right, 230)):
+        for widget, width in ((self.list, 170), (self.middle, 480), (self.right, 280)):
             widget.setMinimumWidth(width)
             self.across.addWidget(widget)
         self.across.setStretchFactor(1, 1)
@@ -121,8 +129,10 @@ class MapView(MapMouse, QWidget):
         self.bottom.world_form.vehicle_chosen.connect(self.canvas.set_vehicle)
         self.bottom.world_form.areas_changed.connect(self._show_areas)
         self.top.objects.picked.connect(lambda item: self.show_object(item))
-        self.top.scripts.picked.connect(self._show_script)
-        self.drawer.picked.connect(self._show_step)
+        self.top.scripts.picked.connect(lambda script: self.show_object(script.source))
+        self.scripts.chosen.connect(self.show_steps)
+        self.scripts.text_wanted.connect(self.text_wanted)
+        self.drawer.window_wanted.connect(self.script_place.toggle)
         self.drawer.test_wanted.connect(self.test_script)
         self.drawer.text_wanted.connect(self.text_wanted)
         self.bottom.map_form.text_wanted.connect(self.text_wanted)
@@ -143,6 +153,7 @@ class MapView(MapMouse, QWidget):
         self._left_at.clear()
         self.scene = None
         self.objects.load(ObjectEditor(self.maps, self.events, self.editor))
+        self.scripts.load(EventEditor(self.events, self.objects.editor), Events(Maps(original)))
         self.list.load(self.maps)
 
     def open_map(self, number: int) -> None:
@@ -161,7 +172,7 @@ class MapView(MapMouse, QWidget):
             self.canvas.centre_on(*place)
             self.bottom.world_form.show_tile(*place)
         self.bottom.show_map()
-        self.drawer.clear()
+        self.scripts.open(None)
         self.list.select(number)
         self.map_opened.emit(number)
 
@@ -227,7 +238,9 @@ class MapView(MapMouse, QWidget):
             self._list_objects()
             self._refresh_forms()
             if selected in new.objects:
-                self.show_object(selected)
+                self.show_object(selected, scroll=self.mode != EVENTS)
+            elif self.scripts.script and self.scripts.source is None:
+                self.open_event(self.scripts.event)
             return
         self.scene.show_objects(new)
         self._refresh_forms()
@@ -323,6 +336,7 @@ class MapView(MapMouse, QWidget):
 
     def close_windows(self) -> None:
         self.tilesets.close()
+        self.script_place.move_back()
 
     def go_to(self, number: int, x: int, y: int) -> None:
         self.open_map(number)
@@ -341,7 +355,7 @@ class MapView(MapMouse, QWidget):
             self.canvas.set_brush(None, False)
         elif self.scene:
             self.painter.load(self.editor, self.scene)
-        self.drawer.setVisible(mode == EVENTS)
+        self.script_place.show(mode == EVENTS)
         if self.scene:
             self._list_objects()
             self._clear_selection()
@@ -352,7 +366,7 @@ class MapView(MapMouse, QWidget):
         self.canvas.select_object(None)
         self.top.objects.select(None)
         self.top.scripts.select(None)
-        self.drawer.clear()
+        self.scripts.open(None)
         self.bottom.show_details(describe_map(self.maps, self.scene.map))
         self.objects.changed.emit()
 
@@ -375,20 +389,17 @@ class MapView(MapMouse, QWidget):
         if self.mode == EVENTS:
             self.top.scripts.select(item)
             scripts = self.events.on_map(self.scene.map)
-            script = next((script for script in scripts if script.source == item), None)
-            if script:
-                self.drawer.load(script, self.events, self.scene.map)
-            else:
-                self.drawer.clear()
+            self.scripts.open(next((script for script in scripts if script.source == item), None))
 
-    def _show_script(self, script: Script) -> None:
-        self.show_object(script.source)
+    def open_event(self, event: int) -> None:
+        """Show an event by itself, because nothing on a map runs it."""
+        self.scripts.open(self.events.script_alone(event))
 
-    def _show_step(self, step: Step) -> None:
-        if step.npc is not None:
-            npcs = [item for item in self.scene.map.objects if isinstance(item, Npc)]
-            self.canvas.select_object(npcs[step.npc])
-            self.canvas.show_cell(npcs[step.npc].x, npcs[step.npc].y)
-        rows = (("Does", step.text),)
-        technical = (("Bytes", step.data.hex(" ").upper()),)
-        self.details.show_details(Details("Script step", rows, technical))
+    def show_steps(self) -> None:
+        """Show what is chosen in the script, and where it moves someone on the map."""
+        self.event_panel.refresh()
+        self.bottom.show_events(self.scripts.current is not None and self.mode == EVENTS)
+        walks = self.scripts.walks() if self.scene else []
+        self.canvas.set_walks(walks)
+        for walk in walks[-1:]:
+            self.canvas.show_cell(*walk.now[0])

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QFrame, QWidget
 
 from ff4workshop.model.maps import MapObject, Npc
 from ff4workshop.services.painting import LAYER1
+from ff4workshop.services.paths import Walk
 from ff4workshop.services.scene import Scene
 from ff4workshop.services.world_rules import Vehicle
 from ff4workshop.services.world_scene import WorldScene
@@ -59,6 +60,7 @@ class MapCanvas(ZoomArea):
         self._areas: list[Area] = []
         self._chosen_area: Area | None = None
         self._places: list[Area] = []
+        self._walks: list[Walk] = []
         self._brush: QImage | None = None
         self._brush_size = (1, 1)
         self._show_brush = False
@@ -87,7 +89,7 @@ class MapCanvas(ZoomArea):
                 setattr(self.picture, name, getattr(old, name))
         self.selected_object = self.selected_cell = None
         self._walking = None
-        self._areas, self._chosen_area, self._places = [], None, []
+        self._areas, self._chosen_area, self._places, self._walks = [], None, [], []
         self.refresh()
         self.update_scrollbars()
 
@@ -142,6 +144,20 @@ class MapCanvas(ZoomArea):
         """Mark tiles with a name: x, y, name."""
         self._labels = places
         self.viewport().update()
+
+    def set_walks(self, walks: list[Walk]) -> None:
+        """Draw where people go in an event."""
+        if walks != self._walks:
+            self._walks = walks
+            self.viewport().update()
+
+    def _paint_walks(self, painter: QPainter) -> None:
+        for walk in self._walks:
+            for tiles, strong in ((walk.before, False), (walk.now, True)):
+                points = [self.cell_rect(*tile).center() for tile in tiles]
+                if len(points) > 1:
+                    marks.paint_path(painter, points, strong)
+            marks.paint_stop(painter, self.cell_rect(*walk.now[0]))
 
     def set_areas(self, areas: list[Area], chosen: Area | None = None) -> None:
         """Divide the map into areas, one of which can be chosen."""
@@ -313,3 +329,4 @@ class MapCanvas(ZoomArea):
             marks.outline(painter, self.area_rect(self._selection))
         elif self.selected_cell:
             marks.outline(painter, self.cell_rect(*self.selected_cell))
+        self._paint_walks(painter)

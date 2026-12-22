@@ -20,7 +20,7 @@ window. All other game data has its own windows.
 | Editing model | Projects hold the edits. The source ROM is never written. |
 | Playtesting | The user does all gameplay testing. The editor must make every test quick to reach. |
 | Music, battle animations, gameplay patches | In scope, late milestones. |
-| Versions | Start at 0.1. First alpha once map and text editing are done, then up to 1.0. |
+| Versions | Start at 0.1. First alpha once map, text and event editing are done, then up to 1.0. |
 | GitHub | Repo name `FF4Workshop`. Created and pushed only when the user says so. |
 
 ## Main window
@@ -207,17 +207,22 @@ Done before M8, so the first alpha includes it.
 **Done when:** a changed line, a new line, a renamed place and a changed battle line show in
 the game as they do in the preview.
 
+### M10. Events
+Done before M8, so the first alpha includes it.
+
+- Script editing in the drawer, with every command shown in plain language.
+- Conditions on triggers and NPCs, and a switch browser showing where each is used.
+- Path preview on the map, script copying, and a pop-out window.
+- 254 more events in the 2 MB ROM. The original uses nearly all of its 256.
+
+**Done when:** a new scene, a yes or no question, a scene that depends on a switch and an
+event from 256 on work in the game as the editor shows them.
+
 ### M8. First alpha: v0.1.0-alpha
 - Bug fixing from playtests, a short user guide, a crash report file and a clean-machine
   test of the Nuitka build.
 
 **Done when:** the user approves the release.
-
-### M10. Events: v0.3
-- Script editing in the drawer, with every command shown in plain language.
-- Conditions on triggers and NPCs, and a switch browser showing where each is used.
-- Path preview on the map, script copying, and a pop-out window.
-- Look into raising the limit of 256 events. The original uses nearly all of them.
 
 ### M11. Items, magic and characters: v0.4
 - Items, equipment, spells, shops, characters, level growth, starting gear and commands.

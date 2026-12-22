@@ -27,6 +27,7 @@ from ff4workshop.ui.paint_bar import PaintBar
 from ff4workshop.ui.project_files import ProjectFiles
 from ff4workshop.ui.room import RoomButton, RoomDialog
 from ff4workshop.ui.start_page import StartPage
+from ff4workshop.ui.switch_tool import SwitchTool
 from ff4workshop.ui.test_menu import TestMenu
 from ff4workshop.ui.tester import Tester
 from ff4workshop.ui.text_tool import TextTool
@@ -44,6 +45,9 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.tester = Tester(self)
         self.texts = TextTool(self, self.view, self.tester, self._undo, self._redo)
         self.texts.edited.connect(self._update)
+        self.switches = SwitchTool(self, self.view)
+        self.switches.edited.connect(self._update)
+        self.switches.events_wanted.connect(lambda: self.modes.actions()[EVENTS].setChecked(True))
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -58,7 +62,7 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.start.open_project.connect(self.choose_project)
         self.view.map_opened.connect(self._map_opened)
         self.view.status.connect(self.position.setText)
-        self.setMinimumSize(940, 600)
+        self.setMinimumSize(990, 600)
         self.resize(1360, 860)
         self.state.restore(self, self.view.splitters)
         self._update()
@@ -91,7 +95,8 @@ class MainWindow(ProjectFiles, QMainWindow):
         )
         file.addAction(self._action("&Open project...", self.choose_project, keys.Open, rom=False))
         file.addSeparator()
-        file.addAction(self._action("&Save project", self.save, keys.Save))
+        self.save_action = self._action("&Save project", self.save, keys.Save)
+        file.addAction(self.save_action)
         file.addAction(self._action("Save project &as...", self.save_as, "Ctrl+Shift+S"))
         file.addSeparator()
         file.addAction(self._action("&Export ROM...", self.export_as_rom, "Ctrl+E"))
@@ -108,6 +113,7 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.view_menu = self.menuBar().addMenu("&View")
         data = self.menuBar().addMenu("&Game data")
         data.addAction(self._action("&Dialogue and text...", self.texts.open, "Ctrl+T"))
+        data.addAction(self._action("S&witches and events...", self.switches.open, "Ctrl+K"))
         data.addSeparator()
         for name in ("Monsters", "Items", "Spells", "Shops", "Characters", "Battle formations"):
             data.addAction(self._action(f"{name}..."))
@@ -233,6 +239,8 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.addToolBar(self.object_bar)
         self.edit_menu.addActions(self.object_bar.edit_actions)
         self.view.objects.hint.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        self.view.scripts.hint.connect(lambda text: self.statusBar().showMessage(text, 6000))
+        self.view.script_place.shortcuts = [self.undo, self.redo, self.save_action]
         self.view.edited.connect(self._update)
         self.view.painter.hint.connect(lambda text: self.statusBar().showMessage(text, 6000))
         self.view.layer_needed.connect(self._show_layer)
@@ -306,6 +314,7 @@ class MainWindow(ProjectFiles, QMainWindow):
         if not self.texts.show_place(place):
             self.view.reload(place)
             self.texts.refresh()
+        self.switches.refresh()
         self._update()
 
     def show_room(self) -> None:
@@ -327,6 +336,7 @@ class MainWindow(ProjectFiles, QMainWindow):
             self._problem("This file cannot be opened.", error)
             return False
         self.view.close_windows()
+        self.switches.close()
         self.session = session
         self.state.set_value("last", str(path.resolve()))
         self.view.load(session)
@@ -345,6 +355,7 @@ class MainWindow(ProjectFiles, QMainWindow):
             return
         self.tests.close_windows()
         self.view.close_windows()
+        self.switches.close()
         self.state.save(self, self.view.splitters)
         event.accept()
 

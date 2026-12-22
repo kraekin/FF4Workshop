@@ -225,6 +225,39 @@ Found for M6. Facts marked "simulator" were seen with the game's own code runnin
 - 22 map numbers have no layout: 27, 179, 180, 184, 187, 191, 221, 248-255, 297-299, 349-351
   and 382. Most can become new rooms. (ROM)
 
+## Events
+
+Source: ROM and code, and edited events run in the simulator (`tests/test_events_game.py`).
+
+- Run event is `$00:DF63`, its step runner `$00:E01A`. Trigger scripts run at `$00:EFA5`,
+  character scripts at `$00:F03F`. Both test switches with `$00:F165`.
+- Commands below `$DB` are 1 byte long, the others 2, except `$E2` (3) and `$FE` (5).
+  `$EB times length` repeats the bytes after it, at most 64. 0 times means 256.
+- A script tests its choices in order. `$FE n` wants switch n on, a plain n wants it off, and
+  `$FF event` ends a choice. After its last choice, a character's script has the numbers of
+  its lines, found by searching backward for `$FF`. The number of conditions has no limit.
+- **Events from 256 on (2 MB only).** `$FD $FD` before `$FF n` means event n + 256. The
+  original never has it. The patch enters the runner at `$00:DF6A` with 16 bits in `$3D`.
+- After a question, "Yes" goes on to the first `$FF` and "No" starts after it. The game looks
+  for that `$FF` byte by byte, also after a refused inn or a wrong item, so no command
+  behind one may contain 255. `step_editing.check` refuses it.
+- One walk is one tile at every speed, through walls and people. A jump goes two tiles left
+  or right, or stays when facing up or down. The same character twice in one group moves
+  only once. The party's first step is lost if `$06D5` is 0; a real trigger sets it to 1.
+- Actions 0-3 walk, 4-7 face (up, right, down, left), 8 shows or hides, 9 jumps, `$A` spins,
+  `$B` jumps and spins, `$C`-`$F` are poses, only for sprites 0-13. For the party, 8 hides,
+  9 shows, `$A`-`$D` are poses, `$E` switches walking without turning, `$F` spinning.
+- `$FE map x y flags`: rooms have the facing in the top bits of x, `$80` is map + 256 and `$20`
+  is no wipe. On worlds, `$40` hides the party and the low 5 bits are the vehicle.
+- `$F9` tints and `$DB` are switches: the same command again undoes them. `$F4` and `$F5` only
+  work when the next map loads. `$DD` waits forever if the character is not in the party,
+  and `$E7` if the party is full.
+- Events run by the program: 16 (new game), 118, 119, 120, 134, 135, 198, 219 and 251.
+  Trigger scripts run by it: 82 (`$00:A633`) and 84 (`$00:A0DB`). Event switches it reads: 10, 14,
+  20, 48, 50, 54, 57, 61, 62, 66, 86 and 225. Only 225 is on when a game starts.
+- Trigger script 255 and character script 511 cannot be used: the pointer after them is
+  data. Only events 64, 75 and 76 are free in the 1 MB ROM.
+
 ## World maps
 
 The addresses are 1.1. "Simulator" means that `tests/test_worlds.py` runs the game's routine
@@ -359,10 +392,10 @@ More ROM space does not raise these.
 
 | Thing | Limit | Original use |
 |---|---|---|
-| Events | 256, one-byte number | 255 have a script |
+| Events | 256, one-byte number. The patch makes it 511 | 255 have a script |
 | Chests, overworld side | 256 | 242 |
 | Chests, underground and moon | 256 | 161 |
-| Event switches | 256 | Not counted yet |
+| Event switches | 253 can be tested, 0 to 252 | 87 are set and 79 tested by events |
 | NPC switches | 512 | Not counted yet |
 | Field maps | 384 pointers | 383 property records |
 | NPCs on one map | Not confirmed, the editor allows 12 | At most 12 |

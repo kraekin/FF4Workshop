@@ -75,6 +75,7 @@ class BottomPanel(QStackedWidget):
         for widget in (self.tabs, self.details, self.object_form):
             self.addWidget(widget)
         self._scene: Scene | WorldScene | None = None
+        self._events: QWidget | None = None
 
     def set_project(self, maps: Maps, editor: MapEditor) -> None:
         self._scene = None
@@ -89,6 +90,24 @@ class BottomPanel(QStackedWidget):
 
     def set_tiles(self, on: bool) -> None:
         self.setCurrentWidget(self.tabs if on else self.details)
+
+    def add_events(self, panel: QWidget) -> None:
+        """Take in the panel for script steps, which can also be in another window."""
+        self._events = panel
+        self.addWidget(panel)
+
+    def take_events(self) -> None:
+        self.show_events(False)
+        self.removeWidget(self._events)
+        self._events = None
+
+    def show_events(self, on: bool) -> None:
+        if self._events is None:
+            return
+        if on:
+            self.setCurrentWidget(self._events)
+        elif self.currentWidget() is self._events:
+            self.setCurrentWidget(self.details)
 
     def show_details(self, details: Details) -> None:
         self.details.show_details(details)

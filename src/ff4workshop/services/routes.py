@@ -13,7 +13,7 @@ _HALF = 256
 _FIRST_MOON_MAP = 352
 _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "worldTriggers", "npcProperties",
-    "npcScript", "triggerScript", "eventScript",
+    "npcScript", "triggerScript", "eventScript", "moreEvents",
 )  # fmt: skip
 _AROUND = (
     (0, 1, Facing.UP),
@@ -94,7 +94,7 @@ class Routes:
     def _event_targets(self, number: int) -> Iterator[tuple[int, int, int]]:
         for script in self._events.on_map(self._maps.get(number)):
             for clause in script.clauses:
-                for command in self._events.commands(clause.event):
+                for command in self._events.commands(clause.event, everything=True):
                     if command.key == "map" and command.data[1] < FIRST_WORLD:
                         high = _HALF if command.data[4] & 0x80 else 0
                         yield script.source.x, script.source.y, command.data[1] + high

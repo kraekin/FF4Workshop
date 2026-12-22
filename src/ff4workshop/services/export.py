@@ -68,7 +68,16 @@ def pool_use(session: Session, pool: Pool) -> PoolUse:
 def space_report(session: Session, expanded: bool | None = None) -> list[PoolUse]:
     """The room in each pool, now or if the ROM were the other size."""
     expanded = session.expanded if expanded is None else expanded
-    return [pool_use(session, pool) for pool in pools(expanded)]
+    report = [pool_use(session, pool) for pool in pools(expanded)]
+    more = extra_events(session)
+    return report if expanded or not more else [*report, PoolUse("Events from 256 on", more, 0)]
+
+
+def extra_events(session: Session) -> int:
+    """The size of the events that only the expanded ROM has room for."""
+    entries = session.entries("moreEvents")
+    blank = session.table("moreEvents").blank
+    return sum(len(block) for block in entries.blocks if block != blank)
 
 
 def room_for(session: Session, key: str, index: int = 0) -> PoolUse:
@@ -113,8 +122,10 @@ def build_rom(session: Session) -> bytes:
         if pool.start is not None or any(key in changed for key in pool.tables):
             placed += _write_pool(session, writer, pool)
     movable = {key for pool in available for key in pool.tables}
+    if not session.expanded and extra_events(session):
+        raise ExportError("Events from 256 on need the expanded ROM")
     for key in changed:
-        if key not in movable:
+        if key not in movable and session.table(key).blank is None:
             placed.append(_write_fixed(session, writer, session.table(key)))
     result = writer.data
     result[CHECKSUM : CHECKSUM + 4] = checksum_bytes(result)
