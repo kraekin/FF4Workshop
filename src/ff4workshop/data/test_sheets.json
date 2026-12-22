@@ -20,7 +20,7 @@
     "expect": "This is a ready-made expanded ROM. Your project is not changed. You stand next to Kain at the start of the game. Talk to him, watch the scene, and then talk to the others in the castle.",
     "start": {"point": "Start of the game", "script": [43, "12"], "edit": [["expand"]]}},
    {"id": "m5/rosa", "name": "A long scene",
-    "expect": "This is a ready-made expanded ROM. Your project is not changed. Cecil gives the SandRuby to Rosa. The whole scene plays, all the lines can be read, and nobody walks through a wall. Afterwards you can walk.",
+    "expect": "This is a ready-made expanded ROM. Your project is not changed. An item list opens first, as in the original game. Choose the SandRuby, and Cecil gives it to Rosa. The whole scene plays, all the lines can be read, and nobody walks through a wall. Afterwards you can walk.",
     "start": {"point": "Antlion's Cave", "script": [18, "3A"], "run": true, "edit": [["expand"]]}},
    {"id": "m5/fabul", "name": "The fight for Fabul",
     "expect": "This is a ready-made expanded ROM. Your project is not changed. The long scene with several battles plays from start to end. The party is very strong, so the battles are short.",

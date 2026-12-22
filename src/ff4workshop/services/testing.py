@@ -54,7 +54,7 @@ class Testing:
     ) -> bytes:
         """Start beside a script's trigger or character, with its switches set."""
         state = self._state(options)
-        prepare(state, script, clause)
+        self._prepare(state, script, clause)
         game_map = self._maps.get(number)
         x, y, facing = self._stand_beside(state, game_map, script.source)
         self._place(state, number, x, y, facing)
@@ -77,7 +77,7 @@ class Testing:
         script, clause = self.story.find(number, event)
         state = self._state(options)
         x, y, facing = self._stand_beside(state, self._maps.get(number), script.source)
-        prepare(state, script, clause)
+        self._prepare(state, script, clause)
         self._place(state, number, x, y, facing)
         return self._build(options, state)
 
@@ -116,6 +116,13 @@ class Testing:
         return [self._events.labels.battle(index) for index in range(count)]
 
     # Parts
+
+    def _prepare(self, state: GameState, script: Script, clause: Clause) -> None:
+        """Set the switches, and give what the event asks the player to choose."""
+        prepare(state, script, clause)
+        for command in self._events.commands(clause.event):
+            if command.key == "itemSelect" and command.data[1] not in state.items:
+                state.give_item(command.data[1])
 
     def _state(self, options: Options) -> GameState:
         if isinstance(options.point, SavedGame):

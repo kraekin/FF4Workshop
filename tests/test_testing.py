@@ -191,6 +191,40 @@ def test_every_script_can_be_prepared(testing):
     assert unreachable == 0
 
 
+def test_events_that_ask_for_an_item_can_be_passed(testing):
+    """The scene with Rosa asks for the SandRuby, which the story point does not have."""
+    from ff4workshop.services.test_rom import _STATE
+
+    sandruby = 0xF0
+    point = next(p for p in load_points() if p.name == "Antlion's Cave")
+    assert sandruby not in testing.story.state_at(point).items
+    script, clause = testing.story.find(18, 0x3A)
+    rom = testing.script(Options(point), 18, script, clause, run=True)
+    at = (_STATE >> 16) * 0x8000 + (_STATE & 0x7FFF)
+    state = testing.story.state_at(point)
+    state.data[:] = rom[at : at + SIZE]
+    assert state.items[sandruby] == 1
+
+
+def test_every_event_that_asks_for_an_item_gets_it(testing):
+    state = testing.story.state_at(load_points()[0])
+    asked = 0
+    for number in range(testing._maps.count):
+        for script in testing._events.on_map(testing._maps.get(number)):
+            for clause in script.clauses:
+                wanted = [
+                    command.data[1]
+                    for command in testing._events.commands(clause.event)
+                    if command.key == "itemSelect"
+                ]
+                if wanted:
+                    trial = state.copy()
+                    testing._prepare(trial, script, clause)
+                    assert all(trial.items.get(item) for item in wanted)
+                    asked += 1
+    assert asked > 10
+
+
 def test_every_used_map_has_a_way_out(testing):
     routes, maps = testing._routes, testing._maps
     for number in range(maps.count):

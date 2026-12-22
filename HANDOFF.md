@@ -7,7 +7,7 @@ Written after M5, 2026-12-21. Rewrite this file after every milestone.
 The editor paints all 383 field maps, changes map properties, tile properties and how tiles
 look, and starts the game in the user's emulator from any tile, script, battle or story
 point. A project can use a 2 MB ROM with room for more. Objects and scripts are only shown.
-The user has not played the M5 sheet yet. Nothing has been pushed, and there is no GitHub repo.
+Nothing has been pushed, and there is no GitHub repo.
 
     uv run ff4workshop edit <file> --map 44 --mode 3
     uv run ff4workshop check <rom>
@@ -62,9 +62,8 @@ The user has not played the M5 sheet yet. Nothing has been pushed, and there is 
   chest, NPC list, script and line of dialogue. Results match the original ROM, and the
   old places, which are blanked, are never read.
 - The space meter equals the exported size, and too much data is refused.
-- The user played the M3, story and M4 sheets on 2026-12-21, and every check works.
-
-**Not proven yet:** the expanded ROM, played by the user.
+- The user played the M3, story, M4 and M5 sheets on 2026-12-21. Everything works, except
+  that "A long scene" (M5) started without the SandRuby. Fixed, and still to be repeated.
 
 ## Next: M6
 
