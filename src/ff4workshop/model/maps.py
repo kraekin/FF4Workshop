@@ -119,3 +119,8 @@ class GameMap:
     can_exit: bool
     objects: tuple[MapObject, ...] = field(default=())
     properties: bytes = b""
+
+    @property
+    def high_npcs(self) -> bool:
+        """Whether NPC numbers on this map mean 256 and up."""
+        return self.number >= 256 or bool(self.properties[10] & 0x80)

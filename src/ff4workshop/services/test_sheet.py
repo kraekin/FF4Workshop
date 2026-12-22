@@ -1,0 +1,82 @@
+"""Test sheets: what to look at in the game after each milestone."""
+
+import json
+from dataclasses import dataclass
+from importlib import resources
+
+from ff4workshop.services.saves import SavedGame
+from ff4workshop.services.story import StoryPoint
+from ff4workshop.services.testing import Options, Testing
+
+STORY_SHEET = "Story points"
+
+
+@dataclass(frozen=True)
+class Check:
+    id: str
+    """Never changes, so that results stay with their check."""
+    name: str
+    expect: str
+    start: dict
+    """What to start: a tile, script, battle or story point."""
+
+    @property
+    def map(self) -> int | None:
+        place = self.start.get("tile") or self.start.get("script")
+        return place[0] if place else None
+
+
+@dataclass(frozen=True)
+class Sheet:
+    name: str
+    checks: tuple[Check, ...]
+
+
+def story_check_id(point: StoryPoint) -> str:
+    return f"story/{point.name}"
+
+
+def load_sheets(testing: Testing) -> list[Sheet]:
+    text = resources.files("ff4workshop.data").joinpath("test_sheets.json").read_text("utf-8")
+    sheets = [
+        Sheet(
+            sheet["name"],
+            tuple(Check(c["id"], c["name"], c["expect"], c["start"]) for c in sheet["checks"]),
+        )
+        for sheet in json.loads(text)["sheets"]
+    ]
+    return [*sheets, _story_sheet(testing)]
+
+
+def _story_sheet(testing: Testing) -> Sheet:
+    checks = []
+    for point in testing.story.points:
+        rows = dict(testing.summary(point))
+        expect = (
+            f"You start in {rows['Starts in']}, close to the next event: {rows['Next']}. "
+            f"The right characters are in the party:\n{rows['Party']}"
+        )
+        checks.append(Check(story_check_id(point), point.name, expect, {"story": point.name}))
+    return Sheet(STORY_SHEET, tuple(checks))
+
+
+def build(testing: Testing, check: Check, point: StoryPoint | SavedGame | None = None) -> bytes:
+    """Make the test ROM for a check."""
+    start = check.start
+    name = start.get("point") or start.get("story")
+    if name:
+        point = next(p for p in testing.story.points if p.name == name)
+    options = Options(
+        point or testing.story.points[0],
+        random_battles=start.get("random_battles", False),
+        strong_party=start.get("strong_party", False),
+    )
+    if "tile" in start:
+        return testing.on_tile(options, *start["tile"])
+    if "script" in start:
+        number, event = start["script"]
+        script, clause = testing.story.find(number, int(event, 16))
+        return testing.script(options, number, script, clause, run=start.get("run", False))
+    if "battle" in start:
+        return testing.battle(options, start["battle"], start.get("on_map"))
+    return testing.story_point(options)

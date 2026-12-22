@@ -36,6 +36,7 @@ the current milestone in [PLAN.md](PLAN.md). Read
 - The UI never handles ROM offsets. Follow the layers in PLAN.md.
 - Every edit can be undone. One brush stroke is one undo step.
 - Keep painting fast: redraw changed tiles, not the whole map.
+- Packaged builds are always one single `.exe`: `uv run python tools/build_app.py`.
 - Do not add a dependency without a clear need. Mention it to the user.
 - Code from `D:\RomHacking\SNES\ff5` may be reused. It was written by another AI model, so
   read it fully, check that it suits FF4, and add tests before relying on it. Do not edit
@@ -57,7 +58,8 @@ the current milestone in [PLAN.md](PLAN.md). Read
 - ROM tests use the ROM in the project root and skip if it is missing. Tests that can run
   without a ROM use made-up data.
 - Every codec has a round-trip test. Every milestone keeps the unedited export identical.
-- Every milestone ships a test sheet that starts each check with one click. If a feature
+- Every milestone ships a test sheet that starts each check with one click. Add it to
+  `data/test_sheets.json`. If a feature
   takes long to reach in the game, add a story point for it.
 
 ## Documents

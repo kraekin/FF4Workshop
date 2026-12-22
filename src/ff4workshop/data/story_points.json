@@ -1,0 +1,28 @@
+{
+ "points": [
+  {"name": "Start of the game", "level": 10, "events": [[36, "10"]], "before": [36, "11"],
+   "note": "In Baron castle, before talking to Cid."},
+  {"name": "Mist Cave", "level": 11, "events": [[36, "11"], [43, "12"], [45, "14"], [52, "15"]], "before": [108, "2F"]},
+  {"name": "Kaipo, first night", "level": 12, "events": [[108, "2F"], [1, "30"]], "before": [2, "39"]},
+  {"name": "Watery Pass", "level": 13, "events": [[2, "39"], [18, "51"], [111, "3B"]], "before": [84, "31"]},
+  {"name": "Octomamm", "level": 15, "events": [[84, "31"], [116, "3C"]], "before": [118, "3D"]},
+  {"name": "Antlion's Cave", "level": 16, "events": [[118, "3D"], [65, "42"], [65, "43"]], "before": [121, "45"]},
+  {"name": "Mt. Hobs", "level": 17, "events": [[121, "45"], [18, "3A"]], "before": [126, "46"]},
+  {"name": "Defending Fabul", "level": 18, "events": [[126, "46"], [127, "47"]], "before": [73, "48"]},
+  {"name": "Before Mt. Ordeals", "level": 20, "events": [[73, "48"], [76, "52"], [73, "83"]], "before": [136, "5E"]},
+  {"name": "Milon", "level": 22, "events": [[136, "5E"], [132, "5F"], [133, "60"]], "before": [135, "61"]},
+  {"name": "Baron as a Paladin", "level": 24, "events": [[135, "61"], [135, "63"], [135, "62"], [136, "64"]], "before": [11, "21"]},
+  {"name": "Kainazzo", "level": 26, "events": [[11, "21"], [0, "1F"], [42, "1A"]], "before": [44, "1B"]},
+  {"name": "Toroia and the Dark Elf", "level": 29, "events": [[44, "1B"]], "before": [88, "71"]},
+  {"name": "Tower of Zot", "level": 32, "events": [[88, "71"], [148, "73"], [148, "81"], [148, "74"], [88, "72"], [86, "4A"], [86, "66"]], "before": [157, "79"]},
+  {"name": "Valvalis", "level": 34, "events": [[157, "79"], [158, "7A"], [158, "82"]], "before": [159, "7C"]},
+  {"name": "Magma Key", "level": 35, "events": [[159, "7C"]], "before": [139, "84"]},
+  {"name": "Castle of Dwarves", "level": 36, "events": [[139, "84"], [139, "8B"]], "before": [265, "8C"]},
+  {"name": "Dr. Lugae", "level": 38, "events": [[265, "8C"]], "before": [296, "94"]},
+  {"name": "Edge and Rubicant", "level": 40, "events": [[296, "94"], [301, "95"], [289, "96"]], "before": [202, "9A"]},
+  {"name": "Sealed Cave", "level": 44, "events": [[202, "9A"], [172, "A1"], [172, "0E"], [171, "A2"], [287, "A5"], [265, "A6"], [274, "A7"], [324, "A8"]], "before": [345, "AF"]},
+  {"name": "The Big Whale", "level": 47, "events": [[345, "AF"], [343, "AA"], [324, "B6"], [265, "C5"]], "before": [3, "9E"]},
+  {"name": "Giant of Bab-il", "level": 52, "events": [[3, "9E"], [352, "D0"], [300, "9D"]], "before": [188, "ED"]},
+  {"name": "Final battle", "level": 65, "events": [[188, "ED"], [189, "E6"]], "before": [370, "E7"]}
+ ]
+}

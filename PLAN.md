@@ -14,7 +14,7 @@ window. All other game data has its own windows.
 | Topic | Decision |
 |---|---|
 | Supported ROM | US 1.1 only, clean, CRC32 `23084FCD`. A 512-byte copier header is stripped in memory. |
-| Technology | Python 3.12, PySide6, pytest, uv. Nuitka for packaging. |
+| Technology | Python 3.12, PySide6, pytest, uv. Nuitka for packaging, always as one single `.exe`. |
 | License | GPL-3.0-only, because we build on the GPL-3.0 disassembly's table definitions. |
 | ROM size | 1 MB by default. Each project can opt in to 2 MB. |
 | Editing model | Projects hold the edits. The source ROM is never written. |
@@ -71,7 +71,7 @@ src/ff4workshop/
   patches/   65816 source and assembled bytes for engine changes
   ui/        PySide6 windows and widgets only
 tests/       automated tests; ROM tests skip when no ROM is present
-docs/        engine notes and test sheets
+docs/        engine notes
 tools/       developer scripts
 reference/   ignored local copies of the reference repositories
 ```

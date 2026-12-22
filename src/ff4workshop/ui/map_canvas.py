@@ -1,7 +1,16 @@
 """The map view: zooming, scrolling, selecting and overlays."""
 
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QPen, QWheelEvent
+from PySide6.QtGui import (
+    QColor,
+    QContextMenuEvent,
+    QImage,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+    QWheelEvent,
+)
 from PySide6.QtWidgets import QAbstractScrollArea, QFrame, QWidget
 
 from ff4workshop.model.maps import Chest, Door, EventTrigger, MapObject, Npc
@@ -22,6 +31,8 @@ class MapCanvas(QAbstractScrollArea):
     """The tile under the mouse, or -1, -1."""
     clicked = Signal(int, int)
     double_clicked = Signal(int, int)
+    menu_wanted = Signal(int, int, QPoint)
+    """A right click on a tile, and where on the screen it was."""
     zoom_changed = Signal(int)
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -210,6 +221,10 @@ class MapCanvas(QAbstractScrollArea):
         cell = self.cell_at(event.position().toPoint())
         if event.button() == Qt.MouseButton.LeftButton and cell:
             self.double_clicked.emit(*cell)
+
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
+        if cell := self.cell_at(event.pos()):
+            self.menu_wanted.emit(*cell, event.globalPos())
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         self.hovered.emit(-1, -1)

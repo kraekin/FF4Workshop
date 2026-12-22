@@ -26,6 +26,8 @@ from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.map_canvas import ZOOMS
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
 from ff4workshop.ui.start_page import StartPage
+from ff4workshop.ui.test_menu import TestMenu
+from ff4workshop.ui.tester import Tester
 
 _ROM_FILES = "SNES ROM (*.sfc *.smc);;All files (*)"
 _PROJECT_FILES = f"FF4Workshop project (*{SUFFIX})"
@@ -38,6 +40,7 @@ class MainWindow(QMainWindow):
         self.session: Session | None = None
         self.state = WindowState("main")
         self.view = MapView()
+        self.tester = Tester(self)
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -102,9 +105,9 @@ class MainWindow(QMainWindow):
         for name in ("Monsters", "Items", "Spells", "Shops", "Characters", "Battle formations"):
             data.addAction(self._action(f"{name}..."))
         data.setToolTipsVisible(True)
-        test = self.menuBar().addMenu("&Test")
-        test.addAction(self._action("Test here"))
-        test.setToolTipsVisible(True)
+        self.tests = TestMenu(self, self.tester, self.view)
+        self.menuBar().addMenu(self.tests)
+        self._needs_rom += self.tests.actions()
         about = self.menuBar().addMenu("&Help")
         about.addAction(self._action("&About FF4Workshop", self._about, rom=False))
 
@@ -191,10 +194,16 @@ class MainWindow(QMainWindow):
     def _build_status(self) -> None:
         self.position = QLabel()
         self.space = QLabel()
-        for label in (self.position, self.space):
+        self.testing_as = QLabel()
+        for label in (self.position, self.testing_as, self.space):
             label.setContentsMargins(M, 0, M, 0)
+        self.tester.changed.connect(self._update)
+        self.tester.started.connect(
+            lambda name: self.statusBar().showMessage(f"Test started: {name}", 5000)
+        )
         self.statusBar().setSizeGripEnabled(False)
         self.statusBar().addWidget(self.position, 1)
+        self.statusBar().addPermanentWidget(self.testing_as)
         self.statusBar().addPermanentWidget(self.space)
 
     # State
@@ -212,6 +221,7 @@ class MainWindow(QMainWindow):
         name = "FF4Workshop"
         if ready:
             name = f"{self.session.project.name}[*] - {name}"
+            self.testing_as.setText(f"Tests start at: {self.tester.point.name}")
             report = space_report(self.session)
             self.space.setText(f"Room for maps: {report[0].free:,} bytes")
             lines = "\n".join(f"{use.name}: {use.free:,} bytes" for use in report)
@@ -250,6 +260,8 @@ class MainWindow(QMainWindow):
         self.session = session
         self.state.set_value("last", str(path.resolve()))
         self.view.load(session)
+        self.tests.close_windows()
+        self.tester.load(self.view.maps, self.view.events)
         self.pages.setCurrentWidget(self.view)
         number = first_map if first_map is not None else self.state.value("map", 0, int)
         self.view.open_map(number if 0 <= number < self.view.maps.count else 0)
@@ -344,6 +356,7 @@ class MainWindow(QMainWindow):
         if not self._may_close():
             event.ignore()
             return
+        self.tests.close_windows()
         self.state.save(self, self.view.splitters)
         event.accept()
 

@@ -1,0 +1,300 @@
+"""The part of the game's memory that a save keeps: party, items, switches and position.
+
+The rules for joining, leaving and gaining levels follow the game's own code, so that a
+test party is one the game could have made. Addresses are explained in the engine notes.
+"""
+
+from collections.abc import Iterable
+
+from ff4workshop.errors import DataError
+from ff4workshop.model.maps import Facing
+from ff4workshop.project.session import Session
+from ff4workshop.rom.address import to_offset
+
+BASE = 0x1000
+SIZE = 0x800
+FIELD_MAP = 3
+_SLOT = 0x40
+_SLOTS = 5
+_AWAY = 0x1140
+_EVENT_SWITCHES = 0x1280
+_CHEST_SWITCHES = 0x12A0
+_NPC_SWITCHES = 0x12E0
+_ITEMS = 0x1440
+_ITEM_SLOTS = 48
+_NAMES = 0x1500
+_SPELLS = 0x1560
+_SPELL_LIST = 24
+_GP = 0x16A0
+_STACK_END = 0x172C
+_STACK = 0x172E
+_STACK_LIMIT = 0xC0
+_LEADER = 0x1703
+_LOADED = 0x17FB
+_MARKER = 0x17FE
+_AMMO = range(0x54, 0x60)
+
+# Engine tables in the program code of the 1.1 ROM.
+_JOINS = to_offset(0x00E69A)
+_LEAVES = to_offset(0x00E71D)
+_LEVEL_POINTERS = 0x0FB500
+_SPELL_LISTS = to_offset(0x13FDDD)
+_ADULT_RYDIA = 0x11
+_NO_NEW_EQUIPMENT = 0x0C
+
+
+class GameState:
+    def __init__(self, session: Session, data: bytes | None = None) -> None:
+        self._session = session
+        if data is not None and len(data) != SIZE:
+            raise DataError("A saved game must be 2,048 bytes")
+        self.data = bytearray(data or SIZE)
+        self.high_npcs = False
+        """True when NPC numbers mean 256 and up, which depends on the current map."""
+
+    @classmethod
+    def new_game(cls, session: Session) -> "GameState":
+        """What the game sets up for a new game, before the first event."""
+        state = cls(session)
+        names = session.entries("characterNames")
+        state._write(_NAMES, b"".join(names[i] for i in range(len(names))))
+        state._write(_EVENT_SWITCHES, session.entries("initEventSwitch")[0][:0x20])
+        state._write(_NPC_SWITCHES, session.entries("initNPCSwitch")[0][:0x40])
+        state._write(0x149C, bytes((0xFE, 1, 0xFF, 1)))
+        # Window colour, battle speed, message speed, and the usual buttons.
+        state._write(0x16AA, bytes((0, 0x30, 2, 2, 0, 1, 2, 0, 0)))
+        initial = session.entries("spellListInitial")
+        for index in range(len(initial)):
+            spells = initial[index].split(b"\xff")[0]
+            state._write(_SPELLS + index * _SPELL_LIST, spells[:_SPELL_LIST])
+        state._write(_MARKER, bytes((0xE4, 0x1B)))
+        state.data[_LOADED - BASE] = 1
+        return state
+
+    def copy(self) -> "GameState":
+        result = GameState(self._session, bytes(self.data))
+        result.high_npcs = self.high_npcs
+        return result
+
+    # Memory
+
+    def _write(self, address: int, data: bytes) -> None:
+        self.data[address - BASE : address - BASE + len(data)] = data
+
+    def _get(self, address: int, size: int = 1) -> int:
+        return int.from_bytes(self.data[address - BASE : address - BASE + size], "little")
+
+    def _set(self, address: int, value: int, size: int = 1) -> None:
+        self._write(address, value.to_bytes(size, "little"))
+
+    def _set_bit(self, address: int, number: int, on: bool) -> None:
+        at, bit = address - BASE + (number >> 3), 1 << (number & 7)
+        self.data[at] = self.data[at] | bit if on else self.data[at] & ~bit
+
+    def _bit(self, address: int, number: int) -> bool:
+        return bool(self.data[address - BASE + (number >> 3)] >> (number & 7) & 1)
+
+    # Switches
+
+    def switch(self, number: int) -> bool:
+        return self._bit(_EVENT_SWITCHES, number)
+
+    def set_switch(self, number: int, on: bool) -> None:
+        self._set_bit(_EVENT_SWITCHES, number, on)
+
+    def npc_shown(self, number: int) -> bool:
+        return self._bit(_NPC_SWITCHES, number)
+
+    def show_npc(self, number: int, on: bool) -> None:
+        self._set_bit(_NPC_SWITCHES, number, on)
+
+    def chest_opened(self, number: int) -> bool:
+        return self._bit(_CHEST_SWITCHES, number)
+
+    # Items and spells
+
+    @property
+    def items(self) -> dict[int, int]:
+        found = {}
+        for at in range(_ITEMS, _ITEMS + _ITEM_SLOTS * 2, 2):
+            if item := self._get(at):
+                found[item] = found.get(item, 0) + self._get(at + 1)
+        return found
+
+    def give_item(self, item: int, count: int | None = None) -> None:
+        """Without a count, give as many as the game does: ten arrows, or one of the rest."""
+        count = count or (10 if item in _AMMO else 1)
+        slots = range(_ITEMS, _ITEMS + _ITEM_SLOTS * 2, 2)
+        free = [at for at in slots if self._get(at) == item and self._get(at + 1) < 99]
+        free += [at for at in slots if not self._get(at)]
+        if free:
+            self._set(free[0], item)
+            self._set(free[0] + 1, min(99, self._get(free[0] + 1) + count))
+
+    def take_item(self, item: int) -> None:
+        for at in range(_ITEMS, _ITEMS + _ITEM_SLOTS * 2, 2):
+            if self._get(at) == item:
+                self._set(at, 0, 2)
+                return
+
+    def give_spell(self, spell_list: int, spell: int) -> None:
+        start = _SPELLS + spell_list * _SPELL_LIST
+        for at in range(start, start + _SPELL_LIST):
+            if self._get(at) in (0, spell):
+                self._set(at, spell)
+                return
+
+    @property
+    def gp(self) -> int:
+        return self._get(_GP, 3)
+
+    @gp.setter
+    def gp(self, value: int) -> None:
+        self._set(_GP, min(max(value, 0), 9_999_999), 3)
+
+    # Party
+
+    def _slots(self) -> Iterable[int]:
+        return range(BASE, BASE + _SLOTS * _SLOT, _SLOT)
+
+    @property
+    def party(self) -> list[int]:
+        """Who is in the party, as the numbers events use. Zero is an empty place."""
+        return [self._get(slot) & 0x1F for slot in self._slots()]
+
+    def levels(self) -> list[int]:
+        return [self._get(slot + 2) for slot in self._slots() if self._get(slot) & 0x1F]
+
+    def join(self, who: int) -> None:
+        slot = next((slot for slot in self._slots() if not self._get(slot)), None)
+        if slot is None:
+            raise DataError("The party is already full")
+        source = self._session.rom.data[_JOINS + who - 1]
+        if source & 0x80:
+            away = _AWAY + (source & 0x7F) * _SLOT
+            self._write(slot, self.data[away - BASE : away - BASE + _SLOT])
+            self._write(away, bytes(_SLOT))
+            self._set(slot, self._get(slot) & 0xE0 | who)
+            if who == _ADULT_RYDIA:
+                self._set(slot + 1, 0x0B)
+            self._heal(slot)
+        else:
+            record = self._session.entries("CharProp")[source]
+            self._write(slot, record[:0x14])
+            self._write(slot + 0x2D, record[0x14:0x17])
+            self._write(slot + 0x37, record[0x17:0x20])
+        if who != _NO_NEW_EQUIPMENT:
+            self._write(slot + 0x30, self._session.entries("CharInitEquip")[who - 1])
+
+    def leave(self, who: int) -> None:
+        for slot in self._slots():
+            if self._get(slot) & 0x1F != who:
+                continue
+            target = self._session.rom.data[_LEAVES + who - 1]
+            if not target & 0x80:
+                away = _AWAY + target * _SLOT
+                self._write(away, self.data[slot - BASE : slot - BASE + _SLOT])
+                self._write(away + 3, bytes(4))
+            self._set(slot, 0)
+            return
+
+    def _heal(self, slot: int) -> None:
+        self._set(slot + 7, self._get(slot + 9, 2), 2)
+        self._set(slot + 11, self._get(slot + 13, 2), 2)
+
+    def set_leader(self) -> None:
+        """Lead with the first character, as the game does when the leader has gone."""
+        used = [i for i, who in enumerate(self.party) if who]
+        if used and self._get(_LEADER) not in used:
+            self._set(_LEADER, used[0])
+
+    def lead_with(self, who: int) -> None:
+        if who in self.party:
+            self._set(_LEADER, self.party.index(who))
+
+    def raise_to_level(self, level: int) -> None:
+        """Bring everyone below a level up to it, with average gains."""
+        for slot in self._slots():
+            if not self._get(slot):
+                continue
+            while self._get(slot + 2) < min(level, 70):
+                self._level_up(slot)
+            self._heal(slot)
+
+    def _level_up(self, slot: int) -> None:
+        rom = self._session.rom.data
+        who, level = self._get(slot) & 0x1F, self._get(slot + 2)
+        pointer = to_offset(_LEVEL_POINTERS) + (who - 1) * 2
+        table = to_offset(_LEVEL_POINTERS & 0xFF0000 | rom[pointer + 1] << 8 | rom[pointer])
+        stats, hp, mp, low, high = rom[table + (level - 1) * 5 : table + level * 5]
+        needed = self._get(slot + 0x3D, 3) + (low | high << 8 | mp >> 5 << 16)
+        self._set(slot + 0x3D, needed, 3)
+        self._set(slot + 0x37, max(needed, self._get(slot + 0x37, 3)), 3)
+        self._set(slot + 2, level + 1)
+        gain = stats & 7
+        for i in range(5):
+            if stats & 0x80 >> i:
+                now = self._get(slot + 0x0F + i)
+                now = max(1, now - 1) if gain == 7 else min(99, now + gain)
+                self._set(slot + 0x0F + i, now)
+        for at, most, amount in ((slot + 9, 9999, hp), (slot + 13, 999, mp & 0x1F)):
+            self._set(at, min(most, self._get(at, 2) + amount + amount // 16), 2)
+        self._learn(self._get(slot + 1) & 0x0F, level + 1)
+
+    def _learn(self, job: int, level: int) -> None:
+        lists = self._session.rom.data[_SPELL_LISTS + job * 3 :][:3]
+        for kind, number in enumerate(lists):
+            if number == 0xFF:
+                continue
+            learned = self._session.entries("spellListLearned")[number]
+            for at in range(0, len(learned) - 1, 2):
+                if learned[at] == 0xFF:
+                    break
+                if learned[at] == level and _spell_kind(learned[at + 1]) == kind:
+                    self.give_spell(number, learned[at + 1])
+
+    def make_strong(self) -> None:
+        for slot in self._slots():
+            if self._get(slot):
+                self._set(slot + 9, 9999, 2)
+                self._set(slot + 13, 999, 2)
+                self._write(slot + 0x0F, bytes([99] * 5))
+                self._heal(slot)
+
+    # Position
+
+    @property
+    def map(self) -> int | None:
+        """The field map the party is on, or None for a world map."""
+        if self._get(0x1700) != FIELD_MAP:
+            return None
+        return self._get(0x1702) + (256 if self._get(0x1701) else 0)
+
+    @property
+    def position(self) -> tuple[int, int]:
+        return self._get(0x1706), self._get(0x1707)
+
+    def place(
+        self,
+        number: int,
+        x: int,
+        y: int,
+        facing: Facing = Facing.DOWN,
+        way_out: Iterable[tuple[int, int, int]] = (),
+    ) -> None:
+        """Stand on a tile. The way out lists the maps to return to, outermost first."""
+        self._write(0x1700, bytes((FIELD_MAP, number >> 8, number & 0xFF)))
+        # On foot.
+        self._set(0x1704, 0)
+        self._write(0x1705, bytes((facing.value, x, y)))
+        steps = b"".join(bytes(step) for step in way_out)[-(_STACK_LIMIT - 3) :]
+        self._write(_STACK, steps.ljust(_STACK_LIMIT, b"\0"))
+        self._set(_STACK_END, len(steps), 2)
+        self.set_leader()
+
+
+def _spell_kind(spell: int) -> int:
+    """White, black or summoning, as the game divides them."""
+    if spell < 0x19:
+        return 0
+    return 2 if 0x31 <= spell < 0x42 else 1

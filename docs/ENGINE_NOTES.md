@@ -182,18 +182,67 @@ of a plain count. (ROM, code)
   chests, NPC switches, inventory, spells, map, position and vehicles. (Code)
 - The checksum is at slot offset `$7FC`, and the marker `$1BE4` at `$7FE`. (Code)
 - After loading a save the game goes straight to loading the current map. New game instead
-  calls the event runner with a chosen event number. Both are what "Test here" needs. (Code)
+  calls the event runner with a chosen event number. (Code)
+- The checksum adds 2,042 overlapping words: each step reads the word one byte further on,
+  and the carry goes into the next addition. (Code, compared with the game's routine)
+
+**Addresses for the test start**, all found as bytes in the 1.1 ROM and run in the
+processor simulator in `tests/cpu.py`:
+
+| Address | What |
+|---|---|
+| `$00:803D` | `jsr` to the title screen |
+| `$00:8040` | `jsl` to the load menu. A non-zero `$17FB` afterwards means "saved game". |
+| `$00:80AF` | Main loop on maps |
+| `$00:80B4` | `jsl $15:CA23` in the main loop, where the test start adds its event |
+| `$00:DF63` | Run event A. Needs `$B1` = 1 and `$AB` = 0, and `$B1` = 0 afterwards. |
+| `$00:FFBF` | An `rtl` in bank 0, for calling near routines from another bank |
+| `$01:801C` | Use the button settings |
+| `$03:8006` | Work out the equipment stats of the character in place A |
+| `$04:8004` | Send the command at `$1E00` to the sound program |
+
+After loading, the menu also sets `$1A5F` = `$1BE4`, copies `$16AE`-`$16B2` to `$1A37`-`$1A3B`,
+clears `$1A3C`, `$1B8A` and `$1B9A`, sets `$1BA5` = `$FFD8`, and sends stereo or mono
+(`$1E00` = `$90`, `$1E01` = `$16B6` and 1). (Code)
 
 | RAM | Meaning |
 |---|---|
 | `$1700` | 0 overworld, 1 underground, 2 moon, 3 field map |
-| `$1701` | World, or high bit of the map number |
+| `$1701` | On a world map 0, 1 or 2. On a field map 0 or 1, the high bit of the map number. |
 | `$1702` | Map number |
 | `$1705` | Facing: 0 up, 1 right, 2 down, 3 left |
 | `$1706`, `$1707` | X, Y |
+| `$1000` | Party: 5 characters of 64 bytes |
+| `$1140` | Characters who have left: 5 of 64 bytes |
+| `$1440` | 48 pairs of item and count |
+| `$1500` | Character names |
+| `$1560` | 13 spell lists of 24 bytes |
+| `$16A0` | GP, 3 bytes |
+| `$1703` | Place of the party member who is shown |
+| `$1704` | Vehicle, 0 on foot |
+| `$172C` | Length in bytes of the way back |
+| `$172E` | The way back: map (or `$FB` + world), X (with facing in bits 6-7), Y |
+| `$17FB` | Not zero in a saved game |
 | `$1280` | Event switches |
 | `$12A0` | Chest switches |
 | `$12E0` | NPC switches |
+
+Exit tiles go to the last entry of the way back, so a test start must fill it. (Code)
+
+## Party
+
+- Event command `$E7 n` adds character n in the first empty place. The table at `$00:E69A`
+  gives a starting record, or with bit 7 set, the place where they were stored. (Code)
+- `$E8 n` removes them. The table at `$00:E71D` gives the place to store them, or bit 7 for
+  "gone for good". (Code)
+- Joining gives new equipment to everyone except character 12, Tellah's third time. Adult
+  Rydia (17) also gets class 11. (Code)
+- Levels: 21 pointers at `$0F:B500`, five bytes for each level. Byte 0: which stats grow
+  (bits 7-3) and by how much (bits 2-0, 7 means minus 1). Byte 1: HP. Byte 2: MP in bits
+  0-4. Bytes 3-4 with bits 5-7 of byte 2: experience needed. HP and MP also get a random
+  extra of up to an eighth. (Code)
+- `$13:FDDD` lists the white, black and summon spell list of each class, or `$FF`. (Code)
+- Setting both battle probability tables to zero stops random battles. (Code)
 
 ## References
 

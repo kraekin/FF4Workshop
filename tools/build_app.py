@@ -1,4 +1,4 @@
-"""Build the packaged Windows app into build/launch.dist.
+"""Build the packaged Windows app as one file, build/FF4Workshop.exe.
 
 Run with: uv run python tools/build_app.py
 Needs a C compiler. Visual Studio 2022 with the C++ tools works.
@@ -19,7 +19,7 @@ def main() -> int:
         sys.executable,
         "-m",
         "nuitka",
-        "--mode=standalone",
+        "--mode=onefile",
         "--enable-plugin=pyside6",
         "--include-package-data=ff4workshop",
         "--windows-console-mode=attach",

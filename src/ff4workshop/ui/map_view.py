@@ -1,6 +1,6 @@
 """The map editing area: map list, canvas, script drawer and the two right panels."""
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtWidgets import QSplitter, QVBoxLayout, QWidget
 
 from ff4workshop.model.maps import EventTrigger, MapObject, Npc
@@ -21,6 +21,8 @@ TILES, OBJECTS, EVENTS = range(3)
 class MapView(QWidget):
     map_opened = Signal(int)
     status = Signal(str)
+    menu_wanted = Signal(int, int, QPoint)
+    test_script = Signal(object, object, bool)
 
     def __init__(self) -> None:
         super().__init__()
@@ -28,6 +30,8 @@ class MapView(QWidget):
         self.events: Events | None = None
         self.scene: Scene | None = None
         self.mode = TILES
+        self.last_cell: tuple[int, int] | None = None
+        """The tile that was clicked last on this map."""
         self.list = MapList()
         self.canvas = MapCanvas()
         self.drawer = ScriptDrawer()
@@ -73,6 +77,8 @@ class MapView(QWidget):
         self.top.objects.picked.connect(self._show_object)
         self.top.scripts.picked.connect(self._show_script)
         self.drawer.picked.connect(self._show_step)
+        self.drawer.test_wanted.connect(self.test_script)
+        self.canvas.menu_wanted.connect(self._menu_wanted)
         self.details.follow.connect(self.go_to)
 
     # Opening
@@ -88,6 +94,7 @@ class MapView(QWidget):
             return
         game_map = self.maps.get(number)
         self.scene = Scene(self.maps, game_map)
+        self.last_cell = None
         if game_map.layer1 is None:
             message = "This map number has no layout. The game never uses it."
             self.canvas.set_scene(None, message)
@@ -104,6 +111,7 @@ class MapView(QWidget):
 
     def go_to(self, number: int, x: int, y: int) -> None:
         self.open_map(number)
+        self.last_cell = (x, y)
         self.canvas.select_cell(x, y)
         self.canvas.show_cell(x, y)
 
@@ -132,6 +140,7 @@ class MapView(QWidget):
         return sorted(found, key=lambda item: isinstance(item, Npc) and not item.visible_at_start)
 
     def _cell_clicked(self, x: int, y: int) -> None:
+        self.last_cell = (x, y)
         if self.mode == TILES:
             self._show_tile(self.scene.map.layer1[y * CELLS + x])
             self.canvas.select_cell(x, y)
@@ -144,6 +153,12 @@ class MapView(QWidget):
         current = self.canvas.selected_object
         at = found.index(current) + 1 if current in found else 0
         self._show_object(found[at % len(found)])
+
+    def _menu_wanted(self, x: int, y: int, place: QPoint) -> None:
+        self.last_cell = (x, y)
+        if self.mode == TILES:
+            self._cell_clicked(x, y)
+        self.menu_wanted.emit(x, y, place)
 
     def _cell_double_clicked(self, x: int, y: int) -> None:
         for item in self._objects_at(x, y):

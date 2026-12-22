@@ -1,0 +1,42 @@
+{
+ "sheets": [
+  {"name": "M3: Test here", "checks": [
+   {"id": "m3/town", "name": "Start in a town",
+    "expect": "You stand in the town of Baron at 11, 20 with the town music. The map looks like it does in the editor. You can walk around, talk to people and open the menu.",
+    "start": {"point": "Baron as a Paladin", "tile": [0, 11, 20]}},
+   {"id": "m3/exit", "name": "Leave the town",
+    "expect": "Walk down and out of Baron. You come out on the overworld next to the town, and you can walk back in.",
+    "start": {"point": "Baron as a Paladin", "tile": [0, 11, 26]}},
+   {"id": "m3/cave", "name": "Start in a cave without random battles",
+    "expect": "You stand in the Misty Cave. Walk around for a minute: no battles start, except the event at the cave's end.",
+    "start": {"point": "Mist Cave", "tile": [108, 15, 10]}},
+   {"id": "m3/random", "name": "Random battles switched on",
+    "expect": "The same cave, but now random battles start as usual.",
+    "start": {"point": "Mist Cave", "tile": [108, 15, 10], "random_battles": true}},
+   {"id": "m3/underground", "name": "Start underground",
+    "expect": "You stand in the throne room of the Castle of Dwarves. The map and the characters look right.",
+    "start": {"point": "Dr. Lugae", "tile": [265, 8, 11]}},
+   {"id": "m3/moon", "name": "Start on the moon",
+    "expect": "You stand in the Lunar's Lair. The way out leads to the surface of the moon.",
+    "start": {"point": "Giant of Bab-il", "tile": [352, 16, 27]}},
+   {"id": "m3/beside", "name": "Start beside a character",
+    "expect": "You stand next to Kain in Baron Castle. Talk to him: he asks what is wrong, and Cecil says he is sorry.",
+    "start": {"point": "Start of the game", "script": [43, "12"]}},
+   {"id": "m3/run", "name": "Run an event at once",
+    "expect": "Kain and Cecil talk as soon as the map appears. Afterwards you can walk.",
+    "start": {"point": "Start of the game", "script": [43, "12"], "run": true}},
+   {"id": "m3/boss", "name": "An event with a boss",
+    "expect": "The voice in the mist speaks, and the battle with the Mist Dragon starts. After you win, the scene ends and you can walk.",
+    "start": {"point": "Mist Cave", "script": [108, "2F"], "run": true, "strong_party": true}},
+   {"id": "m3/battle", "name": "Start a battle",
+    "expect": "A battle against Imps starts straight away. After you win, you can walk.",
+    "start": {"point": "Mist Cave", "battle": 0, "on_map": 108}},
+   {"id": "m3/battle_high", "name": "Start a battle from the second half",
+    "expect": "A battle against Dr. Lugae starts straight away, with an underground background. The party is very strong.",
+    "start": {"point": "Dr. Lugae", "battle": 437, "on_map": 296, "strong_party": true}},
+   {"id": "m3/menu", "name": "The party is complete",
+    "expect": "Open the menu. Levels, HP, equipment, spells and items look like a normal game around level 65. Saving works at a save point.",
+    "start": {"story": "Final battle"}}
+  ]}
+ ]
+}

@@ -1,0 +1,176 @@
+"""Preparing a test: which party, where it stands, and what runs."""
+
+from dataclasses import dataclass
+from itertools import combinations
+
+from ff4workshop.errors import DataError
+from ff4workshop.model.maps import EventTrigger, Facing, GameMap, Npc
+from ff4workshop.project.session import Session
+from ff4workshop.services.events import Clause, Events, Script
+from ff4workshop.services.game_state import GameState
+from ff4workshop.services.maps import Maps
+from ff4workshop.services.routes import Routes, beside
+from ff4workshop.services.saves import SavedGame, state_from
+from ff4workshop.services.story import Story, StoryPoint, matches
+from ff4workshop.services.test_rom import TestStart, build_test_rom
+
+_HALF = 256
+
+
+@dataclass(frozen=True)
+class Options:
+    point: StoryPoint | SavedGame
+    random_battles: bool = False
+    strong_party: bool = False
+
+
+class Testing:
+    __test__ = False  # Not a pytest class.
+
+    def __init__(self, maps: Maps, events: Events) -> None:
+        self._session: Session = maps.session
+        self._maps = maps
+        self._events = events
+        self._routes = Routes(maps, events)
+        self.story = Story(maps, events)
+
+    # The three kinds of test. Each returns a finished ROM.
+
+    def on_tile(self, options: Options, number: int, x: int, y: int) -> bytes:
+        state = self._state(options)
+        self._place(state, number, x, y)
+        return self._build(options, state)
+
+    def script(
+        self, options: Options, number: int, script: Script, clause: Clause, run: bool = False
+    ) -> bytes:
+        """Start beside a script's trigger or character, with its switches set."""
+        state = self._state(options)
+        prepare(state, script, clause)
+        game_map = self._maps.get(number)
+        x, y, facing = self._stand_beside(state, game_map, script.source)
+        self._place(state, number, x, y, facing)
+        return self._build(options, state, event=clause.event if run else None)
+
+    def battle(self, options: Options, battle: int, number: int | None = None) -> bytes:
+        """Start a battle at once. The map decides the background."""
+        state = self._state(options)
+        number = self.battle_map(battle, number)
+        game_map = self._maps.get(number)
+        x, y = self._somewhere_to_stand(game_map)
+        self._place(state, number, x, y)
+        return self._build(options, state, battle=battle)
+
+    def story_point(self, options: Options) -> bytes:
+        """Start where the story point is, ready for what happens next."""
+        if isinstance(options.point, SavedGame):
+            return self._build(options, self._state(options))
+        number, event = options.point.before
+        script, clause = self.story.find(number, event)
+        state = self._state(options)
+        x, y, facing = self._stand_beside(state, self._maps.get(number), script.source)
+        prepare(state, script, clause)
+        self._place(state, number, x, y, facing)
+        return self._build(options, state)
+
+    def summary(self, point: StoryPoint | SavedGame) -> list[tuple[str, str]]:
+        """Describe a starting point in plain words."""
+        labels = self._events.labels
+        state = self._state(Options(point))
+        party = [labels.of("CharInitEquip", who - 1) for who in state.party if who]
+        levels = state.levels()
+        rows = [("Party", "\n".join(f"{a}, level {b}" for a, b in zip(party, levels, strict=True)))]
+        if isinstance(point, StoryPoint):
+            number, event = point.before
+            rows += [("Starts in", self._maps.name(number)), ("Next", self._events.name(event))]
+        elif state.map is None:
+            rows.append(("Saved in", "A world map"))
+        else:
+            rows.append(("Saved in", self._maps.name(state.map)))
+        rows.append(("GP", f"{state.gp:,}"))
+        items = [f"{labels.item(i)} x{n}" for i, n in state.items.items() if i < 0xFE]
+        rows.append(("Items", ", ".join(items) or "None"))
+        return rows
+
+    def map_name(self, number: int) -> str:
+        return self._maps.name(number)
+
+    def battle_map(self, battle: int, number: int | None) -> int:
+        """The map to fight on: the wanted one if it can have this battle."""
+        high = battle >= _HALF
+        if number is None or (number >= _HALF) != high or not self._maps.is_used(number):
+            return _HALF + 9 if high else 0
+        return number
+
+    def battles(self) -> list[str]:
+        """Every battle, named by its monsters."""
+        count = len(self._session.entries("battleProperties"))
+        return [self._events.labels.battle(index) for index in range(count)]
+
+    # Parts
+
+    def _state(self, options: Options) -> GameState:
+        if isinstance(options.point, SavedGame):
+            state = state_from(self._session, options.point)
+        else:
+            state = self.story.state_at(options.point)
+        if options.strong_party:
+            state.make_strong()
+        return state
+
+    def _place(
+        self, state: GameState, number: int, x: int, y: int, facing: Facing = Facing.DOWN
+    ) -> None:
+        if not self._maps.is_used(number):
+            raise DataError("This map has no layout, so the game cannot show it")
+        state.place(number, x, y, facing, self._routes.way_out(number))
+
+    def _stand_beside(
+        self, state: GameState, game_map: GameMap, source: EventTrigger | Npc
+    ) -> tuple[int, int, Facing]:
+        others = {
+            (npc.x, npc.y)
+            for npc in game_map.objects
+            if isinstance(npc, Npc) and state.npc_shown(npc.number)
+        }
+        return beside(self._maps, game_map, source.x, source.y, others)
+
+    def _somewhere_to_stand(self, game_map: GameMap) -> tuple[int, int]:
+        flags = self._maps.tile_flags(game_map.graphics)
+        for index, tile in enumerate(game_map.layer1):
+            if flags[tile].upper and not flags[tile].trigger:
+                return index % 32, index // 32
+        return 0, 0
+
+    def _build(
+        self,
+        options: Options,
+        state: GameState,
+        event: int | None = None,
+        battle: int | None = None,
+    ) -> bytes:
+        start = TestStart(state, event, battle, options.random_battles)
+        return build_test_rom(self._session, start)
+
+
+def prepare(state: GameState, script: Script, clause: Clause) -> None:
+    """Set the switches so that this clause is the one the game picks."""
+    for number, on in clause.conditions:
+        state.set_switch(number, on)
+    fixed = {number for number, _ in clause.conditions}
+    earlier = script.clauses[: script.clauses.index(clause)]
+    free = {number for other in earlier for number, _ in other.conditions} - fixed
+    # Change as few other switches as possible.
+    for count in range(len(free) + 1):
+        for chosen in combinations(sorted(free), count):
+            trial = state.copy()
+            for number in chosen:
+                trial.set_switch(number, not state.switch(number))
+            if not any(matches(trial, other) for other in earlier):
+                state.data[:] = trial.data
+                break
+        else:
+            continue
+        break
+    if isinstance(script.source, Npc):
+        state.show_npc(script.source.number, True)

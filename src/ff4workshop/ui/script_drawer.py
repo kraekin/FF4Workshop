@@ -2,11 +2,19 @@
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QLabel, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ff4workshop.model.maps import GameMap
-from ff4workshop.services.events import Events, Script, Step
-from ff4workshop.ui.kit import COLORS, S, mark, set_margins
+from ff4workshop.services.events import Clause, Events, Script, Step
+from ff4workshop.ui.kit import COLORS, M, S, mark, set_margins
 
 _STEP = Qt.ItemDataRole.UserRole
 _HINT = "Choose a script on the right, or click an event or character on the map."
@@ -14,6 +22,8 @@ _HINT = "Choose a script on the right, or click an event or character on the map
 
 class ScriptDrawer(QWidget):
     picked = Signal(object)
+    test_wanted = Signal(object, object, bool)
+    """A script and one of its events. True means run it at once."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -22,19 +32,56 @@ class ScriptDrawer(QWidget):
         self.tree = QTreeWidget(headerHidden=True, indentation=18, uniformRowHeights=True)
         self.tree.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
         self.tree.currentItemChanged.connect(self._changed)
+        self.beside = QPushButton("Start beside it")
+        self.run = QPushButton("Run it now")
+        self.beside.clicked.connect(lambda: self._test(False))
+        self.run.clicked.connect(lambda: self._test(True))
+        self._script: Script | None = None
+        top = set_margins(QHBoxLayout(), 0, M)
+        top.addWidget(self.title, 1)
+        top.addWidget(self.beside)
+        top.addWidget(self.run)
         layout = QVBoxLayout(self)
         set_margins(layout, 0, S)
-        layout.addWidget(self.title)
+        layout.addLayout(top)
         layout.addWidget(self.tree, 1)
+        self.clear()
 
     def clear(self) -> None:
         self.tree.clear()
         mark(self.title, role="hint").setText(_HINT)
+        self._set_script(None)
+
+    def _set_script(self, script: Script | None) -> None:
+        self._script = script if script and script.clauses else None
+        ready = self._script is not None
+        self.beside.setEnabled(ready)
+        self.run.setEnabled(ready)
+        reason = "This script has no events" if script else "Choose a script first"
+        self.beside.setToolTip(
+            "Test with the switches set for this event, standing next to it" if ready else reason
+        )
+        self.run.setToolTip(
+            "Test with this event running as soon as the map appears" if ready else reason
+        )
+
+    def current_clause(self) -> Clause | None:
+        """The event that the selected line belongs to, or the first one."""
+        if not self._script:
+            return None
+        item = self.tree.currentItem() or self.tree.topLevelItem(0)
+        while item.parent():
+            item = item.parent()
+        return self._script.clauses[self.tree.indexOfTopLevelItem(item)]
+
+    def _test(self, run: bool) -> None:
+        self.test_wanted.emit(self._script, self.current_clause(), run)
 
     def load(self, script: Script, events: Events, game_map: GameMap) -> None:
         self.tree.blockSignals(True)
         self.tree.clear()
         mark(self.title, role="heading").setText(script.name)
+        self._set_script(script)
         if not script.clauses:
             row = QTreeWidgetItem(self.tree, ["Nothing happens here."])
             row.setForeground(0, QColor(COLORS["text_dim"]))
