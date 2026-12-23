@@ -1,28 +1,26 @@
 """Where each text is used: which events, characters, maps, items and monsters."""
 
-from dataclasses import dataclass
 from operator import is_
 
 from ff4workshop.codecs.monster import unpack_monster
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
-from ff4workshop.model.data_refs import DataRef
-from ff4workshop.model.maps import Chest, GameMap, Npc, is_high, world_of
+from ff4workshop.model.maps import GameMap, Npc, world_of
 from ff4workshop.model.texts import TextRef
+from ff4workshop.services.battle_places import LISTS, BattlePlaces
 from ff4workshop.services.events import Events, Script
+from ff4workshop.services.use import Use
 
 _HALF = 256
 _FIRST_DESCRIBED_ITEM = 0xCE
 """The game only looks up a description for items from here on. (DrawItemDesc)"""
-_MOON_SCRIPTS = (range(0x15A, 0x15D), range(0x167, 0x17F))
-"""The maps where monsters use a second list of actions. (ExecBattle, $00:8757)"""
 _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",
     "triggerScript", "eventScript", "moreEvents", "mapLayouts1", "mapLayouts2",
     "worldTriggers", "mapTitle",
     "itemDescriptionIndex", "itemNames", "monsterProperties", "monsterScript", "monsterAction",
     "monsterActionMoon", "monsterName", "battleProperties", "battleGroup", "mapBattle",
-    "mapBattleProbability",
+    "mapBattleProbability", LISTS,
 )  # fmt: skip
 _BY_THE_GAME = {
     1: "Finding an item in a chest",
@@ -44,32 +42,18 @@ _SCROLLS = {0x37: "prophecyText", 0x39: "creditsText"}
 """The scenes with a text that scrolls. (Special_37 and Special_39 in special.asm)"""
 
 
-@dataclass(frozen=True)
-class Use:
-    text: str
-    place: tuple[int, int, int] | None = None
-    """The map and tile to show."""
-    event: int | None = None
-    data: DataRef | None = None
-    """An item, spell, shop or character to show."""
-
-
 class TextUses:
     def __init__(self, events: Events) -> None:
         self._events = events
         self._maps = events.maps
         self._session = events.maps.session
+        self._places = BattlePlaces(events)
         self._read_from: tuple = ()
         self._uses: dict[TextRef, dict[Use, None]] = {}
 
     def of(self, ref: TextRef) -> list[Use]:
         self._refresh()
         return list(self._uses.get(ref, ()))
-
-    def monster_lists(self) -> dict[int, set[bool]]:
-        """For each monster, whether it fights with the first list of actions, the moon's or both"""
-        self._refresh()
-        return self._monsters()
 
     def _refresh(self) -> None:
         source = tuple(self._session.entries(key) for key in _SOURCES)
@@ -82,7 +66,6 @@ class TextUses:
 
     def _look_up(self) -> None:
         self._uses = {}
-        self._fights: dict[int, set[bool]] = {}
         for number, text in _BY_THE_GAME.items():
             self._add("eventDialog1", number, Use(text))
         ran: set[int] = set()
@@ -92,7 +75,6 @@ class TextUses:
                 for script in self._events.on_map(game_map):
                     ran |= self._add_script(number, script)
                 self._add_title(number, game_map)
-                self._add_fights(number, game_map)
         for event in set(self._events.numbers) - ran:
             self._add_event(event, Use(self._events.name(event), event=event))
         self._add_descriptions()
@@ -132,8 +114,6 @@ class TextUses:
                 self._add("eventDialog1", data[1] + (_HALF if second else 0), use)
             elif command.key == "cinematic" and data[1] in _SCROLLS:
                 self._add(_SCROLLS[data[1]], 0, use)
-            elif command.key == "battle" and here is not None:
-                self._add_fight(data[1] + (_HALF if is_high(here) else 0), here)
             elif command.key == "mapDialog" and room is not None:
                 self._add("mapDialog", room, use, data[1])
             elif command.key == "npcDialog" and room is not None and data[1] < len(lines):
@@ -160,12 +140,12 @@ class TextUses:
                 except DataError:
                     continue
                 speech[table, index] = [c.data[1] for c in commands if c.key == "dialog"]
-        monsters = self._monsters()
         scripts = self._session.entries("monsterScript")
         for monster in range(len(self._session.entries("monsterProperties"))):
             record = unpack_monster(self._session.entries("monsterProperties")[monster])
             use = Use(self._events.labels.of("monsterName", monster))
-            for moon in monsters.get(monster, ()):
+            fights = self._places.battles_of(monster)
+            for moon in self._places.lists(monster) if fights else ():
                 table = "monsterActionMoon" if moon else "monsterAction"
                 for script in {record[8], record[19]}:
                     if script < len(scripts):
@@ -173,29 +153,3 @@ class TextUses:
                         for number in scripts[script][1:-1:2]:
                             for line in speech.get((table, number), ()):
                                 self._add("battleDialog", line, use)
-
-    def _add_fights(self, number: int, game_map: GameMap) -> None:
-        """The random battles of a map, and the monsters in its chests."""
-        if game_map.world is not None:
-            return
-        for item in game_map.objects:
-            if isinstance(item, Chest) and item.battle is not None:
-                self._add_fight(item.battle, number)
-        if self._session.entries("mapBattleProbability")[number][0]:
-            group = self._session.entries("mapBattle")[number][0]
-            for battle in self._session.entries("battleGroup")[group][:8]:
-                self._add_fight(battle + (_HALF if is_high(number) else 0), number)
-
-    def _add_fight(self, battle: int, number: int) -> None:
-        moon = any(number in maps for maps in _MOON_SCRIPTS)
-        self._fights.setdefault(battle, set()).add(moon)
-
-    def _monsters(self) -> dict[int, set[bool]]:
-        """For each monster, which of the two lists of actions it uses."""
-        result: dict[int, set[bool]] = {}
-        entries = self._session.entries("battleProperties")
-        for battle in range(len(entries)):
-            for monster in entries[battle][1:4]:
-                if monster != 0xFF:
-                    result.setdefault(monster, set()).update(self._fights.get(battle, {False}))
-        return result

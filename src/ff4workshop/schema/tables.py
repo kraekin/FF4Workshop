@@ -32,6 +32,8 @@ class Table:
     item_length: int | None = None
     items: tuple[tuple[int, int], ...] = ()
     terminator: int | None = None
+    most: int | None = None
+    """How many entries the game could find, if more can follow the ones in the ROM."""
     sequential: bool = False
     pointers: Pointers | None = None
     outside: bool = False
@@ -80,6 +82,7 @@ def _table(key: str, source: dict[str, Any]) -> Table:
         item_length=source.get("item_length"),
         items=tuple(tuple(item) for item in source.get("items", ())),
         terminator=source.get("terminator"),
+        most=source.get("most"),
         sequential=source.get("sequential", False),
         pointers=pointers,
         outside=source.get("outside", False),
@@ -113,6 +116,8 @@ _ADDED = (
     Table("itemRules", "Item Rules", "array", None, 0, 32, blank=b"", layout={"type": "data"}),
     Table("eventNames", "Your names of events", "array", None, 0, 512, blank=b"", layout=_NAME),
     Table("switchNames", "Your names of switches", "array", None, 0, 256, blank=b"", layout=_NAME),
+    Table("monsterLists", "Your choice of monsters' attack lists", "array", None, 0, 224,
+          blank=b"", layout=_NAME),
     Table("npcNames", "Your names of characters", "array", None, 0, 512, blank=b"", layout=_NAME),
 )  # fmt: skip
 """Events 256 and up, which need the 2 MB ROM, numbers that are in the program's code (see

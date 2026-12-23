@@ -16,8 +16,9 @@ from ff4workshop.errors import DataError
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.text_codes import page_break
 from ff4workshop.services.text_picture import TextPicture
-from ff4workshop.services.text_uses import TextUses, Use
+from ff4workshop.services.text_uses import TextUses
 from ff4workshop.services.texts import KINDS, TextKind, Texts, kind_of
+from ff4workshop.services.use import Use
 from ff4workshop.ui.kit import L, M, mark, set_margins
 from ff4workshop.ui.text_editor import InsertMenu, TextField
 from ff4workshop.ui.text_preview import TextPreview

@@ -12,6 +12,7 @@ from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
 from ff4workshop.services import records
 from ff4workshop.services.data.books import DataBooks
+from ff4workshop.services.data.forms import Entry
 from ff4workshop.services.data.levels import Growth
 from ff4workshop.services.event_editing import EventEditor
 from ff4workshop.services.events import Events
@@ -22,6 +23,7 @@ from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
 from ff4workshop.services.painting import LAYER1, Pattern, block, paint
 from ff4workshop.services.random_battles import RandomBattles
+from ff4workshop.services.sample_battles import BattleEdits
 from ff4workshop.services.texts import Texts
 from ff4workshop.services.world_battles import WorldBattles
 
@@ -174,15 +176,21 @@ class _Things:
         self.events.store(number, script, "Sample")
         return number
 
+    def fight(self, what: str, *values: Any) -> None:
+        """Change the monsters, a place or a script. See sample_battles.py."""
+        getattr(BattleEdits(self.books.fights), what)(*values)
+
     def data(self, kind: str, index: int, name: str, value: Any) -> None:
-        """Change a value of an item, spell, shop or character, by its name in the window."""
+        """Change a value of an item, monster, battle and so on, by its name in the window."""
+        self._entry(kind, index, name).set(value)
+        if self._entry(kind, index, name).get() != value:
+            raise DataError(f"{name} does not take {value}")
+
+    def _entry(self, kind: str, index: int, name: str) -> Entry:
         for section in self.books.sections(DataRef(kind, index)):
             for entry in section.entries:
                 if entry.name == name:
-                    entry.set(value)
-                    if entry.get() != value:
-                        raise DataError(f"{name} does not take {value}")
-                    return
+                    return entry
         raise DataError(f"There is no value called {name}")
 
     def spells(self, member: int, kind: int, spells: Sequence[Sequence[int]]) -> None:
@@ -241,6 +249,7 @@ _THINGS = {
         "line",
         "row",
         "data",
+        "fight",
         "spells",
         "level",
     )

@@ -530,12 +530,66 @@ code at `$03:EEF1` to `$03:F009` with new growth and new spells.
 - Two tables hold the spell lists of a class, one for the battle and one for the menu. Golbez
   has class 15, which is outside both.
 
-**Monsters:** steal always takes the first item of the monster's set, and never works when the
+**Items of monsters:** steal always takes the first item of the monster's set, and never works when the
 monster drops for certain. Drops happen in 5, 25 or 100 of 100 cases, and the item is one of
 four, in about 50, 31, 17 and 1.5 of 100.
 
 **Growth:** from level 70 on, HP, MP and experience stay as in the record of level 69, and the
 abilities come from one of 8 bytes by chance.
+
+## Monsters
+Proven from the loading code (init.asm, ai.asm, ai_cond.asm, found again by its bytes in 1.1), all
+224 records and `tests/test_battles_game.py`, which lets the game choose what monsters do.
+
+- Monster 223 has the same record as monster 0. The editor gives it its own before a change.
+- `monsterItems` has 64 sets of four items, `monsterAttackDefense` 224 sets of three numbers (also
+  used by the steps `$E9` to `$EB`) and `monsterAgility` 64 sets of a least and most speed. Many
+  monsters share them. Items come in 50, 31, 17 and 1.6 of 100 cases. Arrows come in tens.
+- Weak means double damage, with bit 7 four times. Strong means half, with bit 7 none. Bit `$40`
+  in the strong byte means that the monster is healed. (CheckWeakElem, CheckStrongElem)
+- Bug of the game: the percent of defense and magic defense is lost when a battle starts.
+- Pictures: `0x7CA00`, 256 records of 4. Byte 0: `$80` boss, `$40` character, else a size.
+  Byte 1 palette. Bytes 2 and 3: address times 8, `$70` bank after `$09`, `$80` 3 bits a pixel.
+
+**Scripts.** A monster has a script for its turn and one for when it is attacked: pairs of a list
+of conditions and a list of steps. The first pair whose conditions are all true is used.
+- Limits from the memory at `$397F` to `$405F`: 9 pairs, 4 conditions each, 60 bytes of steps,
+  and 60 bytes in one turn, where an attack takes one more.
+- When another pair becomes true, its steps begin at the first turn. After the last they repeat.
+  When attacked, all steps of a list are done at once. It needs a condition, and a monster that is
+  asleep, paralyzed, charmed, berserk or stopped does nothing.
+- Conditions: 0 status, 1 HP not above a value (`$FFFF`: hurt), 2 variable, 3 somebody is there, 4 a
+  kind of monster is there, gone or the only one, 5 battle, 6 only its kind is left, 7 last attack
+  with command and element, 8 any attack, 9 the party runs, 10 it was hurt, 11 it is alone.
+- Characters are numbered from 1 here, as in the low 5 bits of their record. The labels of the
+  disassembly for these numbers and for kinds 3 and 4 are off.
+- 247 of the 254 stored scripts are in use, so only a few shared ones can be made separate.
+- Which of the two action lists a monster needs follows only from the maps where it is fought.
+  26 monsters need just the moon's, and none needs both. ff4kster only looks at random battles, so
+  it shows the bosses on the moon with the steps of the wrong list.
+- One stray byte `$7D` follows the last script, at `0x7651F`.
+
+## Battles
+- `0x70000`, 512 records of 8. Byte 0: `$E0` in eggs, `$10` dies like a boss, `$08` attack from
+  behind, `$07` how the tile memory is shared. Bytes 1 to 3: monsters, `$FF` for none. Byte 4: how
+  many of each, 2 bits, and in the lowest who comes later (1 second, 2 both, 3 third). Byte 5: set of
+  places. Byte 6: `$01` no running, `$02` losing is allowed, `$0C` song (`$0C`: keep the song), `$10` a
+  monster is drawn as a character, `$20` runs by itself, `$40` flying, `$80` transparent. Byte 7:
+  set of cursor ways.
+- Places are 8 bytes at `0x71000`, x in the high and y in the low half. On the screen the column is
+  2 more. A boss has its own place in `monsterBossProperties`, which is used instead.
+- Tiles of the three monsters, by layout: 0: 256. 1: 256, 256. 2: 128, 128, 128. 3: 256, 128, 128.
+  4: 128, 128, 256. 5: 128, 256, 128.
+- Cursor ways at `0x73AC0`: one pair for each place. Low and high half of byte 0: down and up. High
+  and low half of byte 1: left and right. `$F` is none, and to the right it is the party.
+- The same monster twice in a record is put together at the first one. 52 battles do that.
+- Lists in the code: no gain after winning (12), no fanfare (7), no cheering (9). They cannot grow,
+  and end at a low byte of `$FF`.
+- 8 battles run by themselves. Steps have 2 bytes: `$00` spell, `$01` item, `$C0` and up a command. The
+  memory holds 6. The last two battles have a second script for Golbez. The pool is full.
+- 13 battles are for one character. Only event command `$EC` looks at this list. 3 means everybody
+  but Rydia, and the last two entries are FuSoYa and Golbez.
+- Test battles must be on a map that has the battle, or the monsters use the wrong list.
 
 ## References
 

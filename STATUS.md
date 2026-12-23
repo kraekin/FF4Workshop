@@ -1,7 +1,7 @@
 # Status
 
-**Now:** M11 is built. It has items, spells, shops, characters and the last texts.
-**Next:** M12, monsters and battles, when the user says so.
+**Now:** M12 is built. It has monsters, their scripts, battles and random battles.
+**Next:** M13, graphics and palettes, when the user says so.
 **Version:** 0.1.0, in development. The first release is 1.0, in M17.
 
 | Milestone | State |
@@ -16,6 +16,7 @@
 | M9 Dialogue and text | Done, all 9 checks pass in the game |
 | M10 Events | Done, all 9 checks pass in the game |
 | M11 Items, magic and characters | Done, waits for its test sheet |
+| M12 Monsters and battles | Done, waits for its test sheet |
 
-**Waiting on the user:** the M11 test sheet, 12 checks.
+**Waiting on the user:** the test sheets of M11 (12 checks) and M12 (14 checks).
 **Known problems:** the conditions of trigger scripts 45 and 47 can be seen but not edited.

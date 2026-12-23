@@ -139,6 +139,8 @@ class MapView(MapMouse, QWidget):
         self.drawer.test_wanted.connect(self.test_script)
         self.drawer.text_wanted.connect(self.text_wanted)
         self.bottom.map_form.text_wanted.connect(self.text_wanted)
+        for form in (self.bottom.map_form, self.bottom.world_form):
+            form.data_wanted.connect(self.data_wanted)
         self.canvas.menu_wanted.connect(self._menu_wanted)
         self.details.follow.connect(self.go_to)
         self.bottom.object_form.follow.connect(self.go_to)

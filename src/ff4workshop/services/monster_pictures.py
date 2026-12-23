@@ -1,0 +1,150 @@
+"""Drawing monsters as they look in a battle."""
+
+from dataclasses import dataclass
+
+from ff4workshop.codecs.graphics import to_rgb, unpack_palette, unpack_tiles
+from ff4workshop.project.session import Session
+
+TILE = 8
+_GRAPHICS = tuple(f"monsterGraphics{i}" for i in range(1, 6))
+_PROPERTIES = "monsterGraphicsProperties"
+_SOURCES = (
+    *_GRAPHICS, _PROPERTIES, "monsterSize", "monsterPalette", "monsterBossProperties",
+    "monsterBossMap", "characterGraphics", "characterPalette",
+)  # fmt: skip
+_BOSS, _CHARACTER, _NUMBER = 0x80, 0x40, 0x3F
+_FEW_COLOURS = 0x80
+_BANK_SIZE = 0x8000
+_BLANK, _BLANKS = 0xFF, 0xFE
+_COLOURS = 16
+CHARACTER_TILES = 64
+
+
+@dataclass(frozen=True)
+class Looks:
+    """What kind of picture a monster has, and how much memory it needs."""
+
+    columns: int
+    rows: int
+    tiles: int
+    """The room it needs in the memory for pictures, in tiles."""
+    boss: int | None = None
+    character: int | None = None
+
+
+@dataclass(frozen=True)
+class BossPlace:
+    """A boss is always at the same place, and draws from a fixed part of the memory."""
+
+    x: int
+    y: int
+    second_half: bool
+    palette: int
+    alone: bool
+    """It clears everything that was drawn before it."""
+
+
+@dataclass(frozen=True)
+class Picture:
+    width: int
+    height: int
+    pixels: bytes
+    """Colour numbers, row by row. 0 is transparent."""
+    colours: tuple[tuple[int, int, int], ...]
+
+
+class MonsterPictures:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+        self._read_from: tuple = ()
+        self._pictures: dict[int, Picture] = {}
+
+    # What the game knows about a picture
+
+    def looks(self, monster: int) -> Looks:
+        entries = self._session.entries
+        first = entries(_PROPERTIES)[monster][0]
+        number = first & _NUMBER
+        if first & _BOSS:
+            columns, rows = entries("monsterSize")[entries("monsterBossProperties")[number][1] & 63]
+            used = [tile for tile in self._boss_tiles(number, columns * rows) if tile is not None]
+            return Looks(columns, rows, max(used, default=0) + 1, boss=number)
+        if first & _CHARACTER:
+            return Looks(2, 3, CHARACTER_TILES, character=number)
+        columns, rows = entries("monsterSize")[number]
+        return Looks(columns, rows, columns * rows)
+
+    def boss_place(self, number: int) -> BossPlace:
+        place, size, _, more, _ = self._session.entries("monsterBossProperties")[number]
+        return BossPlace(
+            place >> 4, place & 15, bool(size & 0x40), more >> 4 & 3, bool(size & 0x80)
+        )
+
+    def _boss_tiles(self, number: int, count: int) -> list[int | None]:
+        """The tiles of a boss, row by row. None is an empty one."""
+        data = self._session.entries("monsterBossMap")[
+            self._session.entries("monsterBossProperties")[number][4]
+        ]
+        result: list[int | None] = []
+        at = 0
+        while len(result) < count and at < len(data):
+            if data[at] == _BLANKS:
+                result += [None] * data[at + 1]
+                at += 1
+            else:
+                result.append(None if data[at] == _BLANK else data[at])
+            at += 1
+        return (result + [None] * count)[:count]
+
+    # Drawing
+
+    def get(self, monster: int) -> Picture:
+        source = tuple(map(self._session.entries, _SOURCES))
+        if any(a is not b for a, b in zip(source, self._read_from, strict=False)) or not source:
+            self._pictures.clear()
+        self._read_from = source
+        if monster not in self._pictures:
+            self._pictures[monster] = self._draw(monster)
+        return self._pictures[monster]
+
+    def _draw(self, monster: int) -> Picture:
+        entries, looks = self._session.entries, self.looks(monster)
+        _, palette, low, high = entries(_PROPERTIES)[monster]
+        count = looks.columns * looks.rows
+        if looks.character is not None:
+            tiles = unpack_tiles(entries("characterGraphics")[looks.character], 4)
+            colours = entries("characterPalette")[palette]
+            order: list[int | None] = list(range(count))
+        else:
+            depth = 3 if high & _FEW_COLOURS else 4
+            start = (low | (high & 0x0F) << 8) * 8
+            size = looks.tiles * depth * 8
+            tiles = unpack_tiles(self._bank(high >> 4 & 7)[start : start + size], depth)
+            order = list(range(count))
+            if looks.boss is not None:
+                order = self._boss_tiles(looks.boss, count)
+                palette = entries("monsterBossProperties")[looks.boss][2]
+            colours = entries("monsterPalette")[palette]
+            if depth == 4 and palette + 1 < len(entries("monsterPalette")):
+                colours += entries("monsterPalette")[palette + 1]
+        rgb = [to_rgb(colour) for colour in unpack_palette(colours)][:_COLOURS]
+        rgb += [(0, 0, 0)] * (_COLOURS - len(rgb))
+        width, height = looks.columns * TILE, looks.rows * TILE
+        pixels = bytearray(width * height)
+        for place, tile in enumerate(order):
+            if tile is None or (tile + 1) * 64 > len(tiles):
+                continue
+            left, top = place % looks.columns * TILE, place // looks.columns * TILE
+            for row in range(TILE):
+                line = tiles[tile * 64 + row * TILE : tile * 64 + (row + 1) * TILE]
+                at = (top + row) * width + left
+                pixels[at : at + TILE] = line
+        return Picture(width, height, bytes(pixels), tuple(rgb))
+
+    def _bank(self, number: int) -> bytes:
+        """The graphics in one bank, with filler where they do not begin at its start."""
+        if number >= len(_GRAPHICS):
+            return b""
+        table = self._session.table(_GRAPHICS[number])
+        data = b"".join(self._session.entries(table.key).blocks)
+        return bytes(table.offset % _BANK_SIZE) + data

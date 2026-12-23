@@ -105,6 +105,8 @@ def split(rom: bytes, table: Table) -> Entries:
         raise DataError(f"{table.name} is not stored in the ROM")
     data = rom[table.offset : table.end]
     starts = _starts(rom, table)
+    if table.most is not None:
+        return _with_spare(data, starts, table)
     if len(starts) != table.count:
         raise DataError(f"{table.name}: found {len(starts)} entries, expected {table.count}")
     inside = [start for start in starts if 0 <= start <= len(data)]
@@ -126,6 +128,25 @@ def split(rom: bytes, table: Table) -> Entries:
     return Entries(tuple(blocks), refs, lead, outside)
 
 
+def _with_spare(data: bytes, starts: list[int], table: Table) -> Entries:
+    """Entries that follow each other, and then empty ones that are not in the ROM yet."""
+    if len(starts) > table.most:
+        raise DataError(f"{table.name}: found {len(starts)} entries, the most is {table.most}")
+    blocks = [data[a:b] for a, b in zip(starts, [*starts[1:], len(data)], strict=True)]
+    blocks += [b""] * (table.most - len(blocks))
+    return Entries(tuple(blocks), tuple(range(len(blocks))))
+
+
+def without_gaps(table: Table, entries: Entries) -> Entries:
+    """The entries as they are stored. An empty one before others still needs its end."""
+    if table.most is None:
+        return entries
+    last = max((i for i, block in enumerate(entries.blocks) if block), default=-1)
+    end = bytes((table.terminator,))
+    blocks = [block or (end if i < last else b"") for i, block in enumerate(entries.blocks)]
+    return replace(entries, blocks=tuple(blocks))
+
+
 def join(table: Table, entries: Entries, offset: int | None = None) -> tuple[bytes, bytes]:
     """Return the table's data and its pointers, for a table placed at offset."""
     offset = table.offset if offset is None else offset
@@ -139,6 +160,7 @@ def join(table: Table, entries: Entries, offset: int | None = None) -> tuple[byt
                 raise DataError(f"{table.name}: entry {index} must stay {length} bytes")
     if table.kind != "array" and len(entries[0]) != table.length:
         raise DataError(f"{table.name} must stay {table.length} bytes")
+    entries = without_gaps(table, entries)
     data = bytearray(entries.lead)
     positions = []
     for block in entries.blocks:

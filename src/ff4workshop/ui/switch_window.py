@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 from ff4workshop.errors import WorkshopError
 from ff4workshop.services.event_editing import NAME_LENGTH
 from ff4workshop.services.switch_list import CHARACTERS, EVENTS, SCOPES, SWITCHES, SwitchList
-from ff4workshop.services.text_uses import Use
+from ff4workshop.services.use import Use
 from ff4workshop.ui.kit import COLORS, XL, L, M, WindowState, mark, set_margins
 
 _DATA = Qt.ItemDataRole.UserRole

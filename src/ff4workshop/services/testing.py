@@ -8,6 +8,7 @@ from ff4workshop.model.maps import EventTrigger, Facing, GameMap, Npc, is_high, 
 from ff4workshop.model.texts import TextRef
 from ff4workshop.project.document import Project
 from ff4workshop.project.session import Session
+from ff4workshop.services.battle_places import BattlePlaces
 from ff4workshop.services.events import Clause, Events, Script
 from ff4workshop.services.game_state import GameState
 from ff4workshop.services.maps import Maps
@@ -36,6 +37,7 @@ class Testing:
         self._events = events
         self._routes = Routes(maps, events)
         self.story = Story(maps, events)
+        self._places = BattlePlaces(events)
 
     @property
     def session(self) -> Session:
@@ -146,7 +148,13 @@ class Testing:
         return self._maps.name(number)
 
     def battle_map(self, battle: int, number: int | None) -> int:
-        """The map to fight on: the wanted one if it can have this battle."""
+        """The map to fight on: one where the battle happens, or else the wanted one.
+
+        It decides the background, and which of their attack lists the monsters use.
+        """
+        found = [other for other in self._places.maps_of(battle) if world_of(other) is None]
+        if found:
+            return number if number in found else found[0]
         high = battle >= _HALF
         fits = number is not None and world_of(number) is None and is_high(number) == high
         if not fits or not self._maps.is_used(number):

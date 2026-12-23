@@ -5,7 +5,22 @@ from operator import is_not
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QWidget
 
-from ff4workshop.model.data_refs import ATTACK, COMMAND, ITEM, MEMBER, RULE, SHOP, SPELL, DataRef
+from ff4workshop.model.data_refs import (
+    ATTACK,
+    AUTO,
+    BATTLE,
+    COMMAND,
+    GROUP,
+    ITEM,
+    MEMBER,
+    MONSTER,
+    RULE,
+    SHOP,
+    SOLO,
+    SPELL,
+    WORLD_GROUP,
+    DataRef,
+)
 from ff4workshop.services.data.books import DataBooks
 from ff4workshop.ui.data_window import DataWindow, Kind
 from ff4workshop.ui.map_view import MapView
@@ -14,14 +29,19 @@ ITEMS = Kind("items", "Items", (ITEM, RULE))
 SPELLS = Kind("spells", "Spells and commands", (SPELL, ATTACK, COMMAND))
 SHOPS = Kind("shops", "Shops", (SHOP,))
 CHARACTERS = Kind("characters", "Characters", (MEMBER,))
-_NAMES = ("itemNames", "spellNames")
-KINDS = (ITEMS, SPELLS, SHOPS, CHARACTERS)
+MONSTERS = Kind("monsters", "Monsters", (MONSTER,))
+BATTLES = Kind("battles", "Battles", (BATTLE, GROUP, WORLD_GROUP, AUTO, SOLO))
+_NAMES = (
+    "itemNames", "spellNames", "monsterName", "battleProperties", "battleGroup", "battleGroupWorld",
+)  # fmt: skip
+KINDS = (ITEMS, SPELLS, SHOPS, CHARACTERS, MONSTERS, BATTLES)
 
 
 class DataTool(QObject):
     edited = Signal()
     follow = Signal(int, int, int, object)
     open_event = Signal(int)
+    test_battle = Signal(int)
 
     def __init__(self, window: QWidget, view: MapView) -> None:
         super().__init__(window)
@@ -42,6 +62,7 @@ class DataTool(QObject):
             window.follow.connect(self.follow)
             window.open_event.connect(self.open_event)
             window.show_data.connect(self.show_one)
+            window.test_battle.connect(self.test_battle)
         elif not window.isVisible():
             window.refresh()
         if ref:

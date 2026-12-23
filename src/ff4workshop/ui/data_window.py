@@ -1,4 +1,6 @@
-"""The windows for items, magic, shops and characters. They only differ in what they list."""
+"""The window for items, magic, shops, characters, monsters or battles.
+
+They only differ in what they list."""
 
 from dataclasses import dataclass
 
@@ -23,7 +25,7 @@ from PySide6.QtWidgets import (
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.services.data.books import DataBooks
-from ff4workshop.services.text_uses import Use
+from ff4workshop.services.use import Use
 from ff4workshop.ui.data_form import DataForm
 from ff4workshop.ui.kit import ACCENT, COLORS, XL, L, M, WindowState, set_margins
 
@@ -44,6 +46,7 @@ class DataWindow(QDialog):
     """Go to a map and tile, and to an event there."""
     open_event = Signal(int)
     show_data = Signal(object)
+    test_battle = Signal(int)
 
     def __init__(
         self, books: DataBooks, kind: Kind, parent: QWidget, shortcuts: list[QAction]
@@ -57,10 +60,13 @@ class DataWindow(QDialog):
         self.search = QLineEdit(placeholderText="Find by name", clearButtonEnabled=True)
         self.group = QComboBox()
         self.list = QListWidget(uniformItemSizes=True)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.form = DataForm()
         self.uses = QTreeWidget(headerHidden=True, indentation=16, uniformRowHeights=True)
         self.uses.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
         self.go = QPushButton("Go there", autoDefault=False)
+        self.test = QPushButton("Test battle", autoDefault=False)
+        self.test.setToolTip("Start the game in this battle")
         self.restore = QPushButton("Restore original", autoDefault=False)
         self.restore.setToolTip("Give everything on this page the value of the original game")
         self._build()
@@ -88,6 +94,7 @@ class DataWindow(QDialog):
         column.addWidget(self.parts, 1)
         buttons = set_margins(QHBoxLayout(), 0, M)
         buttons.addWidget(self.go)
+        buttons.addWidget(self.test)
         buttons.addStretch(1)
         buttons.addWidget(self.restore)
         column.addLayout(buttons)
@@ -98,8 +105,8 @@ class DataWindow(QDialog):
         self.split.setSizes([270, 650])
         layout = set_margins(QVBoxLayout(self), XL, L)
         layout.addWidget(self.split)
-        self.setMinimumSize(820, 520)
-        self.resize(980, 760)
+        self.setMinimumSize(940, 520)
+        self.resize(1000, 780)
 
     def _connect(self) -> None:
         self.search.textChanged.connect(lambda: self._fill(self.ref))
@@ -108,6 +115,7 @@ class DataWindow(QDialog):
         self.uses.itemDoubleClicked.connect(lambda: self._go())
         self.uses.currentItemChanged.connect(lambda: self._show_go())
         self.go.clicked.connect(self._go)
+        self.test.clicked.connect(self._test)
         self.restore.clicked.connect(self._restore)
         self.form.wanted.connect(self._do)
 
@@ -142,9 +150,9 @@ class DataWindow(QDialog):
                     continue
                 item = QListWidgetItem(row.name, self.list)
                 item.setData(_DATA, row.ref)
+                item.setToolTip(f"{row.name}, changed" if row.changed else row.name)
                 if row.changed:
                     item.setForeground(QColor(ACCENT))
-                    item.setToolTip("Changed")
                 if row.ref == chosen:
                     self.list.setCurrentItem(item)
             if self.list.currentItem() is None and self.list.count():
@@ -159,6 +167,7 @@ class DataWindow(QDialog):
         self.uses.clear()
         self.parts.setVisible(ref is not None)
         self.restore.setEnabled(ref is not None and self._books.is_changed(ref))
+        self.test.setVisible(ref is not None and self._books.battle(ref) is not None)
         if ref is None:
             self._show_go()
             return
@@ -192,6 +201,10 @@ class DataWindow(QDialog):
             else "This window comes later" if use
             else "Choose a place above first"
         )  # fmt: skip
+
+    def _test(self) -> None:
+        self.finish_typing()
+        self.test_battle.emit(self._books.battle(self.ref))
 
     def _go(self) -> None:
         use = self._use

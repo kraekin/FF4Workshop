@@ -3,8 +3,22 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ff4workshop.model.data_refs import ATTACK, COMMAND, ITEM, MEMBER, RULE, SHOP, SPELL, DataRef
+from ff4workshop.model.data_refs import (
+    ATTACK,
+    AUTO,
+    BATTLE,
+    COMMAND,
+    ITEM,
+    MEMBER,
+    RULE,
+    SHOP,
+    SOLO,
+    SPELL,
+    DataRef,
+)
+from ff4workshop.services.data import battle_books
 from ff4workshop.services.data import item_rules as rules
+from ff4workshop.services.data.battle_books import BattleBooks
 from ff4workshop.services.data.catalog import (
     GROUPS,
     LAST_ATTACK,
@@ -36,7 +50,7 @@ class Row:
 
 
 class DataBooks:
-    """Everything the four windows need, for one project."""
+    """Everything the windows need, for one project."""
 
     def __init__(self, events: Events) -> None:
         self.events = events
@@ -49,7 +63,10 @@ class DataBooks:
         self.shops = Shops(self.catalog, self.items)
         self.magic = MagicLists(self.catalog)
         self.members = Members(self.catalog, self.magic)
-        self._uses = DataUses(events, self.catalog, self.shops, self.members, self.magic)
+        self.fights = BattleBooks(events, self.catalog, self.items, effects)
+        self._uses = DataUses(
+            events, self.catalog, self.shops, self.members, self.magic, self.fights
+        )  # fmt: skip
 
     # Lists
 
@@ -60,7 +77,23 @@ class DataBooks:
             ATTACK: self._attack_rows, COMMAND: self._command_rows, SHOP: self._shop_rows,
             MEMBER: self._member_rows,
         }  # fmt: skip
-        return [row for kind in kinds for row in lists[kind]()]
+        return [
+            row for kind in kinds for row in (
+                self._fight_rows(kind) if kind in battle_books.KINDS else lists[kind]()
+            )
+        ]  # fmt: skip
+
+    def battle(self, ref: DataRef) -> int | None:
+        """The battle that a page is about, to test it."""
+        if ref.kind == BATTLE:
+            return ref.index
+        return self.fights.encounters.special(ref) if ref.kind in (AUTO, SOLO) else None
+
+    def _fight_rows(self, kind: str) -> list[Row]:
+        return [
+            Row(ref, name, group, self.fights.is_changed(ref))
+            for ref, name, group in self.fights.listed(kind)
+        ]
 
     def _row(self, kind: str, index: int, name: str, group: str) -> Row:
         ref = DataRef(kind, index)
@@ -107,6 +140,8 @@ class DataBooks:
     # One thing
 
     def sections(self, ref: DataRef) -> list[Section]:
+        if ref.kind in battle_books.KINDS:
+            return self.fights.sections(ref)
         if ref.kind == ITEM:
             return self.items.sections(ref.index)
         if ref.kind == RULE:
@@ -138,14 +173,21 @@ class DataBooks:
         return self.spells.records(ref)
 
     def technical(self, ref: DataRef) -> list[tuple[str, str]]:
+        if ref.kind in battle_books.KINDS:
+            return self.fights.technical(ref)
         number = [] if ref.kind == RULE else [("Number", f"{ref.index} (${ref.index:02X})")]
         return number + self.records(ref).described()
 
     def is_changed(self, ref: DataRef) -> bool:
+        if ref.kind in battle_books.KINDS:
+            return self.fights.is_changed(ref)
         return self.records(ref).changed
 
     def restore(self, ref: DataRef) -> None:
-        self.records(ref).restore()
+        if ref.kind in battle_books.KINDS:
+            self.fights.restore(ref)
+        else:
+            self.records(ref).restore()
 
     # Rules
 

@@ -19,6 +19,7 @@ from ff4workshop.rom.checksum import SIZE_2MB, SIZE_BYTE, has_valid_checksum
 from ff4workshop.rom.space import (
     EXPANDED_POOLS,
     EXPANDED_SIZE,
+    IN_CODE,
     MOVED,
     TEST_BANK,
     WAYS_BACK,
@@ -100,6 +101,10 @@ def test_the_file(rom, expanded, built):
         if change.offset < len(allowed):
             size = len(change.after)
             allowed[change.offset : change.offset + size] = bytes([1]) * size
+    for places in IN_CODE.values():
+        for offsets, size in ((places.addresses, 2), (places.banks, 1), (places.both, 3)):
+            for offset in offsets:
+                allowed[offset : offset + size] = bytes([1]) * size
     allowed[0x7FC0:0x7FE0] = bytes([1]) * 32
     changed = [i for i, old in enumerate(rom.data) if built[i] != old and not allowed[i]]
     assert changed == []
@@ -128,7 +133,7 @@ def test_every_entry_is_in_exactly_one_pool(session):
         for key in pool.tables:
             count = len(session.entries(key))
             if session.table(key).pointers is None:
-                assert [pool.name for pool in EXPANDED_POOLS if key in pool.tables] == [pool.name]
+                assert sum(key in new.tables for new in EXPANDED_POOLS) == 1
                 continue
             covered = [
                 index

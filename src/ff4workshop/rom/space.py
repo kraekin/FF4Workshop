@@ -55,6 +55,9 @@ _STAY = (
     # The game finds a list by counting the ends of the ones before it.
     _original("Spells learned at a level", ("spellListLearned",), 0x7C8C0),
     _original("Spells known from the start", ("spellListInitial",), 0x7CA00),
+    _original("Monsters", ("monsterProperties",), 0x736C0),
+    # The end of a script is where the next one begins, so there is nothing after the last.
+    _original("Battles that run by themselves", ("autoBattleScript",), 0x9FE67),
 )
 """These are not full, or need more than a new address. They never move."""
 
@@ -77,6 +80,9 @@ POOLS = (
     _original("World map entrances", ("worldTriggers",), 0xD0000),
     # Something unknown begins one byte after the last name.
     _original("Map names", ("mapTitle",), 0xA9AEF),
+    _original("What monsters do and when", ("monsterScript", "monsterConditionScript"), 0x76700),
+    _original("Monsters' attacks", ("monsterAction",), 0x77200),
+    _original("Monsters' attacks on the moon", ("monsterActionMoon",), 0x73AC0),
     *_STAY,
 )
 
@@ -142,11 +148,44 @@ EXPANDED_POOLS = (
     _single("World map entrances", 0x2B, "worldTriggers", 3, 0x8006),
     # The game finds a name by counting from the first one, so there are no pointers.
     _moved("Map names", 0x35, 0x8000, Part("mapTitle")),
+    # In one bank, because the code has one bank number for both lists of attacks.
+    _moved(
+        "What monsters do and when",
+        0x38,
+        0x8000,
+        Part("monsterScript"),
+        Part("monsterConditionScript"),
+        Part("monsterAction"),
+        Part("monsterActionMoon"),
+    ),
     *_STAY,
 )
 
 MOVED = tuple(pool for pool in POOLS if pool not in _STAY)
 """The original pools that are empty once the ROM is expanded."""
+
+
+@dataclass(frozen=True)
+class CodePlaces:
+    """Where the program has the address of a table: only the address, the bank, or both."""
+
+    addresses: tuple[int, ...]
+    banks: tuple[int, ...]
+    both: tuple[int, ...]
+
+
+_ATTACK_BANKS = (0x192AD, 0x19406)
+IN_CODE = {
+    "monsterScript": CodePlaces((0x191AB, 0x19301), (0x191AE, 0x19304), (0x191BA, 0x19310)),
+    "monsterConditionScript": CodePlaces(
+        (0x191E4, 0x1933A), (0x191E7, 0x1933D), (0x191F3, 0x19349)
+    ),
+    "monsterAction": CodePlaces((0x192A2, 0x193FB), _ATTACK_BANKS, (0x192BA, 0x19413)),
+    "monsterActionMoon": CodePlaces((0x192AA, 0x19403), _ATTACK_BANKS, (0x192CC, 0x19425)),
+}
+"""Tables without pointers, which the program finds by an address in its code. The first place
+of each kind loads what a monster does when it is attacked, the second what it does in its turn.
+(LoadAICounter and LoadAIScript in init.asm)"""
 
 WAYS_BACK = range(0x101000, 0x108000)
 """The entrances to remember, after the code in bank $20. See services/ways_out.py."""

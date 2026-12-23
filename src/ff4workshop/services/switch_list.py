@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from ff4workshop.model.scripts import HALF, LAST_SWITCH
 from ff4workshop.services.event_editing import EventEditor
-from ff4workshop.services.text_uses import Use
+from ff4workshop.services.use import Use
 
 SWITCHES, CHARACTERS, EVENTS = "Story switches", "Characters", "Events"
 SCOPES = (SWITCHES, CHARACTERS, EVENTS)

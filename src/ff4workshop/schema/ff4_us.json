@@ -5158,7 +5158,8 @@
    "layout": {
     "type": "script",
     "encoding": "monsterAction"
-   }
+   },
+   "most": 255
   },
   "monsterActionMoon": {
    "name": "Monster Action (Moon)",
@@ -5253,7 +5254,8 @@
    "layout": {
     "type": "script",
     "encoding": "monsterAction"
-   }
+   },
+   "most": 255
   },
   "monsterAgility": {
    "name": "Monster Agility Properties",
@@ -5799,7 +5801,8 @@
    "layout": {
     "type": "script",
     "encoding": "monsterCondition"
-   }
+   },
+   "most": 255
   },
   "monsterCondition": {
    "name": "Monster Condition",
@@ -6078,8 +6081,8 @@
    "name": "Monster Condition HP",
    "kind": "array",
    "offset": "0x076000",
-   "length": 34,
-   "count": 17,
+   "length": 48,
+   "count": 24,
    "item_length": 2,
    "layout": {
     "type": "assembly",
@@ -6096,8 +6099,8 @@
    "name": "Monster Cursor Data",
    "kind": "array",
    "offset": "0x073AC0",
-   "length": 1456,
-   "count": 91,
+   "length": 2112,
+   "count": 132,
    "item_length": 16,
    "layout": {
     "type": "data"
@@ -7484,7 +7487,8 @@
    "layout": {
     "type": "script",
     "encoding": "monster"
-   }
+   },
+   "most": 255
   },
   "monsterShadowGfx": {
    "name": "Flying Monster Shadow Graphics",
@@ -9476,6 +9480,89 @@
       "mask": 255
      }
     }
+   }
+  },
+  "autoBattle": {
+   "name": "Battles That Run By Themselves",
+   "kind": "array",
+   "offset": "0x09FE0D",
+   "length": 16,
+   "count": 8,
+   "item_length": 2,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "soloBattle": {
+   "name": "Battles With Part Of The Party",
+   "kind": "array",
+   "offset": "0x006516",
+   "length": 26,
+   "count": 13,
+   "item_length": 2,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "soloBattleMember": {
+   "name": "Who Fights Alone",
+   "kind": "array",
+   "offset": "0x006509",
+   "length": 13,
+   "count": 13,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "battleNoUpdate": {
+   "name": "Battles That Leave The Party As It Was",
+   "kind": "array",
+   "offset": "0x09FD00",
+   "length": 24,
+   "count": 12,
+   "item_length": 2,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "battleNoFanfare": {
+   "name": "Battles Without A Fanfare",
+   "kind": "array",
+   "offset": "0x09FE67",
+   "length": 14,
+   "count": 7,
+   "item_length": 2,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "battleNoPose": {
+   "name": "Battles Without A Victory Pose",
+   "kind": "array",
+   "offset": "0x09FE76",
+   "length": 18,
+   "count": 9,
+   "item_length": 2,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "autoBattleScript": {
+   "name": "Scripts Of Battles That Run By Themselves",
+   "kind": "array",
+   "offset": "0x09FE2D",
+   "length": 58,
+   "count": 8,
+   "pointers": {
+    "offset": "0x09FE1D",
+    "count": 8,
+    "size": 2,
+    "base": "0x130000",
+    "cpu": true
+   },
+   "layout": {
+    "type": "data"
    }
   },
   "magicKinds": {

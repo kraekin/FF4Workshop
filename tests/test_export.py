@@ -30,7 +30,7 @@ def test_patches():
 
 def test_every_table_rebuilds_and_every_entry_re_encodes(rom):
     reports = verify_all(load_schema(), rom.data)
-    assert len(reports) == 184
+    assert len(reports) == 191
     assert [report.table.key for report in reports if not report.rebuilt] == []
     assert [(report.table.key, report.problems) for report in reports if report.problems] == []
     assert sum(report.codec != "none" for report in reports) == 137
@@ -49,7 +49,9 @@ def test_space_after_each_pool_is_unused(session, rom):
         end = session.table(pool.tables[-1]).end
         assert set(rom.data[end : pool.end]) <= {0xFF}, pool.name
         for first, second in zip(pool.tables, pool.tables[1:], strict=False):
-            assert session.table(first).end == session.table(second).offset
+            gap = rom.data[session.table(first).end : session.table(second).offset]
+            # One value after the last monster script belongs to no script.
+            assert gap.replace(b"\x7d", b"\xff").count(0xFF) == len(gap), pool.name
 
 
 def test_longer_entry_moves_the_ones_after_it(session, rom):
@@ -81,8 +83,8 @@ def test_smaller_data_leaves_filler(session):
 
 
 def test_table_without_room_cannot_grow(session):
-    script = session.entries("monsterScript")[0]
-    session.set_entry("monsterScript", 0, bytes(8) + script)
+    script = session.entries("autoBattleScript")[0]
+    session.set_entry("autoBattleScript", 0, bytes(8) + script)
     with pytest.raises(ExportError, match="too many"):
         build_rom(session)
 

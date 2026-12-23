@@ -5,12 +5,14 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QFormLayout,
     QLabel,
+    QPushButton,
     QScrollArea,
     QSpinBox,
     QVBoxLayout,
     QWidget,
 )
 
+from ff4workshop.model.data_refs import WORLD_GROUP, DataRef
 from ff4workshop.model.maps import WORLD_COUNT, GameMap
 from ff4workshop.services.checks import Problem
 from ff4workshop.services.details import describe_map
@@ -25,6 +27,7 @@ from ff4workshop.ui.side_panels import Technical
 
 class WorldForm(QScrollArea):
     vehicle_chosen = Signal(object)
+    data_wanted = Signal(object)
     areas_changed = Signal()
     """The chosen area is another one, or the areas should be shown or hidden."""
 
@@ -63,11 +66,15 @@ class WorldForm(QScrollArea):
         self.rate.valueChanged.connect(self._set_rate)
         self.group = SearchCombo()
         self.group.activated.connect(self._set_group)
+        self.open_group = QPushButton("Open the battles")
+        self.open_group.setToolTip("Show this list in the window for battles")
+        self.open_group.clicked.connect(self._open_group)
         self.once = mark(QLabel(wordWrap=True), role="hint")
         self.show_areas = QCheckBox("Show the areas on the map")
         self.show_areas.toggled.connect(lambda: self.areas_changed.emit())
         page.addWidget(self.area)
-        page.addLayout(_form(("Battles", self.rate), ("Monsters", self.group), self.once))
+        page.addLayout(_form(("Battles", self.rate), ("Monsters", self.group),
+                             ("", self.open_group), self.once))  # fmt: skip
         page.addWidget(self.show_areas)
 
         self.places_title = mark(QLabel("Special places"), role="heading")
@@ -139,7 +146,7 @@ class WorldForm(QScrollArea):
 
     def _load_area(self) -> None:
         area, name = self.chosen_area, WORLDS[self._world].lower()
-        for field in (self.rate, self.group):
+        for field in (self.rate, self.group, self.open_group):
             field.setEnabled(area is not None)
         if area is None:
             self.area.setText(f"The {name} has no battle areas this far out. Use another part.")
@@ -164,6 +171,9 @@ class WorldForm(QScrollArea):
             if self._world >= UNDERGROUND
             else "Other areas can use the same monsters."
         )
+
+    def _open_group(self) -> None:
+        self.data_wanted.emit(DataRef(WORLD_GROUP, self._battles.group(self.chosen_area)))
 
     def _set_rate(self, rate: int) -> None:
         area = self.chosen_area

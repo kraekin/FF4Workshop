@@ -1,16 +1,15 @@
 # Handoff
 
-Written after M11, 2026-12-22. Rewrite this file after every milestone.
+Written after M12, 2026-12-22. Rewrite this file after every milestone.
 
 ## Where things stand
 The editor paints all 383 field maps and the three world maps, changes map properties, tile
 properties and how tiles look, edits chests, doors, triggers and characters, makes new rooms,
 and starts the game in the user's emulator from any tile, script, battle, story point or
 vehicle. It edits all dialogue, names and battle texts, and event scripts with their
-conditions. Items, spells, commands, shops, characters and their growth have windows of their
-own. A project can use a 2 MB ROM. Nothing has been pushed; no GitHub repo exists.
+conditions. Items, spells, commands, shops, characters, monsters and battles have windows of
+their own. A project can use a 2 MB ROM. Nothing has been pushed; no GitHub repo exists.
 
-    uv run ff4workshop edit <file> --map 44 --mode 3
     uv run python tools/build_app.py        (makes build/FF4Workshop.exe)
 
 ## What the user has decided
@@ -25,29 +24,33 @@ own. A project can use a 2 MB ROM. Nothing has been pushed; no GitHub repo exist
 - `project/session.py` holds the edits: `entries`, `set_entry`, `separate`, `step`, undo.
 - `services/maps.py` makes a `GameMap`, `scene.py` draws it, `events.py` explains scripts.
   `ui/map_view.py` connects the panels. `ui/kit.py` is the theme, which ruff skips.
-- `services/painting.py` and `ui/painter.py` paint. All else goes through `map_editing.py`.
+- `painting.py` and `ui/painter.py` paint. All else goes through `map_editing.py`.
 - `services/records.py` makes the bytes and keeps unknown bits. `object_editing.py` adds,
   moves and deletes. `checks.py` finds everything that will not work.
 
 **World maps** are maps 512 to 514 everywhere. `GameMap.grid` gives the size of any map.
 - `world_*.py` files are only for them. Map properties and characters do not exist there, so
   check `game_map.world`.
-- `ways_out.py`: doors from rooms to a world have a fixed place. They move with their entrance,
-  and the 2 MB ROM remembers which of two entrances was used.
+- `ways_out.py`: doors from rooms to a world move with their entrance.
 
-**Text:** `services/texts.py` reads, checks and writes it. `text_layout.py` makes pages as
-the game does, `text_uses.py` finds who says it. `ui/text_tool.py` opens the window.
+**Text:** `services/texts.py` writes it, `text_layout.py` makes pages, `text_uses.py` finds uses.
 
 **Items, spells, shops and characters:** `services/data/` makes the pages as sections of named
 values, and the windows only show them. `books.py` is the way in, `uses.py` finds who uses a
 thing, `item_rules.py` has the limits that are in the code. A `DataRef` names a thing.
-- `ui/data_tool.py` opens the windows, `data_window.py` is the window for all four kinds,
-  `data_form.py` the page. M12 can add kinds for monsters and formations in the same way.
+- `ui/data_tool.py` opens the windows, `data_window.py` is the window for all six kinds,
+  `data_form.py` the page. A section with another `shape` is a widget of its own.
+
+**Monsters and battles:** `services/data/battle_books.py` is the way in.
+- `monsters.py` has the values, `scripts.py` the shared tables of scripts, `behaviours.py` the
+  scripts of one monster, `script_lines.py` the list that is shown, `acts.py` and `when.py` the words.
+- `battles.py` is the page, `formation.py` the places, `encounters.py` the lists and rules.
+- `battle_places.py` finds where a battle happens, and so which attack list a monster needs. Wrap
+  any change that moves monsters to other maps in `behaviours.following`.
 
 **Events:**
-- `model/scripts.py` has events as parts, blocks and commands, and the choices of a tile or
-  character. `step_editing.py` changes them; `step_kinds.py` says what each step is called
-  and which fields it has. `step_text.py` explains steps, `step_checks.py` warns.
+- `model/scripts.py` has events as parts, blocks and commands. `step_editing.py` changes them,
+  `step_kinds.py` has names and fields, `step_text.py` explains, `step_checks.py` warns.
 - `event_editing.py` makes the undo steps. `ui/event_tools.py` connects the drawer and panel.
 
 **Room in the ROM:**
@@ -59,22 +62,19 @@ thing, `item_rules.py` has the limits that are in the code. A `DataRef` names a 
 **Testing the game** (all in `services/` unless noted):
 - `game_state.py` is the 2 KB saved game: party, levels, items, switches, position.
 - `story.py` replays events to get to a story point.
-- `test_rom.py` builds the temporary 2 MB ROM: saved game and code in bank `$3F`, and three
-  patched places in bank 0. `testing.py` has one method for each kind of test. The checks
-  are in `data/test_sheets.json`, their edits in `sample_edits.py`.
+- `test_rom.py` builds the temporary 2 MB ROM. `testing.py` has one method for each kind of
+  test. The checks are in `data/test_sheets.json`, their edits in `sample_edits.py`.
 
 ## What has been proven
-- All 184 stored tables rebuild exactly. In the simulator (`tests/cpu.py`), the expanded ROM
+- All 191 stored tables rebuild exactly. In the simulator (`tests/cpu.py`), the expanded ROM
   gives the original results for every layout, object, script and line.
-- Tests of objects, worlds, texts, events, opcodes and growth run the game's code. The user
-  played every sheet up to M10, and all checks pass. The M11 sheet is not played yet.
+- Tests of objects, worlds, texts, events, opcodes, growth and battles run the game's code. The
+  user played every sheet up to M10, and all checks pass. M11 and M12 are not played yet.
 
-## Next: M12, when the user says so. First look at the results of the M11 sheet.
+## Next: M13, when the user says so. First look at the results of the sheets for M11 and M12.
 
 ## Watch out for
 - In the 1 MB ROM, layout 255 of the first half and 127 of the second must stay unused.
   Only 7 slots are free for maps 256 and up, in both sizes.
-- Only 4 character numbers are free on the overworld side.
-- Never name a widget attribute `event`: it crashes. In tests, answer the save question, and
-  set `FF4WORKSHOP_SETTINGS` to a folder.
+- Never name a widget attribute `event`: it crashes. In tests, set `FF4WORKSHOP_SETTINGS`.
 - Disassembly `@xxxx` labels are not 1.1 addresses. Use `uv run`, not the conda `python`.

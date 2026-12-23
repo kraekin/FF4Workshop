@@ -20,7 +20,7 @@ from ff4workshop.errors import WorkshopError
 from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
-from ff4workshop.ui.data_tool import CHARACTERS, ITEMS, SHOPS, SPELLS, DataTool
+from ff4workshop.ui.data_tool import BATTLES, CHARACTERS, ITEMS, MONSTERS, SHOPS, SPELLS, DataTool
 from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
 from ff4workshop.ui.object_bar import ObjectBar
@@ -53,6 +53,9 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.data.edited.connect(self._data_edited)
         self.data.follow.connect(self.switches.go_to)
         self.data.open_event.connect(self.switches.open_event)
+        self.data.test_battle.connect(
+            lambda battle: self.tester.battle(battle, self.view.scene.map.number)
+        )
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -125,10 +128,10 @@ class MainWindow(ProjectFiles, QMainWindow):
             (SPELLS, "S&pells and commands", None),
             (SHOPS, "S&hops", None),
             (CHARACTERS, "&Characters", None),
+            (MONSTERS, "&Monsters", "Ctrl+M"),
+            (BATTLES, "&Battles", "Ctrl+B"),
         ):
             data.addAction(self._action(f"{name}...", lambda k=kind: self.data.open(k), key))
-        for name in ("Monsters", "Battle formations"):
-            data.addAction(self._action(f"{name}..."))
         data.setToolTipsVisible(True)
         self.tests = TestMenu(self, self.tester, self.view)
         self.menuBar().addMenu(self.tests)

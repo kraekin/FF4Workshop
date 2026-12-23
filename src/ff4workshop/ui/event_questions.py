@@ -2,7 +2,7 @@
 
 from PySide6.QtWidgets import QMessageBox, QPushButton, QWidget
 
-from ff4workshop.services.text_uses import Use
+from ff4workshop.services.use import Use
 from ff4workshop.ui.kit import L
 from ff4workshop.ui.shared_question import EVERYWHERE, EXPAND, SEPARATE
 

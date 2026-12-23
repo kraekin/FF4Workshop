@@ -9,10 +9,11 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ff4workshop.errors import DataError, ExportError
-from ff4workshop.model.entries import Entries, join, part_of, read_pointers, split
+from ff4workshop.model.entries import Entries, join, part_of, read_pointers, split, without_gaps
 from ff4workshop.patches import load_patch
 from ff4workshop.project.files import is_same_file, write_atomic
 from ff4workshop.project.session import Session
+from ff4workshop.rom.address import to_cpu
 from ff4workshop.rom.checksum import (
     CHECKSUM,
     SIZE_2MB,
@@ -20,7 +21,16 @@ from ff4workshop.rom.checksum import (
     checksum_bytes,
     has_valid_checksum,
 )
-from ff4workshop.rom.space import EXPANDED_SIZE, MOVED, WAYS_BACK, Part, Pool, pool_of, pools
+from ff4workshop.rom.space import (
+    EXPANDED_SIZE,
+    IN_CODE,
+    MOVED,
+    WAYS_BACK,
+    Part,
+    Pool,
+    pool_of,
+    pools,
+)
 from ff4workshop.schema.tables import Table
 from ff4workshop.services.bps import apply_patch, create_patch
 from ff4workshop.services.data.item_rules import rule_changes
@@ -100,7 +110,7 @@ def _start(session: Session, pool: Pool) -> int:
 def _entries(session: Session, part: Part) -> Entries:
     entries = session.entries(part.table)
     if part.count is None or (part.first, part.count) == (0, len(entries)):
-        return entries
+        return without_gaps(session.table(part.table), entries)
     return part_of(entries, part.first, part.count)
 
 
@@ -130,6 +140,8 @@ def build_rom(session: Session) -> bytes:
             placed.append(_write_fixed(session, writer, session.table(key)))
     for change in rule_changes(session):
         writer.write(change.offset, bytes((change.after,)), change.name)
+    for table, _ in placed:
+        _write_address(session, writer, table)
     result = writer.data
     result[CHECKSUM : CHECKSUM + 4] = checksum_bytes(result)
     _read_back(bytes(result), placed)
@@ -181,6 +193,25 @@ def _write_pool(session: Session, writer: _Writer, pool: Pool) -> list[tuple[Tab
     return placed
 
 
+def _write_address(session: Session, writer: _Writer, table: Table) -> None:
+    """Tell the program where a table is now, if it has the address in its code."""
+    places, before = IN_CODE.get(table.key), session.table(table.key).offset
+    if places is None or table.offset == before:
+        return
+    old, new = (to_cpu(at).to_bytes(3, "little") for at in (before, table.offset))
+    for offsets, part in (
+        (places.addresses, slice(0, 2)),
+        (places.banks, slice(2, 3)),
+        (places.both, slice(0, 3)),
+    ):
+        for offset in offsets:
+            found = session.rom.data[offset : offset + len(old[part])]
+            if found != old[part]:
+                raise ExportError(f"{table.name}: the code at 0x{offset:X} is not as expected")
+            if writer.data[offset : offset + len(found)] != new[part]:
+                writer.write(offset, new[part], f"Address of {table.name}")
+
+
 def _write_fixed(session: Session, writer: _Writer, table: Table) -> tuple[Table, Entries]:
     entries = session.entries(table.key)
     data, pointers = join(table, entries)
@@ -199,6 +230,7 @@ def _read_back(data: bytes, placed: list[tuple[Table, Entries]]) -> None:
     for table, expected in placed:
         try:
             found = split(data, table)
+            expected = without_gaps(table, expected)
         except DataError as error:
             raise ExportError(f"The exported ROM cannot be read back: {error}") from error
         for index in range(len(expected)):

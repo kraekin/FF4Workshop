@@ -31,9 +31,18 @@ CORRECTIONS = {
     # The table holds 60 strings.
     "itemDescription": {"count": 60},
     # The label list has 90 entries, and so does the ROM.
-    "monsterActionMoon": {"count": 90},
+    "monsterActionMoon": {"count": 90, "most": 255},
     # 80 are used, but there is room for 128 and condition numbers can reach them.
     "monsterCondition": {"count": 128},
+    # 17 are used, and there is filler for 7 more before the next table.
+    "monsterConditionHP": {"count": 24, "length": 48},
+    # 91 are used, and there is filler for 41 more before the next table.
+    "monsterCursor": {"count": 132, "length": 2112},
+    # The game finds an entry by counting the ends of the ones before it, and its number is one
+    # byte. So more can follow, up to number 254. 255 would end the list it is in.
+    "monsterScript": {"most": 255},
+    "monsterConditionScript": {"most": 255},
+    "monsterAction": {"most": 255},
     # 13 unused frames point at the start of the animation scripts.
     "attackAnimationFrame": {"outside": True},
     # Shares all of mapGraphics1. The range is 8 bytes short.
@@ -70,6 +79,13 @@ ADDED = {
     # Three lists for each class: white, black and call. Battles and the menu have a copy each.
     "classSpellLists": ("Spell Lists Of Classes", 0x9FDDD, 3, 14, None),
     "classSpellListsMenu": ("Spell Lists Of Classes, Menu", 0xA7FA2, 3, 14, None),
+    # Lists of battles. All but the first three end at a battle number of $FFFF.
+    "autoBattle": ("Battles That Run By Themselves", 0x9FE0D, 2, 8, None),
+    "soloBattle": ("Battles With Part Of The Party", 0x6516, 2, 13, None),
+    "soloBattleMember": ("Who Fights Alone", 0x6509, 1, 13, None),
+    "battleNoUpdate": ("Battles That Leave The Party As It Was", 0x9FD00, 2, 12, None),
+    "battleNoFanfare": ("Battles Without A Fanfare", 0x9FE67, 2, 7, None),
+    "battleNoPose": ("Battles Without A Victory Pose", 0x9FE76, 2, 9, None),
 }
 
 
@@ -163,6 +179,26 @@ def added(name: str, start: int, size: int, count: int, form: str | None) -> dic
     layout = {"type": "data"} | ({"format": form} if form else {})
     result = {"name": name, "kind": "array", "offset": f"0x{start:06X}", "length": size * count}
     return result | {"count": count, "item_length": size, "layout": layout}
+
+
+def auto_battles() -> dict:
+    """What the party does in the battles that run by themselves. (AutoBattlePtrs)"""
+    start, end, count = 0x9FE2D, 0x9FE67, 8
+    return {
+        "name": "Scripts Of Battles That Run By Themselves",
+        "kind": "array",
+        "offset": f"0x{start:06X}",
+        "length": end - start,
+        "count": count,
+        "pointers": {
+            "offset": f"0x{start - 2 * count:06X}",
+            "count": count,
+            "size": 2,
+            "base": "0x130000",
+            "cpu": True,
+        },
+        "layout": {"type": "data"},
+    }
 
 
 def menu_labels(name: str, places: list[tuple[int, int, str]]) -> dict:
@@ -361,6 +397,7 @@ def main() -> None:
     letters = characters(source["charTable"])
     letters["cutscene"] = cutscene_letters(letters["text"])
     tables |= {key: added(*value) for key, value in ADDED.items()}
+    tables["autoBattleScript"] = auto_battles()
     for key, layout in LAYOUTS.items():
         tables[key]["layout"] = {"type": "assembly", "assembly": layout}
     tables["classSpellListsMenu"]["layout"] = tables["classSpellLists"]["layout"]

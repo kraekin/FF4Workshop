@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.data_refs import ITEM, DataRef
+from ff4workshop.model.data_refs import BATTLE, ITEM, DataRef
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, grid_of, is_high
 from ff4workshop.services import records
 from ff4workshop.services.checks import Problem, about_way_out
@@ -58,6 +58,12 @@ class ChestForm(QWidget):
         self.show_item.clicked.connect(self._show_item)
         self._form.addRow("", self.show_item)
         self._form.addRow("Guarded by", self.guard)
+        self.show_battle = QPushButton("Open the battle")
+        self.show_battle.setToolTip("Show it in the window for battles")
+        self.show_battle.clicked.connect(
+            lambda: self._tools.open_data(DataRef(BATTLE, self._chest.battle))
+        )
+        self._form.addRow("", self.show_battle)
         self.hidden = mark(QLabel(wordWrap=True), role="hint")
         self._form.addRow(self.hidden)
         self.guard.setToolTip("A battle that starts when the chest is opened")
@@ -82,6 +88,7 @@ class ChestForm(QWidget):
         self.guard.show_value(None if chest.battle is None else chest.battle - first)
         self._form.setRowVisible(self.guard, not holds_gp)
         self._form.setRowVisible(self.show_item, not holds_gp)
+        self._form.setRowVisible(self.show_battle, chest.battle is not None)
         self.show_item.setEnabled(bool(chest.item))
         drawn, possible = self._tools.chest_picture(chest)
         self.hidden.setText(

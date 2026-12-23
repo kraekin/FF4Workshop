@@ -140,23 +140,28 @@ class SharedSets:
     def value(self, number: int) -> bytes:
         return self._session.entries(self._table)[number]
 
-    def choose(self, now: int, wanted: bytes, home: int | None = None) -> int:
+    def choose(self, now: int | None, wanted: bytes, home: int | None = None) -> int:
         """The number of a record with this value, made if it has to be.
 
-        Home is the record that the original game uses. It is taken if that is possible.
+        Now is the one the thing has, if it has one. Home is the record that the original game
+        uses. It is taken if that is possible.
         """
         entries = self._session.entries(self._table)
         used = list(self._users())
-        if home is not None and home != now:
-            unused = home not in used and home >= self._fixed
-            if entries[home] == wanted or unused:
-                return self._take(home, wanted, now, used)
-        if entries[now] == wanted:
+        if home is not None:
+            others = used.count(home) - (home == now)
+            if entries[home] == wanted or (not others and home >= self._fixed):
+                return self._take(home, wanted, None if home == now else now, used)
+        if now is not None and entries[now] == wanted:
             return now
         for number in sorted(set(used)):
             if entries[number] == wanted:
                 return self._take(number, wanted, now, used)
-        alone = used.count(now) <= 1 and now >= self._fixed
+        ready = (i for i in range(self._fixed, len(entries)) if i not in used)
+        number = next((i for i in ready if entries[i] == wanted), None)
+        if number is not None:
+            return self._take(number, wanted, now, used)
+        alone = now is not None and used.count(now) <= 1 and now >= self._fixed
         free = (i for i in range(self._fixed, len(entries)) if i not in used)
         number = now if alone else next(free, None)
         if number is None:
@@ -167,15 +172,26 @@ class SharedSets:
         self._session.set_entry(self._table, number, wanted)
         return number
 
-    def _take(self, number: int, wanted: bytes, now: int, used: list[int]) -> int:
+    def _take(self, number: int, wanted: bytes, now: int | None, used: list[int]) -> int:
         """Use another record. One that nothing uses any more gets its old value back."""
         if self.value(number) != wanted:
             self._session.set_entry(self._table, number, wanted)
-        if used.count(now) <= 1 and now >= self._fixed:
-            original = self._session.original(self._table)[now]
-            if self.value(now) != original:
-                self._session.set_entry(self._table, now, original)
+        if now is not None and used.count(now) <= 1 and now >= self._fixed:
+            self._put_back(now)
         return number
+
+    def _put_back(self, number: int) -> None:
+        if self.value(number) != self.original(number):
+            self._session.set_entry(self._table, number, self.original(number))
+
+    def tidy(self) -> None:
+        """Give every record that nothing uses its old value."""
+        for number in set(range(self._fixed, self.count)) - set(self._users()):
+            self._put_back(number)
+
+    @property
+    def count(self) -> int:
+        return len(self._session.entries(self._table))
 
     def original(self, number: int) -> bytes:
         return self._session.original(self._table)[number]

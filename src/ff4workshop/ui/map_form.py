@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ff4workshop.model.data_refs import GROUP, DataRef
 from ff4workshop.model.maps import GameMap
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.checks import BARE, Problem
@@ -110,6 +111,7 @@ class MapForm(QScrollArea):
     open_map = Signal(int)
     room_wanted = Signal()
     text_wanted = Signal(object)
+    data_wanted = Signal(object)
 
     def __init__(self, apply: Apply) -> None:
         super().__init__()
@@ -166,6 +168,12 @@ class MapForm(QScrollArea):
         self.group = SearchCombo()
         self.group.activated.connect(self._set_group)
         form.addRow("Monsters", self.group)
+        self.open_group = QPushButton("Open the battles")
+        self.open_group.setToolTip("Show this list in the window for battles")
+        self.open_group.clicked.connect(
+            lambda: self.data_wanted.emit(DataRef(GROUP, self._battles.group(self._map.number)))
+        )
+        form.addRow("", self.open_group)
         self.fill = QPushButton()
         self.fill.setToolTip("The tile around the map. Click to use the tile you paint with.")
         self.fill.clicked.connect(self._set_fill)

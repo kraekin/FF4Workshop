@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
 
 from ff4workshop.model.maps import EventTrigger, Npc
 from ff4workshop.model.scripts import LAST_SWITCH, NOTHING
-from ff4workshop.services.text_uses import Use
+from ff4workshop.services.use import Use
 from ff4workshop.ui.event_tools import EventTools
 from ff4workshop.ui.fields import SearchCombo, narrow_combo
 from ff4workshop.ui.kit import L, M, S, mark, set_margins

@@ -5,14 +5,30 @@ from operator import is_
 from ff4workshop.codecs.monster import unpack_monster
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
-from ff4workshop.model.data_refs import ATTACK, COMMAND, ITEM, MEMBER, SHOP, SPELL, DataRef
+from ff4workshop.model.data_refs import (
+    ATTACK,
+    AUTO,
+    BATTLE,
+    COMMAND,
+    GROUP,
+    ITEM,
+    MEMBER,
+    MONSTER,
+    SHOP,
+    SOLO,
+    SPELL,
+    WORLD_GROUP,
+    DataRef,
+)
 from ff4workshop.model.maps import Chest, Npc
+from ff4workshop.services.data.battle_books import BattleBooks
 from ff4workshop.services.data.catalog import LAST_ATTACK, SPELLS, Catalog
 from ff4workshop.services.data.magic import MagicLists
 from ff4workshop.services.data.members import MEMBERS, Members
+from ff4workshop.services.data.monsters import COUNTERS, TURN
 from ff4workshop.services.data.shops import SHOPS, Shops
 from ff4workshop.services.events import Events
-from ff4workshop.services.text_uses import TextUses, Use
+from ff4workshop.services.use import Use
 
 _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",
@@ -22,7 +38,9 @@ _SOURCES = (
     "shopProperties", "CharInitEquip", "characterBattleCommands", "CharProp", "monsterItems",
     "monsterProperties", "monsterScript", "monsterAction", "monsterActionMoon",
     "weaponArmorProperties", "spellListInitial", "spellListLearned", "classSpellLists",
-    "itemRules",
+    "itemRules", "battleProperties", "battleGroup", "battleGroupWorld", "mapBattle", "worldBattle",
+    "mapBattleProbability", "worldBattleProbability", "monsterLists", "autoBattle", "soloBattle",
+    "soloBattleMember",
 )  # fmt: skip
 _GEAR_PLACES = (0, 1, 2, 3, 5)
 """The items in a record of starting gear. The others are numbers of arrows."""
@@ -35,6 +53,9 @@ _SHOPS, _CHESTS, _EVENTS, _START, _MONSTERS, _ASKS = (
 )  # fmt: skip
 _LEARNS, _TAUGHT, _CASTS, _USED_BY = "Learned by", "Taught by", "Cast by", "Used by monsters"
 _HAS, _OPENS, _JOINS = "Commands of", "Opened by", "Joins in"
+_BATTLES, _RANDOM, _STORY, _SPECIAL, _MAPS = (
+    "In these battles", "Random battles", "In events and chests", "Special rules", "On these maps",
+)  # fmt: skip
 _GROUPS = {
     ITEM: (_SHOPS, _CHESTS, _EVENTS, _MONSTERS, _START, _ASKS),
     SPELL: (_LEARNS, _TAUGHT, _CASTS, _USED_BY),
@@ -42,14 +63,17 @@ _GROUPS = {
     COMMAND: (_HAS,),
     SHOP: (_OPENS,),
     MEMBER: (_JOINS,),
+    MONSTER: (_BATTLES,),
+    BATTLE: (_RANDOM, _STORY, _SPECIAL),
 }
 Found = dict[str, tuple[Use, ...]]
 
 
 class DataUses:
     def __init__(
-        self, events: Events, catalog: Catalog, shops: Shops, members: Members, magic: MagicLists
-    ) -> None:
+        self, events: Events, catalog: Catalog, shops: Shops, members: Members, magic: MagicLists,
+        fights: BattleBooks,
+    ) -> None:  # fmt: skip
         self._events = events
         self._maps = events.maps
         self._session = catalog.session
@@ -57,7 +81,7 @@ class DataUses:
         self._shops = shops
         self._members = members
         self._magic = magic
-        self._texts = TextUses(events)
+        self._fights = fights
         self._read_from: tuple = ()
         self._uses: dict[tuple[DataRef, str], dict[Use, None]] = {}
 
@@ -70,6 +94,14 @@ class DataUses:
         found = {
             title: tuple(self._uses.get((ref, title), ())) for title in _GROUPS.get(ref.kind, ())
         }
+        if ref.kind == BATTLE:
+            places = self._fights.places.of_battle(ref.index)
+            found[_RANDOM] = tuple(use for use in places if use.data)
+            found[_STORY] = tuple(use for use in places if not use.data)
+        elif ref.kind in (GROUP, WORLD_GROUP):
+            found[_MAPS] = tuple(self._fights.places.of_group(ref))
+        elif ref.kind in (AUTO, SOLO):
+            found[_BATTLES] = (self._battle_use(self._fights.encounters.special(ref)),)
         return {title: uses for title, uses in found.items() if uses}
 
     def _add(self, kind: str, index: int, title: str, use: Use) -> None:
@@ -119,26 +151,42 @@ class DataUses:
     # Monsters
 
     def _add_monsters(self) -> None:
-        """What monsters carry and do. Some have a second script for the moon."""
+        """What monsters carry and do, and the battles they are in."""
         records = self._session.entries("monsterProperties")
         items = self._session.entries("monsterItems")
         scripts = self._session.entries("monsterScript")
         actions = [self._attacks(table) for table in ("monsterAction", "monsterActionMoon")]
-        lists = self._texts.monster_lists()
+        monsters, places = self._fights.monsters, self._fights.places
         for monster in range(len(records)):
             record = unpack_monster(records[monster])
-            use = Use(self._catalog.labels.of("monsterName", monster))
+            use = Use(self._catalog.monster(monster), data=DataRef(MONSTER, monster))
             carried = items[record[7] & 0x3F]
             # Without a chance to drop anything, the first one can still be stolen.
             for item in set(carried if record[7] >> 6 else carried[:1]) - {0}:
                 self._add(ITEM, item, _MONSTERS, use)
-            for script in {record[8], record[19]}:
-                if script < len(scripts):
-                    # Pairs of a condition and an action.
-                    for number in scripts[script][1:-1:2]:
-                        for moon in lists.get(monster, {False}):
-                            for attack in actions[moon].get(number, ()):
-                                self._add_cast(attack, use, _USED_BY)
+            for what in (TURN, COUNTERS):
+                script = monsters.script(monster, what)
+                if script is None or script >= len(scripts):
+                    continue
+                # Pairs of a condition and an action.
+                for number in scripts[script][1:-1:2]:
+                    for moon in places.lists(monster):
+                        for attack in actions[moon].get(number, ()):
+                            self._add_cast(attack, use, _USED_BY)
+            for battle in places.battles_of(monster):
+                self._add(MONSTER, monster, _BATTLES, self._battle_use(battle))
+        for kind in (AUTO, SOLO):
+            for ref, name, _ in self._fights.listed(kind):
+                battle = self._fights.encounters.special(ref)
+                self._add(BATTLE, battle, _SPECIAL, Use(name, data=ref))
+
+    def _battle_use(self, battle: int) -> Use:
+        """A battle, with the first place where it happens."""
+        name = self._fights.battles.name(battle)
+        found = self._fights.places.of_battle(battle)
+        more = f" and {len(found) - 1} more" if len(found) > 1 else ""
+        where = f": {found[0].text}{more}" if found else ""
+        return Use(f"{name}{where}", data=DataRef(BATTLE, battle))
 
     def _attacks(self, table: str) -> dict[int, list[int]]:
         codec = ScriptCodec(self._session.schema, "monsterAction")

@@ -14,7 +14,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.data_refs import ITEM, MEMBER, SHOP, SPELL, DataRef
+from ff4workshop.model.data_refs import BATTLE, ITEM, MEMBER, SHOP, SPELL, DataRef
+from ff4workshop.model.maps import HALF, is_high
 from ff4workshop.model.scripts import Spot
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.step_editing import MOST_TIMES, times_of
@@ -41,6 +42,7 @@ _DATA_OF = {
     "shop": ("shop", SHOP, 1, 0),
     "spell": ("spell", SPELL, 2, 0),
     "characterParty": ("character", MEMBER, 1, 1),
+    "battle": ("battle", BATTLE, 1, 0),
 }
 """What a kind of step is about: its byte, and the first number of the list."""
 _SHORT = 12
@@ -165,6 +167,9 @@ class StepForm(QWidget):
         self.show_data.setVisible(found is not None)
         if found:
             name, what, at, less = found
+            here = self._context.map
+            if kind == "battle" and here is not None and is_high(here):
+                less -= HALF
             self._about = DataRef(what, self._data[at] - less)
             self.show_data.setText(f"Open the {name}")
             self.show_data.setEnabled(self._about.index >= 0)

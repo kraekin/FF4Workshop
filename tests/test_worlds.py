@@ -378,4 +378,4 @@ def test_starting_on_a_world(maps, vehicle):
 def test_battles_cannot_start_on_a_world(maps):
     testing = Testing(maps, Events(maps))
     assert testing.battle_map(3, OVERWORLD) == 0
-    assert testing.battle_map(300, MOON) == 265
+    assert testing.battle_map(420, MOON) == 265, "nothing in the game starts this one"

@@ -8,7 +8,7 @@ from ff4workshop.model.maps import EventTrigger, Npc
 from ff4workshop.model.scripts import HALF, LAST_EVENT
 from ff4workshop.services.events import Events, Script
 from ff4workshop.services.step_text import has_high_npcs
-from ff4workshop.services.text_uses import Use
+from ff4workshop.services.use import Use
 
 _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",

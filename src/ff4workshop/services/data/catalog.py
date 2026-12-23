@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 
+from ff4workshop.codecs.record import fields
 from ff4workshop.project.session import Session
 from ff4workshop.services.data.forms import Choices
 from ff4workshop.services.data.item_rules import FIRST_SHIELD, LAST_GEAR, NO_ARMOR, ItemRules
@@ -10,7 +11,8 @@ from ff4workshop.services.labels import Labels
 NOTHING, NO_ITEM, NO_COMMAND = 0, 0xFF, 0xFF
 FIRST_USABLE, LAST_USABLE = 0xB0, 0xDF
 """The items with a record of what they do in a battle."""
-SPELLS, FIRST_ATTACK, LAST_ATTACK = 72, 72, 175
+SPELLS, FIRST_ATTACK, LAST_ATTACK, LAST_UNNAMED = 72, 72, 175, 191
+NO_MONSTER = 0xFF
 _BLANK_ICON = 0x21 - 0x0C
 _SORT = 0xFE
 
@@ -25,6 +27,8 @@ class Catalog:
         self.session = session
         self.labels = labels
         self.rules = ItemRules(session)
+        self._names_from: object = None
+        self._monsters: list[str] = []
         icon = session.table("itemNames").layout["assembly"]["itemSymbol"]
         self._icons = {int(k): v for k, v in icon["stringTable"]["string"].items()}
 
@@ -87,6 +91,35 @@ class Catalog:
         start = ((0, first),) if first else ()
         numbers = range(1, LAST_ATTACK + 1 if attacks else SPELLS)
         return (*start, *((i, self.spell(i)) for i in numbers))
+
+    def monster_attacks(self) -> Choices:
+        """Everything that a monster can do with magic. The last ones have no names."""
+        effects = self.session.schema.tables["magicEffect"].labels["string"]
+        records = self.session.entries("attackProperties")
+        effect = fields(self.session.table("attackProperties").layout)["effect"]
+        result = list(self.spells(attacks=True))
+        for number in range(LAST_ATTACK + 1, LAST_UNNAMED + 1):
+            what = effects.get(str(effect.read(records[number])), "only a picture")
+            words = (word if word.isupper() else word.lower() for word in what.split())
+            result.append((number, f"Unnamed {number}, {' '.join(words)}"))
+        return tuple(result)
+
+    def monster(self, index: int) -> str:
+        """A monster, with its number if several have the same name."""
+        entries = self.session.entries("monsterName")
+        if entries is not self._names_from:
+            self._names_from = entries
+            names = [self.labels.of("monsterName", i) for i in range(len(entries))]
+            self._monsters = [
+                f"{name or 'Dummy'} ({i})" if names.count(name) > 1 or not name else name
+                for i, name in enumerate(names)
+            ]
+        return self._monsters[index]
+
+    def monsters(self, first: str | None = None) -> Choices:
+        start = ((NO_MONSTER, first),) if first else ()
+        count = len(self.session.entries("monsterProperties"))
+        return (*start, *((i, self.monster(i)) for i in range(count)))
 
     # Commands and members
 

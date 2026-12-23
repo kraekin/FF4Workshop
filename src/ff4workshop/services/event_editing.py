@@ -24,7 +24,7 @@ from ff4workshop.services import step_editing as steps
 from ff4workshop.services.event_uses import EventUses
 from ff4workshop.services.events import Events
 from ff4workshop.services.object_editing import ObjectEditor
-from ff4workshop.services.text_uses import Use
+from ff4workshop.services.use import Use
 
 EMPTY = b"\xff"
 NAME_LENGTH = 60

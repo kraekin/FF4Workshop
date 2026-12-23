@@ -121,6 +121,13 @@ class Session:
         """Give an entry its own copy of shared data."""
         self._replace(key, index, lambda entries: entries.separated(index))
 
+    def join(self, key: str) -> None:
+        """Share data again as the original does, if no entry differs from it any more."""
+        entries, original = self.entries(key), self.original(key)
+        if entries is original or any(a != b for a, b in zip(entries, original, strict=True)):
+            return
+        self._replace(key, 0, lambda _: original)
+
     def _replace(self, key: str, index: int, change: Any) -> None:
         table = self.table(key)
         entries = self.entries(key)
