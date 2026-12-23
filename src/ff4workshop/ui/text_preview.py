@@ -67,6 +67,13 @@ class TextPreview(QWidget):
         self._show_buttons(1)
         self.note.setText(note)
 
+    def show_rows(self, rows: list[bytes], width: int, note: str) -> None:
+        """A part of a text that scrolls."""
+        self._layout = None
+        self._draw(*self._picture.rows(rows, width))
+        self._show_buttons(1)
+        self.note.setText(note)
+
     def show_page(self, page: int) -> None:
         if self._layout is None:
             return

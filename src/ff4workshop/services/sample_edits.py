@@ -5,11 +5,14 @@ from typing import Any
 
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
+from ff4workshop.model.data_refs import MEMBER, DataRef
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc, grid_of
 from ff4workshop.model.scripts import HALF, Choice, EventScript
 from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
 from ff4workshop.services import records
+from ff4workshop.services.data.books import DataBooks
+from ff4workshop.services.data.levels import Growth
 from ff4workshop.services.event_editing import EventEditor
 from ff4workshop.services.events import Events
 from ff4workshop.services.map_editing import MapEditor
@@ -80,6 +83,7 @@ class _Things:
         self.events = EventEditor(events, self.objects)
         self.tiles = ObjectTiles(maps)
         self.texts = Texts(maps)
+        self.books = DataBooks(events)
 
     def _tiles(self, number: int, cells: dict[int, int]) -> None:
         if cells:
@@ -135,6 +139,13 @@ class _Things:
     def text(self, table: str, index: int, line: int | None, text: str) -> None:
         self.texts.set(TextRef(table, index, line), text)
 
+    def row(self, table: str, row: int, text: str) -> None:
+        """Replace one row of a text that scrolls."""
+        ref = TextRef(table, 0)
+        rows = self.texts.get(ref).split("\n")
+        rows[row] = text
+        self.texts.set(ref, "\n".join(rows))
+
     def line(self, number: int, text: str) -> None:
         """Add a line to a map."""
         self.texts.add_line(number, text)
@@ -162,6 +173,31 @@ class _Things:
         script = EventScript.parse(codec, bytes.fromhex(commands))
         self.events.store(number, script, "Sample")
         return number
+
+    def data(self, kind: str, index: int, name: str, value: Any) -> None:
+        """Change a value of an item, spell, shop or character, by its name in the window."""
+        for section in self.books.sections(DataRef(kind, index)):
+            for entry in section.entries:
+                if entry.name == name:
+                    entry.set(value)
+                    if entry.get() != value:
+                        raise DataError(f"{name} does not take {value}")
+                    return
+        raise DataError(f"There is no value called {name}")
+
+    def spells(self, member: int, kind: int, spells: Sequence[Sequence[int]]) -> None:
+        """Replace a character's list of one kind of magic by levels and spells."""
+        for section in self.books.sections(DataRef(MEMBER, member)):
+            if section.shape == "spells" and section.data.kind == kind:
+                while section.data.rows():
+                    section.data.remove(0)
+                for level, spell in spells:
+                    section.data.add(level, spell)
+
+    def level(self, member: int, level: int, exp: int, hp: int, mp: int, points: int) -> None:
+        """What growing from this level to the next brings. The points go to all abilities."""
+        section = self.books.sections(DataRef(MEMBER, member))[-1]
+        section.data.set(level, Growth(points, (True,) * 5, hp, mp, exp))
 
     def battles(self, number: int, rate: int, group: int) -> None:
         battles = RandomBattles(self.maps)
@@ -203,5 +239,9 @@ _THINGS = {
         "area",
         "text",
         "line",
+        "row",
+        "data",
+        "spells",
+        "level",
     )
 }

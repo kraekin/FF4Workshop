@@ -25,8 +25,8 @@ class SwitchTool(QObject):
             rows, keys = SwitchList(self._view.scripts.editor), self._view.script_place.shortcuts
             self.window = window = SwitchWindow(rows, self._owner, keys)
             window.edited.connect(self._edited)
-            window.follow.connect(self._go_to)
-            window.open_event.connect(self._open_event)
+            window.follow.connect(self.go_to)
+            window.open_event.connect(self.open_event)
         elif not self.window.isVisible():
             self.window.refresh()
         if scope:
@@ -39,7 +39,7 @@ class SwitchTool(QObject):
         self._view.reload()
         self.edited.emit()
 
-    def _go_to(self, number: int, x: int, y: int, event: int | None) -> None:
+    def go_to(self, number: int, x: int, y: int, event: int | None) -> None:
         """Show a place, and choose the event there."""
         view = self._view
         self.events_wanted.emit()
@@ -54,7 +54,7 @@ class SwitchTool(QObject):
                 view.scripts.choose(events.index(event) if event in events else 0, ())
                 return
 
-    def _open_event(self, event: int) -> None:
+    def open_event(self, event: int) -> None:
         self.events_wanted.emit()
         self._view.show_object(None)
         self._view.open_event(event)

@@ -400,6 +400,13 @@ and `$167`-`$17E` only. Actions `F1 nn` and `F2 nn` show battle dialogue nn.
 **Item descriptions** have 19 letters and are found by counting. `itemDescriptionIndex` has
 one for each item from `$CE` on, and items can share one.
 
+**The prophecy and the credits** are cinematic commands `FD 37` and `FD 39`, in event 231 only.
+The prophecy has rows of 23 letters and the credits rows of 32. The code scrolls a fixed number
+of rows, so the row count must stay. The prophecy has exactly 319 bytes; the credits can grow
+up to `0x9F900`. The credits never return. (Code; `tests/test_data_game.py` runs both events)
+
+**Menu labels** have a fixed place each, so a new one can be shorter, never longer. (Code)
+
 ## Damage floors and titles
 
 - A damage tile takes 50 HP a step from everyone who is alive and not floating. (Code)
@@ -492,6 +499,43 @@ Exit tiles go to the last entry of the way back, so a test start must fill it. (
   extra of up to an eighth. (Code)
 - `$13:FDDD` lists the white, black and summon spell list of each class, or `$FF`. (Code)
 - Setting both battle probability tables to zero stops random battles. (Code)
+
+## Items, spells, shops and growth
+
+Source: code, unless noted. `tests/test_data.py` writes every value back, and runs the level-up
+code at `$03:EEF1` to `$03:F009` with new growth and new spells.
+
+**Items**
+- Prices are one byte: tens, or thousands with the top bit. Items sell for half. `$D1`-`$D3`
+  always sell for 1 GP; `$19`, `$C8` and `$EE` and up cannot be sold. Arrows come in tens.
+- What an item is depends on its number. The 77 places in the code with these limits are in
+  `services/data/item_rules.py`, each checked against the ROM. ff4kster misses the bow places
+  `$1F31E` and `$1F354`.
+- `$60` means that nothing is worn.
+- Weapon byte 0: `$80` metal, `$40` can be thrown, `$20` full strength from the back row.
+  Byte 3 is the spell it casts as an item, with the strength from `weaponSpellPower`.
+- On armor, bit 7 of the element byte means immune instead of half damage.
+- A used item always has 8 hits. In the menu, what `$CE`-`$EA` do is fixed; `$E7`-`$EA` teach
+  Rydia the spell with their number minus `$B6`.
+
+**Magic**
+- Call spells `$31`-`$3D` run attacks from `$4D` on. Asura has three, and Bahamut is `$5D`. A
+  battle takes the MP from the attack, the menu shows those of the spell. The editor keeps both
+  equal.
+- The hit chance also gets half of wisdom or will. The attack rate of a weapon gets a quarter
+  of the level.
+- Effect `$0B` cures only the chosen conditions, except for spell `$12`, attack `$86` and item
+  `$DD`, which cure all.
+- The first record of `attackElementStatus` means nothing, and most attacks use it.
+- Two tables hold the spell lists of a class, one for the battle and one for the menu. Golbez
+  has class 15, which is outside both.
+
+**Monsters:** steal always takes the first item of the monster's set, and never works when the
+monster drops for certain. Drops happen in 5, 25 or 100 of 100 cases, and the item is one of
+four, in about 50, 31, 17 and 1.5 of 100.
+
+**Growth:** from level 70 on, HP, MP and experience stay as in the record of level 69, and the
+abilities come from one of 8 bytes by chance.
 
 ## References
 

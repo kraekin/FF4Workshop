@@ -45,6 +45,8 @@ class MapView(MapMouse, QWidget):
     test_script = Signal(object, object, bool)
     edited = Signal()
     text_wanted = Signal(object)
+    data_wanted = Signal(object)
+    """An item, spell, shop or character to show in its window."""
     layer_needed = Signal(int)
     """A hidden layer is about to be painted on."""
 
@@ -132,6 +134,7 @@ class MapView(MapMouse, QWidget):
         self.top.scripts.picked.connect(lambda script: self.show_object(script.source))
         self.scripts.chosen.connect(self.show_steps)
         self.scripts.text_wanted.connect(self.text_wanted)
+        self.scripts.data_wanted.connect(self.data_wanted)
         self.drawer.window_wanted.connect(self.script_place.toggle)
         self.drawer.test_wanted.connect(self.test_script)
         self.drawer.text_wanted.connect(self.text_wanted)

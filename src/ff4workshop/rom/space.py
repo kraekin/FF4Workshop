@@ -49,6 +49,12 @@ _STAY = (
     _original("Item descriptions", ("itemDescription",), 0x7B000),
     _original("Battle messages", ("battleMessage",), 0x7B400),
     _original("Names of conditions", ("statusName",), 0x7B500),
+    # Code follows at once, so it can only get shorter.
+    _original("The prophecy", ("prophecyText",), 0x9EB04),
+    _original("The credits", ("creditsText",), 0x9F900),
+    # The game finds a list by counting the ends of the ones before it.
+    _original("Spells learned at a level", ("spellListLearned",), 0x7C8C0),
+    _original("Spells known from the start", ("spellListInitial",), 0x7CA00),
 )
 """These are not full, or need more than a new address. They never move."""
 

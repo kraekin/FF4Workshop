@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QMenu, QMessageBox
 
+from ff4workshop.model.data_refs import DataRef
 from ff4workshop.model.maps import (
     Chest,
     Door,
@@ -183,6 +184,9 @@ class ObjectTools(QObject):
 
     def edit_text(self, ref: TextRef) -> None:
         self._view.text_wanted.emit(ref)
+
+    def open_data(self, ref: DataRef) -> None:
+        self._view.data_wanted.emit(ref)
 
     def delete(self) -> None:
         self.put_back()

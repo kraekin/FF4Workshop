@@ -392,3 +392,40 @@ def test_showing_a_text_in_the_game(texts, session):
     with pytest.raises(DataError):
         testing.text(Options(point), TITLE, 0)
     assert all(a <= b for a, b in pairwise(texts.refs(BY_KEY["event"])))
+
+
+# Menu labels, the prophecy and the credits
+
+
+def test_menu_labels(texts):
+    refs = texts.refs(BY_KEY["menu"])
+    assert len(refs) == 111
+    for ref in refs:
+        now = texts.get(ref)
+        assert texts.encode(ref, now) == texts._raw(ref)
+        assert texts.width(ref) == len(texts.session.entries(ref.table)[ref.index])
+    ref = next(ref for ref in refs if texts.get(ref).strip() == "Magic")
+    texts.set(ref, "Spell")
+    assert texts.get(ref) == "Spell"
+    with pytest.raises(DataError, match="room for"):
+        texts.set(ref, "Much too long for this")
+    build_rom(texts.session)
+
+
+@pytest.mark.parametrize("key", ["prophecy", "credits"])
+def test_texts_that_scroll(texts, key):
+    ref = texts.refs(BY_KEY[key])[0]
+    text = texts.get(ref)
+    assert texts.encode(ref, text) == texts._raw(ref)
+    assert "{spaces" not in text
+    with pytest.raises(DataError, match="rows"):
+        texts.set(ref, text + "\nOne more")
+    rows = text.split("\n")
+    with pytest.raises(DataError, match="room for"):
+        texts.set(ref, "\n".join(["x" * 33, *rows[1:]]))
+    longest = max(range(len(rows)), key=lambda i: len(rows[i]))
+    rows[longest] = "    Hi"
+    texts.set(ref, "\n".join(rows))
+    assert texts.get(ref).split("\n")[longest] == "    Hi"
+    assert len(texts.scroll_tiles(ref)) == len(rows)
+    build_rom(texts.session)

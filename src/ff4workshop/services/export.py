@@ -23,6 +23,7 @@ from ff4workshop.rom.checksum import (
 from ff4workshop.rom.space import EXPANDED_SIZE, MOVED, WAYS_BACK, Part, Pool, pool_of, pools
 from ff4workshop.schema.tables import Table
 from ff4workshop.services.bps import apply_patch, create_patch
+from ff4workshop.services.data.item_rules import rule_changes
 from ff4workshop.services.ways_out import remembered_table
 
 _FILLER = 0xFF
@@ -127,6 +128,8 @@ def build_rom(session: Session) -> bytes:
     for key in changed:
         if key not in movable and session.table(key).blank is None:
             placed.append(_write_fixed(session, writer, session.table(key)))
+    for change in rule_changes(session):
+        writer.write(change.offset, bytes((change.after,)), change.name)
     result = writer.data
     result[CHECKSUM : CHECKSUM + 4] = checksum_bytes(result)
     _read_back(bytes(result), placed)

@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ff4workshop.model.data_refs import ITEM, DataRef
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, grid_of, is_high
 from ff4workshop.services import records
 from ff4workshop.services.checks import Problem, about_way_out
@@ -52,6 +53,10 @@ class ChestForm(QWidget):
         self._form = form_layout(self)
         self._form.addRow("Holds", self.kind)
         self._form.addRow("", self.what)
+        self.show_item = QPushButton("Open the item")
+        self.show_item.setToolTip("Show it in the window for items")
+        self.show_item.clicked.connect(self._show_item)
+        self._form.addRow("", self.show_item)
         self._form.addRow("Guarded by", self.guard)
         self.hidden = mark(QLabel(wordWrap=True), role="hint")
         self._form.addRow(self.hidden)
@@ -76,12 +81,17 @@ class ChestForm(QWidget):
         show_number(self.gp, chest.gp or 0)
         self.guard.show_value(None if chest.battle is None else chest.battle - first)
         self._form.setRowVisible(self.guard, not holds_gp)
+        self._form.setRowVisible(self.show_item, not holds_gp)
+        self.show_item.setEnabled(bool(chest.item))
         drawn, possible = self._tools.chest_picture(chest)
         self.hidden.setText(
             "The tile here is not a chest, so the player only finds this by looking."
             + ("" if possible else " This tileset has no chest tile.")
         )
         self._form.setRowVisible(self.hidden, not drawn)
+
+    def _show_item(self) -> None:
+        self._tools.open_data(DataRef(ITEM, self._chest.item))
 
     def _change(self) -> None:
         if self.kind.currentIndex() == _GP:

@@ -28,6 +28,7 @@ class OpenScript(QObject):
     opened = Signal()
     """Another script is open, or the same one after a change."""
     text_wanted = Signal(object)
+    data_wanted = Signal(object)
 
     def __init__(self, view: "MapView") -> None:
         super().__init__(view)

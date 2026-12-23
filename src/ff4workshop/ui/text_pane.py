@@ -27,11 +27,14 @@ _NOWHERE = "Nothing in the game's data uses this text."
 _IN_BATTLE = "Battle messages come from the program, so their use is not known."
 _ROW_HEIGHT, _FIELD_HEIGHT = 46, 110
 _NO_LIMIT = 16777215
+_SCROLL_ROWS = 10
+"""How many rows of the prophecy or the credits the preview shows around the cursor."""
 
 
 _NAMES = {
-    table for kind in KINDS if kind.width is not None
-    and kind.key not in ("title", "battle", "message", "description") for table in kind.tables
+    table for kind in KINDS if kind.one_row
+    and kind.key not in ("title", "battle", "message", "description", "menu")
+    for table in kind.tables
 }  # fmt: skip
 
 
@@ -119,13 +122,15 @@ class TextPane(QWidget):
         self._load_icon(ref)
         self._show_field(self.drafts.get(ref, self._texts.get(ref)))
         if other:
-            self.insert.setMenu(self._menu(kind))
+            if not kind.scrolls:
+                self.insert.setMenu(self._menu(kind))
             cursor = self.field.textCursor()
             cursor.setPosition(0)
             self.field.setTextCursor(cursor)
             self.preview.page = 0
-        one_row = kind.width is not None
-        self.wrap.setVisible(not one_row)
+        one_row = kind.one_row
+        self.wrap.setVisible(kind.pages)
+        self.insert.setVisible(not kind.scrolls)
         self.field.setMinimumHeight(_ROW_HEIGHT if one_row else _FIELD_HEIGHT)
         self.field.setMaximumHeight(_ROW_HEIGHT if one_row else _NO_LIMIT)
         self._load_uses(ref, kind)
@@ -162,6 +167,8 @@ class TextPane(QWidget):
             text = _NOWHERE
             if kind.key == "message":
                 text = _IN_BATTLE
+            elif kind.key == "menu":
+                text = "Shown in the menu that its name says."
             elif ref.table in _NAMES:
                 text = f"Shown wherever the game names this {kind.one.lower()}."
             item = QListWidgetItem(text, self.used)
@@ -201,13 +208,15 @@ class TextPane(QWidget):
             self._texts.encode(self.ref, text)
         except DataError as error:
             problem = f"Not saved in the project yet. {error}."
-        if kind.width is None:
+        if kind.pages:
             long_rows = self._show_pages(text if not problem else None)
+        elif kind.scrolls:
+            self._show_scroll()
         else:
             tiles = self._texts.row_tiles(self.ref)
-            width = kind.width + self._texts.has_icon(self.ref)
-            self.preview.show_row(tiles, width, self._room_in_row(kind, text))
-        fixed = kind.width is None and self._wrapped() != text
+            width = self._texts.width(self.ref) + self._texts.has_icon(self.ref)
+            self.preview.show_row(tiles, width, self._room_in_row(text))
+        fixed = kind.pages and self._wrapped() != text
         self.wrap.setEnabled(fixed)
         self.wrap.setToolTip(
             "Break the rows that are too long between words" if fixed else "Every row fits"
@@ -217,8 +226,16 @@ class TextPane(QWidget):
         else:
             mark(self.message, role="error" if problem else "hint").setText(problem)
 
-    def _room_in_row(self, kind: TextKind, text: str) -> str:
-        return f"{self._texts.codes.width(text)} of {kind.width} letters"
+    def _room_in_row(self, text: str) -> str:
+        return f"{self._texts.codes.width(text)} of {self._texts.width(self.ref)} letters"
+
+    def _show_scroll(self) -> None:
+        """Show the rows around the cursor, as they are in the project."""
+        rows = self._texts.scroll_tiles(self.ref)
+        row = self.field.before_cursor.count("\n")
+        first = max(0, min(row - _SCROLL_ROWS // 2, len(rows) - _SCROLL_ROWS))
+        note = f"Row {row + 1} of {len(rows)}"
+        self.preview.show_rows(rows[first:][:_SCROLL_ROWS], self._texts.width(self.ref), note)
 
     def _show_pages(self, text: str | None) -> bool:
         """Show the page with the cursor. True if a word is split at the end of a row."""
@@ -236,7 +253,9 @@ class TextPane(QWidget):
             return None
 
     def _follow_cursor(self) -> None:
-        if self.ref and kind_of(self.ref).width is None and self.ref not in self.drafts:
+        if self.ref and kind_of(self.ref).scrolls:
+            self._show_scroll()
+        elif self.ref and kind_of(self.ref).pages and self.ref not in self.drafts:
             page = self._page_at_cursor()
             if page is not None:
                 self.preview.show_page(page)

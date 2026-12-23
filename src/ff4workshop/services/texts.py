@@ -7,8 +7,22 @@ from ff4workshop.errors import DataError
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.export import PoolUse, room_for
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.plain_texts import (
+    LOGO_LETTER,
+    MenuLabels,
+    check_rows,
+    show_spaces,
+    store_spaces,
+)
 from ff4workshop.services.text_codes import TOKEN, TextCodes
-from ff4workshop.services.text_layout import SPACE, Layout, lay_out, make_safe, name_steps_over
+from ff4workshop.services.text_layout import (
+    COLUMNS,
+    SPACE,
+    Layout,
+    lay_out,
+    make_safe,
+    name_steps_over,
+)
 from ff4workshop.services.verify import split_strings
 
 MAP_LINES = "mapDialog"
@@ -28,6 +42,17 @@ class TextKind:
     width: int | None = None
     """The most letters in the only row. None means a window with several pages."""
     note: str = ""
+    scrolls: bool = False
+    """True for a long text that scrolls over the screen, without a window."""
+
+    @property
+    def pages(self) -> bool:
+        """True for dialogue, which has a window with several pages."""
+        return self.width is None
+
+    @property
+    def one_row(self) -> bool:
+        return not self.pages and not self.scrolls
 
     @property
     def one(self) -> str:
@@ -53,7 +78,14 @@ KINDS = (
              "The names in a new game. Saved games keep theirs."),
     TextKind("class", "Classes", ("className",), 7),
     TextKind("status", "Conditions", ("statusName",), 8),
+    TextKind("menu", "Menu labels", ("magicKinds", "menuLabels"), 22,
+             "The words in the menus. Each has a fixed place, so none can get longer."),
+    TextKind("prophecy", "The prophecy", ("prophecyText",), 23,
+             "Scrolls through space during the story. Each empty row is part of it.", True),
+    TextKind("credits", "The credits", ("creditsText",), 32,
+             "Scroll at the end of the game. {xD8} is the A of the company's name.", True),
 )  # fmt: skip
+_MENU_TABLES = next(kind.tables for kind in KINDS if kind.key == "menu")
 _KIND_OF = {table: kind for kind in KINDS for table in kind.tables}
 
 
@@ -68,12 +100,16 @@ class Texts:
         self.codes = TextCodes(self.session)
         self._codecs: dict[str, TextCodec] = {}
         self._shown: dict[tuple[str, bytes], str] = {}
+        self._labels = MenuLabels(self.session, _MENU_TABLES)
 
     # Finding
 
     def refs(self, kind: TextKind) -> list[TextRef]:
         result = []
         for table in kind.tables:
+            if table in _MENU_TABLES:
+                result += [TextRef(table, index) for index in self._labels.indexes(table)]
+                continue
             entries = self.session.entries(table)
             # The last lines belong to a map number that does not exist.
             count = self.maps.count if table == MAP_LINES else len(entries)
@@ -112,6 +148,11 @@ class Texts:
     def title(self, ref: TextRef) -> str:
         if ref.line is not None:
             return f"{self.maps.name(ref.index)}, line {ref.line + 1}"
+        if ref.table in _MENU_TABLES:
+            menu, number = self._labels.places[ref.table, ref.index]
+            return f"{menu}, label {number}"
+        if kind_of(ref).scrolls:
+            return kind_of(ref).name
         return f"{kind_of(ref).one} {self.number(ref)}"
 
     # Reading
@@ -137,8 +178,18 @@ class Texts:
     def _read(self, table: str, raw: bytes) -> str:
         key = self.codec(table).encoding, raw
         if key not in self._shown:
-            self._shown[key] = self.codes.shown(self.codec(table).decode(raw))
+            text = self.codec(table).decode(raw)
+            self._shown[key] = self._shown_text(table, text)
         return self._shown[key]
+
+    def _shown_text(self, table: str, text: str) -> str:
+        return show_spaces(text) if _KIND_OF[table].scrolls else self.codes.shown(text)
+
+    def width(self, ref: TextRef) -> int:
+        """How many letters fit in a row."""
+        if ref.table in _MENU_TABLES:
+            return self._labels.width(ref.table, ref.index)
+        return kind_of(ref).width or COLUMNS
 
     def _raw(self, ref: TextRef, *, original: bool = False) -> bytes | None:
         """The stored bytes of the text, without what comes before or after it."""
@@ -204,9 +255,12 @@ class Texts:
             if code in text:
                 raise DataError(f"{code} does not work in the game. Use 1 or more")
         stored = self.codes.stored(text)
-        if kind.width is not None:
-            self._check_row(kind, text)
-            size = self.session.table(ref.table).item_length if codec.fixed else None
+        if kind.scrolls:
+            check_rows(text, self.original(ref), kind.width)
+            return codec.encode(store_spaces(stored))
+        if kind.one_row:
+            self._check_row(ref, text)
+            size = len(self.session.entries(ref.table)[ref.index]) if codec.fixed else None
             return codec.encode(stored, size and size - self._begin(ref.table))
         names = self._names()
         raw = make_safe(codec, codec.encode(stored), names)
@@ -232,21 +286,24 @@ class Texts:
     def is_code(self, ref: TextRef, code: str) -> bool:
         """Whether this kind of text can have this code."""
         try:
-            if kind_of(ref).width is not None:
+            if kind_of(ref).scrolls:
+                return code == LOGO_LETTER
+            if kind_of(ref).one_row:
                 self._check_codes(kind_of(ref), code)
             self.codec(ref.table).encode(self.codes.stored(code))
         except DataError:
             return False
         return code not in _ZERO_BREAKS
 
-    def _check_row(self, kind: TextKind, text: str) -> None:
+    def _check_row(self, ref: TextRef, text: str) -> None:
+        kind, width = kind_of(ref), self.width(ref)
         if "\n" in text:
             raise DataError("This text has only one row")
         self._check_codes(kind, text)
-        extra = self.codes.width(text, list(map(len, self._names()))) - kind.width
+        extra = self.codes.width(text, list(map(len, self._names()))) - width
         if extra > 0:
             letters = "1 letter" if extra == 1 else f"{extra} letters"
-            raise DataError(f"{letters} too long. There is room for {kind.width}")
+            raise DataError(f"{letters} too long. There is room for {width}")
         if kind.key == "title" and not text:
             raise DataError(
                 "The game cannot show an empty name. Use the map's properties to hide it"
@@ -320,6 +377,11 @@ class Texts:
             # The game puts it in the middle.
             result = bytes([SPACE]) * ((kind_of(ref).width - len(result)) // 2) + result
         return result
+
+    def scroll_tiles(self, ref: TextRef) -> list[bytes]:
+        """The letters of each row of the prophecy or the credits."""
+        codec = self.codec(ref.table)
+        return [self._letters(codec, row) for row in self.get(ref).split("\n")]
 
     @staticmethod
     def _letters(codec: TextCodec, text: str) -> bytes:

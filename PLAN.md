@@ -219,6 +219,10 @@ event from 256 on work in the game as the editor shows them.
 ### M11. Items, magic and characters
 - Items, equipment, spells, shops, characters, level growth, starting gear and commands.
 - The hard-coded item ranges and special rules listed in ff4kster.
+- The texts that no window could edit yet: the prophecy, the credits and the menu labels.
+
+**Done when:** a changed weapon, a changed spell, a changed shop, a character with other
+gear, spells and growth, a moved item range and a changed menu label work in the game.
 
 ### M12. Monsters and battles
 - Monsters, drops, formations and positions, encounter groups, monster AI.

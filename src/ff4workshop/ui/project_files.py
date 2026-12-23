@@ -37,6 +37,7 @@ class ProjectFiles:
                 self.open_path(Path(name))
 
     def save(self) -> bool:
+        self.data.finish_typing()
         if self.session.project.path is None:
             return self.save_as()
         return self._try("The project could not be saved.", self.session.save)

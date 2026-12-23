@@ -1949,12 +1949,15 @@
   },
   "creditsText": {
    "name": "Credits Text",
-   "kind": "data",
+   "kind": "array",
    "offset": "0x09F36D",
    "length": 1130,
    "layout": {
-    "type": "data"
-   }
+    "type": "text",
+    "encoding": "cutscene"
+   },
+   "count": 1,
+   "terminator": 0
   },
   "dteTable": {
    "name": "DTE Table",
@@ -7859,12 +7862,15 @@
   },
   "prophecyText": {
    "name": "Prophecy Text",
-   "kind": "data",
+   "kind": "array",
    "offset": "0x09E9C5",
    "length": 319,
    "layout": {
-    "type": "data"
-   }
+    "type": "text",
+    "encoding": "cutscene"
+   },
+   "count": 1,
+   "terminator": 0
   },
   "rngTable": {
    "name": "RNG Table",
@@ -9318,6 +9324,1186 @@
     "type": "data",
     "format": "bgr555"
    }
+  },
+  "shopTypes": {
+   "name": "Shop Types",
+   "kind": "array",
+   "offset": "0x0A7BA6",
+   "length": 32,
+   "count": 32,
+   "item_length": 1,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "type": {
+      "type": "property",
+      "name": "Type",
+      "begin": 0,
+      "mask": 255,
+      "stringTable": {
+       "0": "Weapons",
+       "1": "Armor",
+       "2": "Items"
+      }
+     }
+    }
+   }
+  },
+  "commandDisabled": {
+   "name": "Conditions That Disable Commands",
+   "kind": "array",
+   "offset": "0x09FD19",
+   "length": 60,
+   "count": 30,
+   "item_length": 2,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "status": {
+      "type": "property",
+      "name": "Cannot be used with",
+      "begin": 0,
+      "mask": 65535,
+      "flag": true,
+      "reverseBits": true,
+      "stringTable": "statusName"
+     }
+    }
+   }
+  },
+  "commandTarget": {
+   "name": "Command Targets",
+   "kind": "array",
+   "offset": "0x09FDC3",
+   "length": 26,
+   "count": 26,
+   "item_length": 1,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "target": {
+      "type": "property",
+      "name": "Target",
+      "begin": 0,
+      "mask": 112,
+      "stringTable": "attackTargets"
+     }
+    }
+   }
+  },
+  "commandDelay": {
+   "name": "Command Delays",
+   "kind": "array",
+   "offset": "0x09FE89",
+   "length": 35,
+   "count": 35,
+   "item_length": 1,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "turns": {
+      "type": "property",
+      "name": "Turns",
+      "begin": 0,
+      "mask": 127
+     },
+     "many": {
+      "type": "property",
+      "name": "Whole turns",
+      "begin": 0,
+      "mask": 128
+     }
+    }
+   }
+  },
+  "classSpellLists": {
+   "name": "Spell Lists Of Classes",
+   "kind": "array",
+   "offset": "0x09FDDD",
+   "length": 42,
+   "count": 14,
+   "item_length": 3,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "white": {
+      "type": "property",
+      "name": "White",
+      "begin": 0,
+      "mask": 255
+     },
+     "black": {
+      "type": "property",
+      "name": "Black",
+      "begin": 1,
+      "mask": 255
+     },
+     "call": {
+      "type": "property",
+      "name": "Call",
+      "begin": 2,
+      "mask": 255
+     }
+    }
+   }
+  },
+  "classSpellListsMenu": {
+   "name": "Spell Lists Of Classes, Menu",
+   "kind": "array",
+   "offset": "0x0A7FA2",
+   "length": 42,
+   "count": 14,
+   "item_length": 3,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "white": {
+      "type": "property",
+      "name": "White",
+      "begin": 0,
+      "mask": 255
+     },
+     "black": {
+      "type": "property",
+      "name": "Black",
+      "begin": 1,
+      "mask": 255
+     },
+     "call": {
+      "type": "property",
+      "name": "Call",
+      "begin": 2,
+      "mask": 255
+     }
+    }
+   }
+  },
+  "magicKinds": {
+   "name": "Kinds Of Magic",
+   "kind": "array",
+   "offset": "0x00B1EE",
+   "length": 28,
+   "count": 7,
+   "items": [
+    [
+     45550,
+     5
+    ],
+    [
+     45555,
+     3
+    ],
+    [
+     45558,
+     5
+    ],
+    [
+     45563,
+     3
+    ],
+    [
+     45566,
+     4
+    ],
+    [
+     45570,
+     3
+    ],
+    [
+     45573,
+     5
+    ]
+   ],
+   "labels": {
+    "default": "",
+    "string": {
+     "0": "Magic",
+     "2": "Magic",
+     "4": "Magic",
+     "6": "Magic"
+    }
+   },
+   "layout": {
+    "type": "text",
+    "encoding": "fixedLength"
+   }
+  },
+  "menuLabels": {
+   "name": "Menu Labels",
+   "kind": "array",
+   "offset": "0x00D830",
+   "length": 1572,
+   "count": 213,
+   "items": [
+    [
+     55344,
+     4
+    ],
+    [
+     55348,
+     3
+    ],
+    [
+     55351,
+     5
+    ],
+    [
+     55356,
+     3
+    ],
+    [
+     55359,
+     5
+    ],
+    [
+     55364,
+     3
+    ],
+    [
+     55367,
+     6
+    ],
+    [
+     55373,
+     3
+    ],
+    [
+     55376,
+     4
+    ],
+    [
+     55380,
+     3
+    ],
+    [
+     55383,
+     6
+    ],
+    [
+     55389,
+     3
+    ],
+    [
+     55392,
+     6
+    ],
+    [
+     55398,
+     3
+    ],
+    [
+     55401,
+     4
+    ],
+    [
+     55405,
+     3
+    ],
+    [
+     55408,
+     5
+    ],
+    [
+     55413,
+     1
+    ],
+    [
+     55414,
+     5
+    ],
+    [
+     55419,
+     91
+    ],
+    [
+     55510,
+     3
+    ],
+    [
+     55513,
+     25
+    ],
+    [
+     55538,
+     8
+    ],
+    [
+     55546,
+     3
+    ],
+    [
+     55549,
+     8
+    ],
+    [
+     55557,
+     7
+    ],
+    [
+     55564,
+     4
+    ],
+    [
+     55568,
+     3
+    ],
+    [
+     55571,
+     11
+    ],
+    [
+     55582,
+     3
+    ],
+    [
+     55585,
+     5
+    ],
+    [
+     55590,
+     3
+    ],
+    [
+     55593,
+     16
+    ],
+    [
+     55609,
+     3
+    ],
+    [
+     55612,
+     13
+    ],
+    [
+     55625,
+     15
+    ],
+    [
+     55640,
+     10
+    ],
+    [
+     55650,
+     43
+    ],
+    [
+     55693,
+     7
+    ],
+    [
+     55700,
+     3
+    ],
+    [
+     55703,
+     5
+    ],
+    [
+     55708,
+     37
+    ],
+    [
+     55745,
+     5
+    ],
+    [
+     55750,
+     3
+    ],
+    [
+     55753,
+     5
+    ],
+    [
+     55758,
+     3
+    ],
+    [
+     55761,
+     4
+    ],
+    [
+     55765,
+     3
+    ],
+    [
+     55768,
+     4
+    ],
+    [
+     55772,
+     3
+    ],
+    [
+     55775,
+     4
+    ],
+    [
+     55779,
+     3
+    ],
+    [
+     55782,
+     11
+    ],
+    [
+     55793,
+     7
+    ],
+    [
+     55800,
+     9
+    ],
+    [
+     55809,
+     3
+    ],
+    [
+     55812,
+     9
+    ],
+    [
+     55821,
+     3
+    ],
+    [
+     55824,
+     6
+    ],
+    [
+     55830,
+     11
+    ],
+    [
+     55841,
+     6
+    ],
+    [
+     55847,
+     3
+    ],
+    [
+     55850,
+     3
+    ],
+    [
+     55853,
+     3
+    ],
+    [
+     55856,
+     4
+    ],
+    [
+     55860,
+     3
+    ],
+    [
+     55863,
+     2
+    ],
+    [
+     55865,
+     3
+    ],
+    [
+     55868,
+     2
+    ],
+    [
+     55870,
+     3
+    ],
+    [
+     55873,
+     7
+    ],
+    [
+     55880,
+     3
+    ],
+    [
+     55883,
+     4
+    ],
+    [
+     55887,
+     3
+    ],
+    [
+     55890,
+     5
+    ],
+    [
+     55895,
+     3
+    ],
+    [
+     55898,
+     4
+    ],
+    [
+     55902,
+     3
+    ],
+    [
+     55905,
+     4
+    ],
+    [
+     55909,
+     3
+    ],
+    [
+     55912,
+     4
+    ],
+    [
+     55916,
+     3
+    ],
+    [
+     55919,
+     6
+    ],
+    [
+     55925,
+     3
+    ],
+    [
+     55928,
+     7
+    ],
+    [
+     55935,
+     3
+    ],
+    [
+     55938,
+     7
+    ],
+    [
+     55945,
+     3
+    ],
+    [
+     55948,
+     8
+    ],
+    [
+     55956,
+     3
+    ],
+    [
+     55959,
+     7
+    ],
+    [
+     55966,
+     3
+    ],
+    [
+     55969,
+     8
+    ],
+    [
+     55977,
+     15
+    ],
+    [
+     55992,
+     12
+    ],
+    [
+     56004,
+     25
+    ],
+    [
+     56029,
+     6
+    ],
+    [
+     56035,
+     2
+    ],
+    [
+     56037,
+     6
+    ],
+    [
+     56043,
+     2
+    ],
+    [
+     56045,
+     6
+    ],
+    [
+     56051,
+     4
+    ],
+    [
+     56055,
+     15
+    ],
+    [
+     56070,
+     3
+    ],
+    [
+     56073,
+     14
+    ],
+    [
+     56087,
+     3
+    ],
+    [
+     56090,
+     10
+    ],
+    [
+     56100,
+     3
+    ],
+    [
+     56103,
+     8
+    ],
+    [
+     56111,
+     3
+    ],
+    [
+     56114,
+     2
+    ],
+    [
+     56116,
+     7
+    ],
+    [
+     56123,
+     17
+    ],
+    [
+     56140,
+     3
+    ],
+    [
+     56143,
+     18
+    ],
+    [
+     56161,
+     7
+    ],
+    [
+     56168,
+     14
+    ],
+    [
+     56182,
+     3
+    ],
+    [
+     56185,
+     15
+    ],
+    [
+     56200,
+     7
+    ],
+    [
+     56207,
+     10
+    ],
+    [
+     56217,
+     7
+    ],
+    [
+     56224,
+     7
+    ],
+    [
+     56231,
+     3
+    ],
+    [
+     56234,
+     3
+    ],
+    [
+     56237,
+     7
+    ],
+    [
+     56244,
+     7
+    ],
+    [
+     56251,
+     37
+    ],
+    [
+     56288,
+     8
+    ],
+    [
+     56296,
+     3
+    ],
+    [
+     56299,
+     12
+    ],
+    [
+     56311,
+     15
+    ],
+    [
+     56326,
+     4
+    ],
+    [
+     56330,
+     3
+    ],
+    [
+     56333,
+     5
+    ],
+    [
+     56338,
+     3
+    ],
+    [
+     56341,
+     3
+    ],
+    [
+     56344,
+     3
+    ],
+    [
+     56347,
+     2
+    ],
+    [
+     56349,
+     3
+    ],
+    [
+     56352,
+     4
+    ],
+    [
+     56356,
+     3
+    ],
+    [
+     56359,
+     5
+    ],
+    [
+     56364,
+     3
+    ],
+    [
+     56367,
+     4
+    ],
+    [
+     56371,
+     3
+    ],
+    [
+     56374,
+     10
+    ],
+    [
+     56384,
+     3
+    ],
+    [
+     56387,
+     5
+    ],
+    [
+     56392,
+     3
+    ],
+    [
+     56395,
+     4
+    ],
+    [
+     56399,
+     3
+    ],
+    [
+     56402,
+     5
+    ],
+    [
+     56407,
+     3
+    ],
+    [
+     56410,
+     6
+    ],
+    [
+     56416,
+     11
+    ],
+    [
+     56427,
+     22
+    ],
+    [
+     56449,
+     3
+    ],
+    [
+     56452,
+     11
+    ],
+    [
+     56463,
+     9
+    ],
+    [
+     56472,
+     8
+    ],
+    [
+     56480,
+     3
+    ],
+    [
+     56483,
+     10
+    ],
+    [
+     56493,
+     23
+    ],
+    [
+     56516,
+     10
+    ],
+    [
+     56526,
+     3
+    ],
+    [
+     56529,
+     17
+    ],
+    [
+     56546,
+     3
+    ],
+    [
+     56549,
+     16
+    ],
+    [
+     56565,
+     3
+    ],
+    [
+     56568,
+     20
+    ],
+    [
+     56588,
+     3
+    ],
+    [
+     56591,
+     20
+    ],
+    [
+     56611,
+     3
+    ],
+    [
+     56614,
+     9
+    ],
+    [
+     56623,
+     3
+    ],
+    [
+     56626,
+     20
+    ],
+    [
+     56646,
+     7
+    ],
+    [
+     56653,
+     10
+    ],
+    [
+     56663,
+     7
+    ],
+    [
+     56670,
+     4
+    ],
+    [
+     56674,
+     3
+    ],
+    [
+     56677,
+     4
+    ],
+    [
+     56681,
+     3
+    ],
+    [
+     56684,
+     4
+    ],
+    [
+     56688,
+     3
+    ],
+    [
+     56691,
+     4
+    ],
+    [
+     56695,
+     3
+    ],
+    [
+     56698,
+     12
+    ],
+    [
+     56710,
+     3
+    ],
+    [
+     56713,
+     14
+    ],
+    [
+     56727,
+     3
+    ],
+    [
+     56730,
+     12
+    ],
+    [
+     56742,
+     3
+    ],
+    [
+     56745,
+     5
+    ],
+    [
+     56750,
+     3
+    ],
+    [
+     56753,
+     11
+    ],
+    [
+     56764,
+     27
+    ],
+    [
+     56791,
+     8
+    ],
+    [
+     56799,
+     3
+    ],
+    [
+     56802,
+     4
+    ],
+    [
+     56806,
+     3
+    ],
+    [
+     56809,
+     8
+    ],
+    [
+     56817,
+     3
+    ],
+    [
+     56820,
+     8
+    ],
+    [
+     56828,
+     36
+    ],
+    [
+     56864,
+     7
+    ],
+    [
+     56871,
+     21
+    ],
+    [
+     56892,
+     6
+    ],
+    [
+     56898,
+     2
+    ],
+    [
+     56900,
+     6
+    ],
+    [
+     56906,
+     2
+    ],
+    [
+     56908,
+     8
+    ]
+   ],
+   "labels": {
+    "default": "",
+    "string": {
+     "0": "Main menu",
+     "2": "Main menu",
+     "4": "Main menu",
+     "6": "Main menu",
+     "8": "Main menu",
+     "10": "Main menu",
+     "12": "Main menu",
+     "14": "Main menu",
+     "16": "Main menu",
+     "18": "Main menu",
+     "20": "Name entry",
+     "22": "Magic",
+     "24": "Magic",
+     "26": "Items",
+     "28": "Items",
+     "30": "Items",
+     "32": "Items",
+     "34": "Items",
+     "36": "Items",
+     "38": "Magic",
+     "40": "Magic",
+     "42": "Equipment",
+     "44": "Equipment",
+     "46": "Equipment",
+     "48": "Equipment",
+     "50": "Equipment",
+     "52": "Equipment",
+     "54": "Equipment",
+     "56": "Equipment",
+     "58": "Equipment",
+     "60": "Status",
+     "62": "Status",
+     "64": "Status",
+     "66": "Status",
+     "68": "Status",
+     "70": "Status",
+     "72": "Status",
+     "74": "Status",
+     "76": "Status",
+     "78": "Status",
+     "80": "Status",
+     "82": "Status",
+     "84": "Status",
+     "86": "Status",
+     "88": "Status",
+     "90": "Status",
+     "92": "Status",
+     "94": "Status",
+     "96": "Shops",
+     "98": "Shops",
+     "100": "Shops",
+     "102": "Shops",
+     "104": "Shops",
+     "106": "Shops",
+     "108": "Shops",
+     "110": "Shops",
+     "112": "Shops",
+     "114": "Shops",
+     "116": "Shops",
+     "118": "Shops",
+     "120": "Shops",
+     "122": "Shops",
+     "124": "Shops",
+     "126": "Shops",
+     "128": "Saving and loading",
+     "130": "Custom",
+     "132": "Saving and loading",
+     "134": "Saving and loading",
+     "136": "Saving and loading",
+     "138": "Saving and loading",
+     "140": "Saving and loading",
+     "142": "Saving and loading",
+     "144": "Saving and loading",
+     "146": "Saving and loading",
+     "148": "Saving and loading",
+     "150": "Saving and loading",
+     "152": "Saving and loading",
+     "154": "Saving and loading",
+     "156": "Namingway",
+     "158": "Namingway",
+     "160": "Namingway",
+     "162": "Namingway",
+     "164": "Fat Chocobo",
+     "166": "Fat Chocobo",
+     "168": "Fat Chocobo",
+     "170": "Fat Chocobo",
+     "172": "Fat Chocobo",
+     "174": "Fat Chocobo",
+     "176": "Fat Chocobo",
+     "178": "Custom",
+     "180": "Custom",
+     "182": "Custom",
+     "184": "Custom",
+     "186": "Custom",
+     "188": "Custom",
+     "190": "Custom",
+     "192": "Custom",
+     "194": "Custom",
+     "196": "Custom",
+     "198": "Items after a battle",
+     "200": "Items after a battle",
+     "202": "Items after a battle",
+     "204": "Items after a battle",
+     "206": "Items after a battle",
+     "208": "Status",
+     "210": "Status",
+     "212": "Status"
+    }
+   },
+   "layout": {
+    "type": "text",
+    "encoding": "fixedLength"
+   }
   }
  },
  "characters": {
@@ -9577,6 +10763,92 @@
    "0xC8": ":",
    "0xC9": ","
   },
+  "cutscene": {
+   "0x42": "A",
+   "0x43": "B",
+   "0x44": "C",
+   "0x45": "D",
+   "0x46": "E",
+   "0x47": "F",
+   "0x48": "G",
+   "0x49": "H",
+   "0x4A": "I",
+   "0x4B": "J",
+   "0x4C": "K",
+   "0x4D": "L",
+   "0x4E": "M",
+   "0x4F": "N",
+   "0x50": "O",
+   "0x51": "P",
+   "0x52": "Q",
+   "0x53": "R",
+   "0x54": "S",
+   "0x55": "T",
+   "0x56": "U",
+   "0x57": "V",
+   "0x58": "W",
+   "0x59": "X",
+   "0x5A": "Y",
+   "0x5B": "Z",
+   "0x5C": "a",
+   "0x5D": "b",
+   "0x5E": "c",
+   "0x5F": "d",
+   "0x60": "e",
+   "0x61": "f",
+   "0x62": "g",
+   "0x63": "h",
+   "0x64": "i",
+   "0x65": "j",
+   "0x66": "k",
+   "0x67": "l",
+   "0x68": "m",
+   "0x69": "n",
+   "0x6A": "o",
+   "0x6B": "p",
+   "0x6C": "q",
+   "0x6D": "r",
+   "0x6E": "s",
+   "0x6F": "t",
+   "0x70": "u",
+   "0x71": "v",
+   "0x72": "w",
+   "0x73": "x",
+   "0x74": "y",
+   "0x75": "z",
+   "0x79": "{tent}",
+   "0x7A": "{potion}",
+   "0x7B": "{dress}",
+   "0x7C": "{ring}",
+   "0x7D": "{crystal}",
+   "0x7E": "{key}",
+   "0x7F": "{tail}",
+   "0x80": "0",
+   "0x81": "1",
+   "0x82": "2",
+   "0x83": "3",
+   "0x84": "4",
+   "0x85": "5",
+   "0x86": "6",
+   "0x87": "7",
+   "0x88": "8",
+   "0x89": "9",
+   "0xC0": "'",
+   "0xC1": ".",
+   "0xC2": "-",
+   "0xC3": "…",
+   "0xC4": "!",
+   "0xC5": "?",
+   "0xC6": "%",
+   "0xC7": "/",
+   "0xC8": ":",
+   "0xC9": ",",
+   "0x00": "{end}",
+   "0x01": "\n",
+   "0x02": "{spaces:}",
+   "0x0A": ".",
+   "0xFF": " "
+  },
   "dialogCodes": {
    "0x02": "{spaces:}",
    "0x06": "{close}"
@@ -9613,6 +10885,9 @@
    "text",
    "nullTerminated",
    "battleCodes"
+  ],
+  "cutscene": [
+   "cutscene"
   ]
  },
  "scripts": {

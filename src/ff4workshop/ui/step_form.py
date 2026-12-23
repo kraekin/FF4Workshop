@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ff4workshop.model.data_refs import ITEM, MEMBER, SHOP, SPELL, DataRef
 from ff4workshop.model.scripts import Spot
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.step_editing import MOST_TIMES, times_of
@@ -34,6 +35,14 @@ from ff4workshop.ui.fields import SearchCombo, narrow_combo
 from ff4workshop.ui.kit import L, M, mark, set_margins
 from ff4workshop.ui.side_panels import Technical
 
+_DATA_OF = {
+    "item": ("item", ITEM, 1, 0),
+    "itemSelect": ("item", ITEM, 1, 0),
+    "shop": ("shop", SHOP, 1, 0),
+    "spell": ("spell", SPELL, 2, 0),
+    "characterParty": ("character", MEMBER, 1, 1),
+}
+"""What a kind of step is about: its byte, and the first number of the list."""
 _SHORT = 12
 """Longer lists can be searched by typing."""
 
@@ -67,6 +76,9 @@ class StepForm(QWidget):
         self.new_line.setToolTip("Write a new line for this map, and say it here")
         self.new_line.clicked.connect(self._new_line)
         self._says: TextRef | None = None
+        self.show_data = QPushButton()
+        self.show_data.clicked.connect(lambda: tools.data_wanted.emit(self._about))
+        self._about: DataRef | None = None
         self._texts = QWidget()
         row = set_margins(QHBoxLayout(self._texts), 0, M)
         row.addWidget(self.edit)
@@ -77,6 +89,8 @@ class StepForm(QWidget):
         for widget in (self.name, self.problem, self._body, self._texts, self._times, self.note,
                        self.technical):  # fmt: skip
             layout.addWidget(widget)
+        layout.insertWidget(layout.indexOf(self._texts), self.show_data)
+        layout.setAlignment(self.show_data, Qt.AlignmentFlag.AlignLeft)
         layout.addStretch(1)
 
     # Showing
@@ -109,6 +123,7 @@ class StepForm(QWidget):
             "Change this text in the text window" if says else "This text does not exist"
         )
         self.new_line.setVisible(kind.id == "say" and command.data[0] == MAP_LINE)
+        self._show_link(kind.id)
         self._show_times(kind.repeats and len(spots[0]) == 2)
         note = kind.note
         if self._context.map != self._tools.number:
@@ -128,6 +143,7 @@ class StepForm(QWidget):
         self._build(None, ())
         self._body.hide()
         self._texts.hide()
+        self.show_data.hide()
         self._show_times(bool(together))
         if together:
             self.name.setText("At the same time")
@@ -142,6 +158,16 @@ class StepForm(QWidget):
             self.note.setText(f"Move, copy or delete them together. {joined}")
             self.technical.hide()
         self.note.show()
+
+    def _show_link(self, kind: str) -> None:
+        """A button that shows what the step is about in its own window."""
+        found = _DATA_OF.get(kind)
+        self.show_data.setVisible(found is not None)
+        if found:
+            name, what, at, less = found
+            self._about = DataRef(what, self._data[at] - less)
+            self.show_data.setText(f"Open the {name}")
+            self.show_data.setEnabled(self._about.index >= 0)
 
     def _show_bytes(self, data: bytes) -> None:
         self.technical.show()

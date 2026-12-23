@@ -142,13 +142,13 @@ class TextWindow(QDialog):
             )  # fmt: skip
             name = self._texts.maps.name(ref.index)
             self.add.setToolTip(f"Add a line for {name}. A character can say it.")
-        dialogue = ref is not None and kind_of(ref).width is None
+        dialogue = ref is not None and kind_of(ref).pages
         playable = dialogue and (not on_map or self._texts.maps.is_used(ref.index))
         self.test.setEnabled(playable)
         self.test.setToolTip(
             "Start the game and show this text at once" if playable
             else "The game never uses this map" if on_map
-            else "This only works for dialogue. To see battle texts, use Test battle (F6)."
+            else "This only works for dialogue. To see other texts, start a test on a map."
         )  # fmt: skip
         self._show_room()
 

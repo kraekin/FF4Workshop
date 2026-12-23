@@ -15,6 +15,13 @@ SOURCE = ROOT / "reference/ff4/vanilla/ff4-en-rip.json"
 TARGET = ROOT / "src/ff4workshop/schema/ff4_us.json"
 DROPPED = {"file", "isDirty", "editor", "delegate", "asmSymbol", "invalid", "disabled"}
 
+_SCROLL = {
+    "kind": "array",
+    "count": 1,
+    "terminator": 0,
+    "layout": {"type": "text", "encoding": "cutscene"},
+}
+
 # Corrections found by checking the definitions against the 1.1 ROM.
 CORRECTIONS = {
     # The 30th name, "Off", is cut short. There is no 31st or 32nd.
@@ -34,6 +41,10 @@ CORRECTIONS = {
     # One byte for each area.
     "worldBattle": {"item_length": 1},
     "worldBattleProbability": {"item_length": 1},
+    # One long text each, which ends with a zero. The code that draws them is DrawText in
+    # cutscene.asm.
+    "prophecyText": _SCROLL,
+    "creditsText": _SCROLL,
 }
 
 # Small tables the drawing code uses, which the source has only as assembly. Each was found
@@ -52,7 +63,80 @@ ADDED = {
     "worldWaterColumns": ("World Water Column Order", 0x00E7C, 1, 16, None),
     "worldWaterRows": ("World Water Row Order", 0x00E8C, 1, 16, None),
     "lavaColours": ("Underground Lava Colours", 0xA7A16, 16, 4, "bgr555"),
+    "shopTypes": ("Shop Types", 0xA7BA6, 1, 32, None),
+    "commandDisabled": ("Conditions That Disable Commands", 0x9FD19, 2, 30, None),
+    "commandTarget": ("Command Targets", 0x9FDC3, 1, 26, None),
+    "commandDelay": ("Command Delays", 0x9FE89, 1, 35, None),
+    # Three lists for each class: white, black and call. Battles and the menu have a copy each.
+    "classSpellLists": ("Spell Lists Of Classes", 0x9FDDD, 3, 14, None),
+    "classSpellListsMenu": ("Spell Lists Of Classes, Menu", 0xA7FA2, 3, 14, None),
 }
+
+
+def field(name: str, begin: int, mask: int, **more) -> dict:
+    return {"type": "property", "name": name, "begin": begin, "mask": mask} | more
+
+
+# How the entries of the tables above are laid out, where that matters.
+LAYOUTS = {
+    "shopTypes": {
+        "type": field("Type", 0, 0xFF, stringTable={"0": "Weapons", "1": "Armor", "2": "Items"})
+    },
+    "commandDisabled": {
+        "status": field(
+            "Cannot be used with", 0, 0xFFFF, flag=True, reverseBits=True, stringTable="statusName"
+        )
+    },
+    "commandTarget": {"target": field("Target", 0, 0x70, stringTable="attackTargets")},
+    "commandDelay": {"turns": field("Turns", 0, 0x7F), "many": field("Whole turns", 0, 0x80)},
+    "classSpellLists": {
+        name: field(name.title(), place, 0xFF)
+        for place, name in enumerate(("white", "black", "call"))
+    },
+}
+
+# The words in the menus, in the 1.1 ROM. The game puts each at a fixed place on the screen, so
+# they cannot get longer. What is between them is positions, windows and code, and stays as it
+# is. Fields: file offset, length, and which menu it is on.
+MENU_LABELS = (
+    (0xB1EE, 5, "Magic"), (0xB1F6, 5, "Magic"), (0xB1FE, 4, "Magic"), (0xB205, 5, "Magic"),
+    *((at, size, "Main menu") for at, size in (
+        (0xD830, 4), (0xD837, 5), (0xD83F, 5), (0xD847, 6), (0xD850, 4), (0xD857, 6),
+        (0xD860, 6), (0xD869, 4), (0xD870, 5), (0xD876, 5))),
+    (0xD8D6, 3, "Name entry"),
+    (0xD8F2, 8, "Magic"), (0xD8FD, 8, "Magic"),
+    *((at, size, "Items") for at, size in (
+        (0xD90C, 4), (0xD913, 11), (0xD921, 5), (0xD929, 16), (0xD93C, 13), (0xD958, 10))),
+    (0xD98D, 7, "Magic"), (0xD997, 5, "Magic"),
+    *((at, size, "Equipment") for at, size in (
+        (0xD9C1, 5), (0xD9C9, 5), (0xD9D1, 4), (0xD9D8, 4), (0xD9DF, 4), (0xD9E6, 11),
+        (0xD9F8, 9), (0xDA04, 9), (0xDA10, 6))),
+    *((at, size, "Status") for at, size in (
+        (0xDA21, 6), (0xDA2A, 3), (0xDA30, 4), (0xDA37, 2), (0xDA3C, 2), (0xDA41, 7),
+        (0xDA4B, 4), (0xDA52, 5), (0xDA5A, 4), (0xDA61, 4), (0xDA68, 4), (0xDA6F, 6),
+        (0xDA78, 7), (0xDA82, 7), (0xDA8C, 8), (0xDA97, 7), (0xDAA1, 8), (0xDAB8, 12),
+        (0xDE3C, 6), (0xDE44, 6), (0xDE4C, 8))),
+    *((at, size, "Shops") for at, size in (
+        (0xDADD, 6), (0xDAE5, 6), (0xDAED, 6), (0xDAF7, 15), (0xDB09, 14), (0xDB1A, 10),
+        (0xDB27, 8), (0xDB32, 2), (0xDB3B, 17), (0xDB4F, 18), (0xDB68, 14), (0xDB79, 15),
+        (0xDB8F, 10), (0xDBA0, 7), (0xDBAA, 3), (0xDBB4, 7))),
+    *((at, size, "Saving and loading") for at, size in (
+        (0xDBE0, 8), (0xDC06, 4), (0xDC0D, 5), (0xDC15, 3), (0xDC1B, 2), (0xDC20, 4),
+        (0xDC27, 5), (0xDC2F, 4), (0xDC36, 10), (0xDC43, 5), (0xDC4B, 4), (0xDC52, 5),
+        (0xDC5A, 6))),
+    *((at, size, "Namingway") for at, size in (
+        (0xDC6B, 22), (0xDC84, 11), (0xDC98, 8), (0xDCA3, 10))),
+    *((at, size, "Fat Chocobo") for at, size in (
+        (0xDCC4, 10), (0xDCD1, 17), (0xDCE5, 16), (0xDCF8, 20), (0xDD0F, 20), (0xDD26, 9),
+        (0xDD32, 20))),
+    *((at, size, "Custom") for at, size in (
+        (0xDBEB, 12), (0xDD4D, 10), (0xDD5E, 4), (0xDD65, 4), (0xDD6C, 4), (0xDD73, 4),
+        (0xDD7A, 12), (0xDD89, 14), (0xDD9A, 12), (0xDDA9, 5), (0xDDB1, 11))),
+    *((at, size, "Items after a battle") for at, size in (
+        (0xDDD7, 8), (0xDDE2, 4), (0xDDE9, 8), (0xDDF4, 8), (0xDE20, 7))),
+)  # fmt: skip
+_MAGIC_NAMES = 0xD000
+"""The names of the kinds of magic are before this, in a table of their own."""
 
 # Text codes the source leaves out or gives one meaning everywhere. The window for dialogue
 # reads them at $00:B224, and the one for battles at $02:A455.
@@ -79,6 +163,35 @@ def added(name: str, start: int, size: int, count: int, form: str | None) -> dic
     layout = {"type": "data"} | ({"format": form} if form else {})
     result = {"name": name, "kind": "array", "offset": f"0x{start:06X}", "length": size * count}
     return result | {"count": count, "item_length": size, "layout": layout}
+
+
+def menu_labels(name: str, places: list[tuple[int, int, str]]) -> dict:
+    """Words with what is between them. Only the words have a name, which is their menu."""
+    items, menus, at = [], {}, min(places)[0]
+    for start, size, menu in sorted(places):
+        if start > at:
+            items.append([at, start - at])
+        menus[str(len(items))] = menu
+        items.append([start, size])
+        at = start + size
+    return {
+        "name": name,
+        "kind": "array",
+        "offset": f"0x{items[0][0]:06X}",
+        "length": at - items[0][0],
+        "count": len(items),
+        "items": items,
+        "labels": {"default": "", "string": menus},
+        "layout": {"type": "text", "encoding": "fixedLength"},
+    }
+
+
+def cutscene_letters(letters: dict) -> dict:
+    """The prophecy and the credits have letters like the menus, but fewer codes."""
+    usable = {code: text for code, text in letters.items() if 0x42 <= int(code, 0) <= 0xFF}
+    return usable | {
+        "0x00": "{end}", "0x01": "\n", "0x02": "{spaces:}", "0x0A": ".", "0xFF": " "
+    }  # fmt: skip
 
 
 def world_triggers(tables: dict) -> dict:
@@ -244,11 +357,22 @@ def main() -> None:
     text = {key: value["charTable"] for key, value in source["textEncoding"].items()}
     text["dialog"] = [*text["dialog"], "dialogCodes"]
     text["battleText"] = [*text["nullTerminated"], "battleCodes"]
+    text["cutscene"] = ["cutscene"]
+    letters = characters(source["charTable"])
+    letters["cutscene"] = cutscene_letters(letters["text"])
+    tables |= {key: added(*value) for key, value in ADDED.items()}
+    for key, layout in LAYOUTS.items():
+        tables[key]["layout"] = {"type": "assembly", "assembly": layout}
+    tables["classSpellListsMenu"]["layout"] = tables["classSpellLists"]["layout"]
+    magic = [label for label in MENU_LABELS if label[0] < _MAGIC_NAMES]
+    others = [label for label in MENU_LABELS if label[0] >= _MAGIC_NAMES]
+    tables["magicKinds"] = menu_labels("Kinds Of Magic", magic)
+    tables["menuLabels"] = menu_labels("Menu Labels", others)
     schema = {
         "about": "Data definitions for the US 1.1 ROM. Adapted from "
         "https://github.com/everything8215/ff4 (GPL-3.0) by tools/import_schema.py.",
-        "tables": tables | {key: added(*value) for key, value in ADDED.items()},
-        "characters": characters(source["charTable"]) | TEXT_CODES,
+        "tables": tables,
+        "characters": letters | TEXT_CODES,
         "text": text,
         "scripts": scripts(source["scriptEncoding"]),
     }

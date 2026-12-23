@@ -6,6 +6,7 @@ from operator import is_
 from ff4workshop.codecs.monster import unpack_monster
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
+from ff4workshop.model.data_refs import DataRef
 from ff4workshop.model.maps import Chest, GameMap, Npc, is_high, world_of
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.events import Events, Script
@@ -39,6 +40,9 @@ _BY_THE_GAME = {
 }
 """Event dialogue that the program itself asks for by number."""
 
+_SCROLLS = {0x37: "prophecyText", 0x39: "creditsText"}
+"""The scenes with a text that scrolls. (Special_37 and Special_39 in special.asm)"""
+
 
 @dataclass(frozen=True)
 class Use:
@@ -46,6 +50,8 @@ class Use:
     place: tuple[int, int, int] | None = None
     """The map and tile to show."""
     event: int | None = None
+    data: DataRef | None = None
+    """An item, spell, shop or character to show."""
 
 
 class TextUses:
@@ -57,11 +63,19 @@ class TextUses:
         self._uses: dict[TextRef, dict[Use, None]] = {}
 
     def of(self, ref: TextRef) -> list[Use]:
+        self._refresh()
+        return list(self._uses.get(ref, ()))
+
+    def monster_lists(self) -> dict[int, set[bool]]:
+        """For each monster, whether it fights with the first list of actions, the moon's or both"""
+        self._refresh()
+        return self._monsters()
+
+    def _refresh(self) -> None:
         source = tuple(self._session.entries(key) for key in _SOURCES)
         if not self._read_from or not all(map(is_, source, self._read_from)):
             self._look_up()
             self._read_from = source
-        return list(self._uses.get(ref, ()))
 
     def _add(self, table: str, index: int, use: Use, line: int | None = None) -> None:
         self._uses.setdefault(TextRef(table, index, line), {})[use] = None
@@ -116,6 +130,8 @@ class TextUses:
             elif command.key in ("eventDialog", "dialogYesNo"):
                 second = command.key == "dialogYesNo" or data[0] == 0xF1
                 self._add("eventDialog1", data[1] + (_HALF if second else 0), use)
+            elif command.key == "cinematic" and data[1] in _SCROLLS:
+                self._add(_SCROLLS[data[1]], 0, use)
             elif command.key == "battle" and here is not None:
                 self._add_fight(data[1] + (_HALF if is_high(here) else 0), here)
             elif command.key == "mapDialog" and room is not None:

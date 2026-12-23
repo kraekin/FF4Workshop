@@ -281,7 +281,7 @@ def test_starting_a_test(window, texts, monkeypatch):  # noqa: F811
     texts.test.click()
     assert started == [(STORY, 0)]
     texts.show_text(TITLE)
-    assert not texts.test.isEnabled() and "Test battle" in texts.test.toolTip()
+    assert not texts.test.isEnabled() and "start a test" in texts.test.toolTip()
 
 
 def test_follows_edits_in_the_main_window(window, texts):  # noqa: F811

@@ -32,6 +32,11 @@ class TextPicture:
         """A window with one row."""
         return self._window([tiles], width, 0)
 
+    def rows(self, rows: Sequence[bytes], width: int) -> tuple[bytes, int, int]:
+        """Rows without a window around them, and an empty one above and below."""
+        lines = [row[:width].ljust(width, bytes([SPACE])) for row in (b"", *rows, b"")]
+        return self._draw(lines)
+
     def _window(self, rows: Sequence[bytes], width: int, margin: int) -> tuple[bytes, int, int]:
         inside = width + 2 * margin
         lines = [_line(_TOP, inside)]
@@ -41,6 +46,9 @@ class TextPicture:
             # Every row of letters has an empty one above it.
             lines += [_line(_MIDDLE, inside), bytes((_MIDDLE[0],)) + text + bytes((_MIDDLE[2],))]
         lines.append(_line(_BOTTOM, inside))
+        return self._draw(lines)
+
+    def _draw(self, lines: Sequence[bytes]) -> tuple[bytes, int, int]:
         font = unpack_tiles(b"".join(self._graphics()), 2)
         pixels = bytearray()
         for line in lines:
@@ -48,7 +56,7 @@ class TextPicture:
                 for tile in line:
                     at = tile * 64 + y * 8
                     pixels += font[at : at + 8]
-        return bytes(pixels), (inside + 2) * 8, len(lines) * 8
+        return bytes(pixels), len(lines[0]) * 8, len(lines) * 8
 
     def _graphics(self) -> list[bytes]:
         entries = self._session.entries("windowGraphics")

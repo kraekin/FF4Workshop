@@ -20,6 +20,7 @@ from ff4workshop.errors import WorkshopError
 from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
+from ff4workshop.ui.data_tool import CHARACTERS, ITEMS, SHOPS, SPELLS, DataTool
 from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
 from ff4workshop.ui.object_bar import ObjectBar
@@ -44,10 +45,14 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.view = MapView()
         self.tester = Tester(self)
         self.texts = TextTool(self, self.view, self.tester, self._undo, self._redo)
-        self.texts.edited.connect(self._update)
+        self.texts.edited.connect(self._text_edited)
         self.switches = SwitchTool(self, self.view)
         self.switches.edited.connect(self._update)
         self.switches.events_wanted.connect(lambda: self.modes.actions()[EVENTS].setChecked(True))
+        self.data = DataTool(self, self.view)
+        self.data.edited.connect(self._data_edited)
+        self.data.follow.connect(self.switches.go_to)
+        self.data.open_event.connect(self.switches.open_event)
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -115,7 +120,14 @@ class MainWindow(ProjectFiles, QMainWindow):
         data.addAction(self._action("&Dialogue and text...", self.texts.open, "Ctrl+T"))
         data.addAction(self._action("S&witches and events...", self.switches.open, "Ctrl+K"))
         data.addSeparator()
-        for name in ("Monsters", "Items", "Spells", "Shops", "Characters", "Battle formations"):
+        for kind, name, key in (
+            (ITEMS, "&Items", "Ctrl+I"),
+            (SPELLS, "S&pells and commands", None),
+            (SHOPS, "S&hops", None),
+            (CHARACTERS, "&Characters", None),
+        ):
+            data.addAction(self._action(f"{name}...", lambda k=kind: self.data.open(k), key))
+        for name in ("Monsters", "Battle formations"):
             data.addAction(self._action(f"{name}..."))
         data.setToolTipsVisible(True)
         self.tests = TestMenu(self, self.tester, self.view)
@@ -311,9 +323,23 @@ class MainWindow(ProjectFiles, QMainWindow):
         self._show_change(self.session.redo())
 
     def _show_change(self, place: object) -> None:
-        if not self.texts.show_place(place):
+        if self.data.show_place(place):
+            self.texts.refresh()
+        elif not self.texts.show_place(place):
             self.view.reload(place)
             self.texts.refresh()
+            self.data.refresh()
+        else:
+            self.data.refresh()
+        self.switches.refresh()
+        self._update()
+
+    def _text_edited(self) -> None:
+        self.data.refresh()
+        self._update()
+
+    def _data_edited(self) -> None:
+        self.texts.refresh()
         self.switches.refresh()
         self._update()
 
@@ -337,6 +363,7 @@ class MainWindow(ProjectFiles, QMainWindow):
             return False
         self.view.close_windows()
         self.switches.close()
+        self.data.close()
         self.session = session
         self.state.set_value("last", str(path.resolve()))
         self.view.load(session)
@@ -356,6 +383,7 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.tests.close_windows()
         self.view.close_windows()
         self.switches.close()
+        self.data.close()
         self.state.save(self, self.view.splitters)
         event.accept()
 

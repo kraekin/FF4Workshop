@@ -30,12 +30,13 @@ def test_patches():
 
 def test_every_table_rebuilds_and_every_entry_re_encodes(rom):
     reports = verify_all(load_schema(), rom.data)
-    assert len(reports) == 176
+    assert len(reports) == 184
     assert [report.table.key for report in reports if not report.rebuilt] == []
     assert [(report.table.key, report.problems) for report in reports if report.problems] == []
-    assert sum(report.codec != "none" for report in reports) == 127
+    assert sum(report.codec != "none" for report in reports) == 137
     # Only maps and dialogue were packed differently by the original tools.
     different = {report.table.key for report in reports if report.equivalent}
+    different.remove("menuLabels")  # Between the labels are bytes that are not text.
     assert different == {"mapLayouts1", "mapLayouts2", "mapDialog", "eventDialog1", "eventDialog2"}
 
 

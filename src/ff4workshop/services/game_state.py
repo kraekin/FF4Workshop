@@ -10,6 +10,9 @@ from ff4workshop.errors import DataError
 from ff4workshop.model.maps import FIRST_WORLD_MAP, WORLD_COUNT, Facing, world_of
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_offset
+from ff4workshop.services.data.item_rules import ItemRules
+from ff4workshop.services.data.levels import Levels
+from ff4workshop.services.data.members import GROWTH
 from ff4workshop.services.world_rules import UNDERGROUND, Vehicle
 
 BASE = 0x1000
@@ -45,13 +48,10 @@ _STANDS_LAVA = {Vehicle.ENTERPRISE: 10, Vehicle.FALCON: 57}
 """The switches that say so. (CheckPlayerMoveWorld)"""
 _LOADED = 0x17FB
 _MARKER = 0x17FE
-_AMMO = range(0x54, 0x60)
 
 # Engine tables in the program code of the 1.1 ROM.
 _JOINS = to_offset(0x00E69A)
 _LEAVES = to_offset(0x00E71D)
-_LEVEL_POINTERS = 0x0FB500
-_SPELL_LISTS = to_offset(0x13FDDD)
 _ADULT_RYDIA = 0x11
 _NO_NEW_EQUIPMENT = 0x0C
 
@@ -136,7 +136,7 @@ class GameState:
 
     def give_item(self, item: int, count: int | None = None) -> None:
         """Without a count, give as many as the game does: ten arrows, or one of the rest."""
-        count = count or (10 if item in _AMMO else 1)
+        count = count or (10 if ItemRules(self._session).is_arrow(item) else 1)
         slots = range(_ITEMS, _ITEMS + _ITEM_SLOTS * 2, 2)
         free = [at for at in slots if self._get(at) == item and self._get(at + 1) < 99]
         free += [at for at in slots if not self._get(at)]
@@ -228,43 +228,45 @@ class GameState:
     def raise_to_level(self, level: int) -> None:
         """Bring everyone below a level up to it, with average gains."""
         for slot in self._slots():
-            if not self._get(slot):
+            who = self._get(slot) & 0x1F
+            if not who or GROWTH[who - 1] is None:
                 continue
             while self._get(slot + 2) < min(level, 70):
                 self._level_up(slot)
             self._heal(slot)
 
     def _level_up(self, slot: int) -> None:
-        rom = self._session.rom.data
         who, level = self._get(slot) & 0x1F, self._get(slot + 2)
-        pointer = to_offset(_LEVEL_POINTERS) + (who - 1) * 2
-        table = to_offset(_LEVEL_POINTERS & 0xFF0000 | rom[pointer + 1] << 8 | rom[pointer])
-        stats, hp, mp, low, high = rom[table + (level - 1) * 5 : table + level * 5]
-        needed = self._get(slot + 0x3D, 3) + (low | high << 8 | mp >> 5 << 16)
+        growth = Levels(self._session, GROWTH[who - 1]).of(level)
+        needed = self._get(slot + 0x3D, 3) + growth.exp
         self._set(slot + 0x3D, needed, 3)
         self._set(slot + 0x37, max(needed, self._get(slot + 0x37, 3)), 3)
         self._set(slot + 2, level + 1)
-        gain = stats & 7
-        for i in range(5):
-            if stats & 0x80 >> i:
-                now = self._get(slot + 0x0F + i)
-                now = max(1, now - 1) if gain == 7 else min(99, now + gain)
-                self._set(slot + 0x0F + i, now)
-        for at, most, amount in ((slot + 9, 9999, hp), (slot + 13, 999, mp & 0x1F)):
+        for i, grows in enumerate(growth.abilities):
+            if grows:
+                now = self._get(slot + 0x0F + i) + growth.points
+                self._set(slot + 0x0F + i, min(99, max(1, now)))
+        for at, most, amount in ((slot + 9, 9999, growth.hp), (slot + 13, 999, growth.mp)):
             self._set(at, min(most, self._get(at, 2) + amount + amount // 16), 2)
         self._learn(self._get(slot + 1) & 0x0F, level + 1)
 
     def _learn(self, job: int, level: int) -> None:
-        lists = self._session.rom.data[_SPELL_LISTS + job * 3 :][:3]
-        for kind, number in enumerate(lists):
+        lists = self._session.entries("classSpellLists")
+        for kind, number in enumerate(lists[job] if job < len(lists) else b""):
             if number == 0xFF:
                 continue
             learned = self._session.entries("spellListLearned")[number]
             for at in range(0, len(learned) - 1, 2):
                 if learned[at] == 0xFF:
                     break
-                if learned[at] == level and _spell_kind(learned[at + 1]) == kind:
+                if learned[at] == level and self._spell_kind(learned[at + 1]) == kind:
                     self.give_spell(number, learned[at + 1])
+
+    def _spell_kind(self, spell: int) -> int:
+        """White, black or summoning, as the game divides them."""
+        if spell < ItemRules(self._session)["black"]:
+            return 0
+        return 2 if 0x31 <= spell < 0x42 else 1
 
     def make_strong(self) -> None:
         for slot in self._slots():
@@ -324,10 +326,3 @@ class GameState:
             self._set(at + 3, world)
         if world == UNDERGROUND and vehicle in _STANDS_LAVA:
             self.set_switch(_STANDS_LAVA[vehicle], True)
-
-
-def _spell_kind(spell: int) -> int:
-    """White, black or summoning, as the game divides them."""
-    if spell < 0x19:
-        return 0
-    return 2 if 0x31 <= spell < 0x42 else 1
