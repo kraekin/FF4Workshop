@@ -113,9 +113,19 @@ def test_a_new_script(testing):
     say, fire = bytes.fromhex("f100e1"), b"\x1d"
     assert [battle.turn(5)[1] for _ in range(3)] == [say, fire, say]
     battle.set_hp(5, 150)
-    assert battle.turn(5) == (1, bytes.fromhex("f101e4"))
+    assert battle.turn(5) == (1, bytes.fromhex("f10192"))
     battle.set_hp(5, 151)
     assert battle.turn(5) == (2, say)
+
+
+def test_a_monster_leaves(testing):
+    """Not only what it wants to do, but the whole turn in the game's code."""
+    battle = played(testing, "script")
+    battle.set_hp(5, 150)
+    left, gains = 0x29CD, slice(0x3585, 0x3588)
+    battle.cpu.run(lambda cpu: cpu.ram[left] == 0)
+    assert battle.ram[5 * 0x80 + 0x2003] & 0x80
+    assert bytes(battle.ram[gains]) == bytes(3)
 
 
 def test_the_list_for_the_moon(testing):

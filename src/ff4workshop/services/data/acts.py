@@ -1,7 +1,7 @@
 """The steps of a monster's script, in words and as values to change.
 
 A step is one or two bytes. In a turn the game goes through the steps up to the end of the turn,
-and does the first attack or command it finds there. (ExecAI in ai.asm)
+and does one of them: the first command, or the last spell if a spell is first. (ExecAI in ai.asm)
 """
 
 import re
@@ -23,13 +23,14 @@ from ff4workshop.services.data.forms import (
 from ff4workshop.services.names import Names
 
 Change = Callable[[bytes], None]
-ATTACK, ACT, TARGET, NEXT_TURN, SAY, VALUE, VARIABLE, PICTURE, SONG, BEGIN, AND, DONE = (
+ATTACK, ACT, TARGET, NEXT_TURN, SAY, VALUE, VARIABLE, PICTURE, SONG, BEGIN, AND, DONE, LEAVE = (
     "attack", "command", "target", "wait", "dialog", "stat", "variable", "graphics", "song",
-    "begin", "and", "done",
+    "begin", "and", "done", "leave",
 )  # fmt: skip
 KINDS = (
     (ATTACK, "Use a spell or attack"),
     (ACT, "Fight or do something else"),
+    (LEAVE, "Leave the battle"),
     (TARGET, "Choose the target"),
     (NEXT_TURN, "Wait for the next turn"),
     (SAY, "Say something"),
@@ -44,14 +45,17 @@ KINDS = (
 _NEW = {
     ATTACK: b"\x5e", ACT: b"\xc0", TARGET: b"\xf9\x22", NEXT_TURN: b"\xfe", SAY: b"\xf1\x00",
     VALUE: b"\xee\x10", VARIABLE: b"\xf4\x81", PICTURE: b"\xf0\x00", SONG: b"\xf3\x00",
-    BEGIN: b"\xfd", AND: b"\xfb", DONE: b"\xfc",
+    BEGIN: b"\xfd", AND: b"\xfb", DONE: b"\xfc", LEAVE: b"\x92",
 }  # fmt: skip
 _CHAIN = {0xFD: BEGIN, 0xFB: AND, 0xFC: DONE}
+_RETREAT = 0x92
+"""The attack that lets a monster leave. The party gets nothing for it. (DoMagicAttack)"""
 _COMMAND = 0xC0
 _COMMANDS = {
     0xC0: "Fight", 0xE1: "Do nothing", 0xC5: "Dark Wave", 0xC6: "Jump", 0xCE: "Kick",
-    0xE4: "Run away",
 }  # fmt: skip
+_NOTHING = 0xE1
+"""From here on, the game makes a monster do nothing. $E4 looks like running away. (ExecCmd)"""
 _CHARACTERS = 21
 _TARGETS = {
     0x22: "Anyone by chance", 0x23: "Anyone else by chance",
@@ -99,6 +103,8 @@ class Acts:
         return [command.data for command in self._codec.decode(steps)]
 
     def kind(self, step: bytes) -> str:
+        if step[0] == _RETREAT:
+            return LEAVE
         return _CHAIN.get(step[0]) or self._codec.command_at(step, 0).key
 
     @staticmethod
@@ -114,12 +120,12 @@ class Acts:
                 attacks, together = 0, False
             elif kind in (BEGIN, AND, DONE):
                 together = kind != DONE
-            elif kind in (ATTACK, ACT) and not together:
+            elif kind in (ATTACK, ACT, LEAVE) and not together:
                 attacks += 1
                 if attacks > 1:
                     return (
-                        'The monster only does the first attack of a turn. Put "Wait for the '
-                        'next turn" between two of them.'
+                        'The monster does only one attack in a turn. Put "Wait for the next '
+                        'turn" between two of them.'
                     )
         return ""
 
@@ -154,7 +160,7 @@ class Acts:
             return self._describe_value(step)
         return {
             NEXT_TURN: "Next turn", BEGIN: "In one turn, first", AND: "then",
-            DONE: "end of the turn",
+            DONE: "end of the turn", LEAVE: "Leave the battle",
         }[kind]  # fmt: skip
 
     def _describe_value(self, step: bytes) -> str:
@@ -300,4 +306,6 @@ def choice(name: str, value: int, put: Callable[[int], None], choices: Choices, 
 
 
 def _command_name(catalog: Catalog, value: int) -> str:
+    if value > _NOTHING:
+        return f"Do nothing (unused command {value - _COMMAND})"
     return _COMMANDS.get(value) or catalog.command(value - _COMMAND)

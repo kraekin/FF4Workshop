@@ -83,7 +83,8 @@ def test_edit_a_script_by_its_lines(books, session):
     imp = lines(books, IMP)
     assert len(imp.lines()) == count + 1
     step = imp.add_step(spot)
-    entry_of(lines(books, IMP).entries(step), "Do").set(4)
+    kinds = entry_of(lines(books, IMP).entries(step), "Do")
+    kinds.set(next(number for number, text in kinds.choices if text == "Say something"))
     imp = lines(books, IMP)
     assert any(line.text.startswith("Say") for _, parts in imp.lines() for line in parts)
     assert books.is_changed(IMP_REF)
@@ -192,3 +193,14 @@ def test_text_steps_have_names(books):
         if line.spot.part == STEP
     ]
     assert not [text for text in says if "{" in text]
+
+
+def test_leaving_is_not_the_unused_command(books):
+    acts = books.fights.behaviours.acts
+    assert acts.new("leave") == b"\x92"
+    assert (acts.kind(b"\x92"), acts.describe(b"\x92")) == ("leave", "Leave the battle")
+    assert acts.entries(b"\x92", lambda step: None) == []
+    assert acts.describe(b"\xe4").startswith("Do nothing")
+    offered = dict(acts.entries(b"\xc0", lambda step: None)[0].choices)
+    assert 0xE4 not in offered
+    assert "only one attack" in acts.note([b"\x1d", b"\x92"])

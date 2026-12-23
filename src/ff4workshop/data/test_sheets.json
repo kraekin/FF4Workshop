@@ -141,7 +141,7 @@
          ["data", "battle", 0, "No music after winning", 1],
          ["data", "battle", 0, "Nobody cheers after winning", 1]]}},
       {"id": "m12/script", "name": "A monster with a new script",
-       "expect": "This is a ready-made edit. Your project is not changed. One Imp with 300 HP. It first says: Hello, Cecil! In its next turn it casts Fire1, then it greets again. Each time you hit it with Fight, it says: That hurt! and hits back. When it has 150 HP or less, it says: I am leaving! and runs away.",
+       "expect": "This is a ready-made edit. Your project is not changed. One Imp with 300 HP. It first says: Hello, Cecil! In its next turn it casts Fire1, then it greets again. Each time you hit it with Fight, it says: That hurt! and hits back. When it has 150 HP or less, it says: I am leaving! and is gone. That ends the battle, and you get no experience or GP.",
        "start": {"point": "Start of the game", "battle": 0,
         "edit": [
          ["data", "monster", 0, "HP", 300],
@@ -149,7 +149,7 @@
          ["text", "battleDialog", 0, null, "Hello, Cecil!"],
          ["text", "battleDialog", 1, null, "I am leaving!"],
          ["text", "battleDialog", 2, null, "That hurt!"],
-         ["fight", "script", 0, "turn", [[[["00170220", 0]], "e1"], [[["01170000", 150]], "f101e4"], [[], "f100e1fe1d"]]],
+         ["fight", "script", 0, "turn", [[[["00170220", 0]], "e1"], [[["01170000", 150]], "f10192"], [[], "f100e1fe1d"]]],
          ["fight", "script", 0, "counters", [[[["0719c000", 0]], "f102c0"]]]]}},
       {"id": "m12/moon", "name": "A monster on the moon",
        "expect": "This is a ready-made edit. Your project is not changed. This is the second list of attacks, which only monsters deep in the moon use. The Tricker says: This is the moon! and casts Cure4 on itself, again and again. Run away with L and R when you have seen it.",

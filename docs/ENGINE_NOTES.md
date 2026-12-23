@@ -567,6 +567,10 @@ of conditions and a list of steps. The first pair whose conditions are all true 
 - Which of the two action lists a monster needs follows only from the maps where it is fought.
   26 monsters need just the moon's, and none needs both. ff4kster only looks at random battles, so
   it shows the bosses on the moon with the steps of the wrong list.
+- Command `$E4` looks like running away, but `ExecCmd` (`0x1B11A`) makes every command above `$E1`
+  do nothing. The attack Retreat (`$92`) is what lets a monster leave, and the party gets nothing
+  for it. (Played, and run in the simulator)
+- With two spells in one turn, only the last is used. After Fight, spells are ignored. (Simulator)
 - One stray byte `$7D` follows the last script, at `0x7651F`.
 
 ## Battles
