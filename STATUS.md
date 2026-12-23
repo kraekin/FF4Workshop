@@ -1,8 +1,8 @@
 # Status
 
 **Now:** M10 (events) is played. Its last problem, a sound that never ended, is fixed.
-**Next:** M8, the first alpha, when the user says so.
-**Version:** 0.1.0, in development. First alpha after M8.
+**Next:** M11, items, magic and characters, when the user says so.
+**Version:** 0.1.0, in development. The first release is 1.0, in M17.
 
 | Milestone | State |
 |---|---|
@@ -15,7 +15,7 @@
 | M7 World maps | Done, all 12 checks pass in the game |
 | M9 Dialogue and text | Done, all 9 checks pass in the game |
 | M10 Events | 8 of 9 checks pass, 1 fixed and to play again |
-| M8 First alpha | Not started |
+| M11 Items, magic and characters | Not started |
 
 **Waiting on the user:** one M10 check again, "A question with two answers".
 **Known problems:** none.

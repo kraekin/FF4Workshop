@@ -20,7 +20,7 @@ window. All other game data has its own windows.
 | Editing model | Projects hold the edits. The source ROM is never written. |
 | Playtesting | The user does all gameplay testing. The editor must make every test quick to reach. |
 | Music, battle animations, gameplay patches | In scope, late milestones. |
-| Versions | Start at 0.1. First alpha once map, text and event editing are done, then up to 1.0. |
+| Versions | 0.1 while in development. No release until every feature is done: the first one is 1.0, in M17. |
 | GitHub | Repo name `FF4Workshop`. Created and pushed only when the user says so. |
 
 ## Main window
@@ -132,6 +132,8 @@ into the loaded game.
 
 ## Milestones
 
+There is no M8. It was an early alpha release, and its work is now part of M17.
+
 A milestone is finished when its automated tests pass, its test sheet is ready, the docs
 are updated and the work is committed. Then we stop for the user's playtest.
 
@@ -198,8 +200,6 @@ as the original in the test sheet.
 **Done when:** a changed coastline and a new town entrance work on foot and by vehicle.
 
 ### M9. Dialogue and text
-Done before M8, so the first alpha includes it.
-
 - All dialogue banks, map names, battle text and other names.
 - Live preview with the game's font and window, including names, pauses and music codes.
 - Search and replace, and "used by" links to events and NPCs.
@@ -208,8 +208,6 @@ Done before M8, so the first alpha includes it.
 the game as they do in the preview.
 
 ### M10. Events
-Done before M8, so the first alpha includes it.
-
 - Script editing in the drawer, with every command shown in plain language.
 - Conditions on triggers and NPCs, and a switch browser showing where each is used.
 - Path preview on the map, script copying, and a pop-out window.
@@ -218,37 +216,34 @@ Done before M8, so the first alpha includes it.
 **Done when:** a new scene, a yes or no question, a scene that depends on a switch and an
 event from 256 on work in the game as the editor shows them.
 
-### M8. First alpha: v0.1.0-alpha
-- Bug fixing from playtests, a short user guide, a crash report file and a clean-machine
-  test of the Nuitka build.
-
-**Done when:** the user approves the release.
-
-### M11. Items, magic and characters: v0.4
+### M11. Items, magic and characters
 - Items, equipment, spells, shops, characters, level growth, starting gear and commands.
 - The hard-coded item ranges and special rules listed in ff4kster.
 
-### M12. Monsters and battles: v0.5
+### M12. Monsters and battles
 - Monsters, drops, formations and positions, encounter groups, monster AI.
 - Auto-battles and solo battles.
 - A list for correcting ff4kster's known mix-up of regular and moon AI scripts.
 
-### M13. Graphics and palettes: v0.6
+### M13. Graphics and palettes
 - Tiles, sprites, portraits, monsters, battle backgrounds, font and palettes.
 - PNG import and export with palette checks.
 
-### M14. Battle animations: v0.7
+### M14. Battle animations
 - Spell, weapon and summon animations with a preview.
 
-### M15. Music and sound: v0.8
+### M15. Music and sound
 - Song and sample assignment first, then song editing or import. Scope to be agreed after
   a study of the sound format.
 
-### M16. Gameplay patches: v0.9
+### M16. Gameplay patches
 - Optional tested patches, such as bug fixes and higher engine limits, with conflict checks.
 
-### M17. Version 1.0
-- Bug fixing, full test pass, complete guide, performance check, signed-off release build.
+### M17. First release: 1.0
+- Bug fixing, full test pass, complete user guide, performance check.
+- A crash report file, and a clean-machine test of the Nuitka build.
+
+**Done when:** the user approves the release.
 
 ## Risks
 
