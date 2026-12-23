@@ -11,6 +11,10 @@ BATTLE, GROUP, WORLD_GROUP = "battle", "group", "world group"
 AUTO, SOLO = "auto", "solo"
 """Battles that run by themselves, and those with a part of the party."""
 
+LOOK, SWING, USED = "look", "swing", "used"
+"""How an attack looks, a weapon that hits, and an item that is used."""
+ANIMATIONS = (LOOK, SWING, USED)
+
 
 @dataclass(frozen=True, order=True)
 class DataRef:

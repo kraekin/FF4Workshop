@@ -11,6 +11,7 @@ from ff4workshop.model.scripts import HALF, Choice, EventScript
 from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
 from ff4workshop.services import records
+from ff4workshop.services.animations.book import AnimationBook
 from ff4workshop.services.data.books import DataBooks
 from ff4workshop.services.data.forms import Entry
 from ff4workshop.services.data.levels import Growth
@@ -24,6 +25,7 @@ from ff4workshop.services.object_tiles import ObjectTiles
 from ff4workshop.services.painting import LAYER1, Pattern, block, paint
 from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.random_battles import RandomBattles
+from ff4workshop.services.sample_animations import AnimationEdits
 from ff4workshop.services.sample_battles import BattleEdits
 from ff4workshop.services.sample_pictures import PictureEdits
 from ff4workshop.services.texts import Texts
@@ -89,6 +91,7 @@ class _Things:
         self.texts = Texts(maps)
         self.books = DataBooks(events)
         self._pictures: PictureEdits | None = None
+        self._animations: AnimationEdits | None = None
 
     def _tiles(self, number: int, cells: dict[int, int]) -> None:
         if cells:
@@ -189,6 +192,13 @@ class _Things:
             self._pictures = PictureEdits(PictureBook(self.maps, self.books.catalog))
         getattr(self._pictures, what)(*values)
 
+    def animation(self, what: str, *values: Any) -> None:
+        """Change how something looks in a battle. See sample_animations.py."""
+        if self._animations is None:
+            book = PictureBook(self.maps, self.books.catalog)
+            self._animations = AnimationEdits(AnimationBook(self.books.catalog, book))
+        getattr(self._animations, what)(*values)
+
     def data(self, kind: str, index: int, name: str, value: Any) -> None:
         """Change a value of an item, monster, battle and so on, by its name in the window."""
         self._entry(kind, index, name).set(value)
@@ -260,6 +270,7 @@ _THINGS = {
         "data",
         "fight",
         "picture",
+        "animation",
         "spells",
         "level",
     )

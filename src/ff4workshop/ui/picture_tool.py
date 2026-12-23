@@ -59,6 +59,11 @@ class PictureTool(QObject):
         self.window.raise_()
         self.window.activateWindow()
 
+    def open_in(self, ref: DataRef, colours: int) -> None:
+        """Open a picture in some of its colours."""
+        self.open(ref)
+        self.window.show_one(ref, colours)
+
     def _colours_here(self, ref: DataRef) -> int | None:
         """The colours that the open map has for a picture."""
         here = self._view.scene.map

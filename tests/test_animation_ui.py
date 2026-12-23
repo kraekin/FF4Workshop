@@ -1,0 +1,207 @@
+"""The window for battle animations, used the way a person does."""
+
+import time
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from test_data_ui import opened, window  # noqa: F401
+
+from ff4workshop.codecs.animation import SHOW, mirrored
+from ff4workshop.errors import WorkshopError
+from ff4workshop.model.data_refs import ATTACK_PICTURE, ITEM, LOOK, SPELL, SWING, USED, DataRef
+
+FIRE, ICE = DataRef(LOOK, 29), DataRef(LOOK, 32)
+LEFT, RIGHT = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
+
+
+def shown(window, ref):  # noqa: F811
+    window.animations.open(ref)
+    return window.animations.window
+
+
+def wait(app, ready, seconds=60):
+    end = time.monotonic() + seconds
+    while not ready():
+        assert time.monotonic() < end, "took too long"
+        app.processEvents()
+        time.sleep(0.01)
+
+
+def recorded(app, animations):
+    wait(app, lambda: animations.player.shots and not animations.player.recording)
+    return animations.player
+
+
+def steps_of(animations):
+    return animations._book.library.animation(animations.page.script).steps
+
+
+def place_of(canvas, index):
+    return canvas.rect_of(index).center()
+
+
+@pytest.mark.parametrize("part", range(4))
+def test_every_page_opens(window, part):  # noqa: F811
+    animations = shown(window, FIRE)
+    for ref in animations._book.refs()[part::4]:
+        animations.show_one(ref)
+        assert animations.ref == ref
+        has_steps = animations.page.script is not None
+        assert animations.steps.isVisible() == animations.blocks.isVisible() == has_steps
+        assert animations.own.isVisible() == has_steps
+        assert animations.steps.list.count() == len(steps_of(animations) if has_steps else ())\
+            or not has_steps  # fmt: skip
+    assert not window.session.is_dirty
+
+
+def test_playing(app, window):  # noqa: F811
+    animations = shown(window, FIRE)
+    player = recorded(app, animations)
+    assert len(player.shots) > 50 and player.playing
+    at = player.at
+    wait(app, lambda: player.at != at, 5)
+    # Pressing the key needs the focus, which other windows may have during the tests.
+    next(a for a in animations.actions() if a.shortcut().toString() == "Space").trigger()
+    assert not player.playing
+    at = player.at
+    player.next.click()
+    assert player.at == min(at + 1, len(player.shots) - 1)
+    player.slider.setValue(5)
+    assert player.at == 5 and not player.playing
+    # A step shows its place in the animation, and is marked in the list.
+    step = [i for i, one in enumerate(steps_of(animations)) if one.kind == SHOW][2]
+    animations.steps.list.setCurrentRow(step)
+    assert player.step_of(player.shots[player.at]) == step
+    count = len(player.shots)
+    player.cast.click()
+    wait(app, lambda: not player.recording and len(player.shots) != count)
+    assert len(player.shots) > count
+    animations.close()
+    assert not player._timer.isActive()
+
+
+def test_one_stroke_is_one_step(app, window):  # noqa: F811
+    animations = shown(window, FIRE)
+    recorded(app, animations)
+    session, editor = window.session, animations.blocks
+    canvas, before = editor.canvas, editor.canvas.blocks
+    editor.choose(9)
+    editor.flips[0x20].setChecked(True)
+    QTest.mousePress(canvas, LEFT, pos=place_of(canvas, 0))
+    QTest.mouseMove(canvas, place_of(canvas, 1))
+    QTest.mouseMove(canvas, place_of(canvas, 2))
+    assert not session.is_dirty
+    QTest.mouseRelease(canvas, LEFT, pos=place_of(canvas, 2))
+    assert editor.canvas.blocks == (0x29, 0x29, 0x29, *before[3:])
+    assert animations._book.is_changed(FIRE) and animations.restore.isEnabled()
+    old = animations.player.shots
+    wait(app, lambda: animations.player.shots is not old)
+    recorded(app, animations)
+    animations.show_one(ICE)
+    window.undo.trigger()
+    assert animations.ref == FIRE and editor.canvas.blocks == before
+    assert not session.is_dirty
+    window.redo.trigger()
+    animations.restore.click()
+    assert editor.canvas.blocks == before and not animations.restore.isEnabled()
+
+
+def test_pictures_turn_with_the_scene(window):  # noqa: F811
+    """Over the party the game mirrors them, and drawing there does the right thing."""
+    animations = shown(window, ICE)
+    player, canvas = animations.player, animations.blocks.canvas
+    width = animations._book.library.animation(animations.page.script).width
+    before = canvas.blocks
+    player.scene.setCurrentIndex(player.scene.findText("party", Qt.MatchFlag.MatchEndsWith))
+    player.scene.activated.emit(player.scene.currentIndex())
+    assert player.over_party and canvas.blocks == mirrored(before, width) != before
+    animations.blocks.choose(5)
+    QTest.mouseClick(canvas, LEFT, pos=place_of(canvas, 0))
+    assert canvas.blocks[0] == 5 and player.over_party
+    player.scene.setCurrentIndex(0)
+    player.scene.activated.emit(0)
+    assert canvas.blocks[width - 1] == 0x25
+
+
+def test_picking_a_block(window):  # noqa: F811
+    animations = shown(window, FIRE)
+    editor = animations.blocks
+    at = next(i for i, block in enumerate(editor.canvas.blocks) if block & 31 != 31)
+    block = editor.canvas.blocks[at]
+    QTest.mouseClick(editor.canvas, RIGHT, pos=place_of(editor.canvas, at))
+    assert editor.canvas.brush == block
+    assert editor.flips[0x20].isChecked() == bool(block & 0x20)
+    assert not window.session.is_dirty
+
+
+def test_steps(window):  # noqa: F811
+    animations = shown(window, ICE)
+    animations.own.click()
+    assert not animations.own.isEnabled()
+    table, count = animations.steps, animations.steps.list.count()
+    table.list.setCurrentRow(count - 1)
+    for action in table.menu.actions():
+        action.trigger()
+    kinds = len(table.menu.actions())
+    assert table.list.count() == count + kinds and table.at == count + kinds - 1
+    table.up.click()
+    assert table.at == count + kinds - 2
+    table.down.click()
+    first = next(i for i, step in enumerate(steps_of(animations)) if step.kind == SHOW)
+    table.list.setCurrentRow(first)
+    assert table.copy.isEnabled()
+    table.copy.click()
+    steps = steps_of(animations)
+    assert table.at == first + 1 and steps[first].a != steps[first + 1].a
+    table.remove.click()
+    while table.list.count():
+        table.remove.click()
+    assert animations._picture is None and not table.remove.isEnabled()
+    while window.session.is_dirty:
+        window.undo.trigger()
+    assert table.list.count() == count
+
+
+def test_links_in_both_directions(window):  # noqa: F811
+    for ref, page in (
+        (DataRef(SPELL, 29), FIRE),
+        (DataRef(ITEM, 25), DataRef(SWING, 25)),
+        (DataRef(ITEM, 207), DataRef(USED, 207)),
+    ):
+        data = opened(window, ref)
+        assert data.animation.isVisible()
+        data.animation.click()
+        animations = window.animations.window
+        assert animations.ref == page
+        window.data.show_one(DataRef(ref.kind, 1))
+        animations.home.click()
+        assert data.ref == ref
+    animations.show_one(FIRE)
+    animations.graphics.click()
+    graphics = window.pictures.window
+    assert graphics.ref.kind == ATTACK_PICTURE
+
+
+def test_a_change_elsewhere_is_shown(window):  # noqa: F811
+    animations = shown(window, FIRE)
+    session, before = window.session, animations.blocks._sheet
+    looks = session.entries("attackGraphicsProperties")
+    session.set_entry("attackGraphicsProperties", 28, bytes((25, *looks[28][1:])))
+    animations.refresh()
+    assert animations.blocks._sheet != before
+
+
+def test_an_error_is_told(window, monkeypatch):  # noqa: F811
+    told = []
+    monkeypatch.setattr(
+        "ff4workshop.ui.animation_window.QMessageBox.exec",
+        lambda box: told.append(box.informativeText()),
+    )
+    animations = shown(window, FIRE)
+
+    def work():
+        raise WorkshopError("There is no room")
+
+    animations._do(work)
+    assert told == ["There is no room."] and animations.ref == FIRE

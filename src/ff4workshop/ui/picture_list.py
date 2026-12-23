@@ -1,4 +1,7 @@
-"""The list of all pictures, with a search and groups."""
+"""The list of all pictures or animations, with a search and groups."""
+
+from collections.abc import Iterable
+from typing import Protocol
 
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtGui import QColor
@@ -12,17 +15,24 @@ from PySide6.QtWidgets import (
 )
 
 from ff4workshop.model.data_refs import DataRef
-from ff4workshop.services.pictures.book import PictureBook
+from ff4workshop.services.data.books import Row
 from ff4workshop.ui.kit import ACCENT, M, set_margins
 
 _DATA = Qt.ItemDataRole.UserRole
 ALL, CHANGED = "All", "Changed"
 
 
+class Book(Protocol):
+    """Everything that a window can show."""
+
+    def rows(self) -> list[Row]: ...
+    def groups(self) -> Iterable[str]: ...
+
+
 class PictureList(QWidget):
     chosen = Signal()
 
-    def __init__(self, book: PictureBook) -> None:
+    def __init__(self, book: Book) -> None:
         super().__init__()
         self._book = book
         self.search = QLineEdit(placeholderText="Find by name", clearButtonEnabled=True)
@@ -47,7 +57,7 @@ class PictureList(QWidget):
     def show_one(self, ref: DataRef) -> None:
         with QSignalBlocker(self.search):
             self.search.clear()
-        self.group.setCurrentText(self._book.pages[ref].group)
+        self.group.setCurrentText(next(r.group for r in self._book.rows() if r.ref == ref))
         self.fill(ref)
 
     def show_group(self, group: str) -> None:

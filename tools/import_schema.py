@@ -43,6 +43,8 @@ CORRECTIONS = {
     "monsterScript": {"most": 255},
     "monsterConditionScript": {"most": 255},
     "monsterAction": {"most": 255},
+    # The end mark of the last script is one byte further.
+    "attackAnimationScript": {"length": 1675},
     # 13 unused frames point at the start of the animation scripts.
     "attackAnimationFrame": {"outside": True},
     # Shares all of mapGraphics1. The range is 8 bytes short.
@@ -89,6 +91,8 @@ ADDED = {
     # SummonGfxPtrs, SummonPalTbl and AltBattleBGPalTbl.
     "summonGraphicsAddress": ("Addresses Of Called Monsters' Graphics", 0x687F0, 2, 17, None),
     "summonPalettes": ("Palettes Of Called Monsters", 0x6FE4C, 1, 17, None),
+    # PalSwapTbl.
+    "animationColourPairs": ("Pairs Of Palettes For Animations", 0xB7FC6, 2, 16, None),
     "battleBackgroundOtherPalettes": ("Other Palettes Of Battle Backgrounds", 0x1F7BC, 1, 17, None),
 }
 

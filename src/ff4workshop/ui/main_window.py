@@ -18,6 +18,7 @@ from ff4workshop.errors import WorkshopError
 from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
+from ff4workshop.ui.animation_tool import AnimationTool
 from ff4workshop.ui.data_tool import DataTool
 from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.main_menus import MainMenus
@@ -56,6 +57,8 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         )
         self.pictures = PictureTool(self, self.view, self.data)
         self.pictures.edited.connect(self._pictures_edited)
+        self.animations = AnimationTool(self, self.view, self.data, self.pictures)
+        self.animations.edited.connect(self._pictures_edited)
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -264,7 +267,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self._show_change(self.session.redo())
 
     def _show_change(self, place: object) -> None:
-        if self.pictures.show_place(place):
+        if self.pictures.show_place(place) or self.animations.show_place(place):
             self.texts.refresh()
         elif self.data.show_place(place):
             self.texts.refresh()
@@ -276,6 +279,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
             self.data.refresh()
         self.switches.refresh()
         self.pictures.refresh()
+        self.animations.refresh()
         self._update()
 
     def _text_edited(self) -> None:
@@ -311,6 +315,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
             return False
         self.view.close_windows()
         self.switches.close()
+        self.animations.close()
         self.pictures.close()
         self.data.close()
         self.session = session
@@ -332,6 +337,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.tests.close_windows()
         self.view.close_windows()
         self.switches.close()
+        self.animations.close()
         self.pictures.close()
         self.data.close()
         self.state.save(self, self.view.splitters)

@@ -18,6 +18,7 @@ from ff4workshop.model.data_refs import (
     DataRef,
 )
 from ff4workshop.model.maps import FIRST_WORLD_MAP
+from ff4workshop.services.animations.links import look_with
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.use import Use
 
@@ -58,6 +59,8 @@ class PictureLinks:
         if ref.kind == SUMMON_PICTURE:
             spell = _BAHAMUT if index == _LAST_PICTURE else min(_FIRST_CALL + index, _ASURA)
             return Use("Show the spell", data=DataRef(SPELL, spell))
+        if ref.kind == ATTACK_PICTURE and (look := look_with(self._session, index)):
+            return Use("Show an animation with it", data=look)
         if ref.kind == WORLD_PICTURE:
             return Use("Show the map", place=(FIRST_WORLD_MAP + index, 0, 0))
         if ref.kind in (TILE_PICTURE, MOVING_PICTURE):

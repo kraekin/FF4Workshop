@@ -39,7 +39,7 @@ select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
 "src/ff4workshop/ui/kit.py" = ["ALL"]  # Kept the same as the original.
-"tests/cpu.py" = ["E501", "E741"]  # Opcode table rows, and the processor's I flag.
+"src/ff4workshop/simulator/*" = ["E501", "E741"]  # Opcode table rows, and the processor's I flag.
 
 [tool.ruff.format]
 exclude = ["src/ff4workshop/ui/kit.py"]  # Kept the same as the original.

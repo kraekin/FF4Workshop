@@ -22,7 +22,7 @@ from ff4workshop.ui.kit import XL, L, M, S, set_margins
 _SHORT = 12
 """Longer lists can be searched by typing."""
 _WIDE, _NARROW = 340, 130
-_LABELS = 170
+LABELS = 170
 """Every section starts its fields at the same place."""
 _COLUMNS = 3
 
@@ -41,10 +41,12 @@ def new_form() -> QFormLayout:
     return form
 
 
-def add_field(form: QFormLayout, entry: Entry, put: Callable[[Any], None]) -> QWidget:
+def add_field(
+    form: QFormLayout, entry: Entry, put: Callable[[Any], None], labels: int = LABELS
+) -> QWidget:
     field = _field(entry, put)
     field.setToolTip(entry.tip)
-    form.addRow(_label(None if entry.shape == CHECK else entry), field)
+    form.addRow(_label(None if entry.shape == CHECK else entry, labels), field)
     return field
 
 
@@ -53,8 +55,9 @@ class EntryForm(QWidget):
 
     wanted = Signal(object)
 
-    def __init__(self) -> None:
+    def __init__(self, labels: int = LABELS) -> None:
         super().__init__()
+        self._labels = labels
         self._look: tuple | None = None
         self._entries: list[Entry] = []
         self.fields: list[QWidget] = []
@@ -81,7 +84,7 @@ class EntryForm(QWidget):
         body, form = QWidget(), new_form()
         body.setLayout(form)
         self.fields = [
-            add_field(form, entry, lambda value, p=place: self._put(p, value))
+            add_field(form, entry, lambda value, p=place: self._put(p, value), self._labels)
             for place, entry in enumerate(self._entries)
         ]
         self._column.replaceWidget(self._body, body)
@@ -98,9 +101,9 @@ class EntryForm(QWidget):
             self.wanted.emit(lambda: entry.set(value))
 
 
-def _label(entry: Entry | None) -> QLabel:
+def _label(entry: Entry | None, width: int) -> QLabel:
     label = QLabel(entry.name if entry else "")
-    label.setMinimumWidth(_LABELS)
+    label.setMinimumWidth(width)
     if entry and entry.shape == FLAGS:
         label.setAlignment(Qt.AlignmentFlag.AlignTop)
     return label

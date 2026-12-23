@@ -51,9 +51,13 @@ def test_pointer_outside_the_table():
     entries = split(source, allowed)
     assert entries.refs[2] == OUTSIDE and entries[2] == b""
     assert join(allowed, entries) == (b"aabbbc", source[:8])
-    assert entries.separated(2) is entries
     with pytest.raises(DataError):
         entries.with_data(2, b"x")
+    # It can get data of its own, after that of the others.
+    own = entries.separated(2).with_data(2, b"x")
+    assert own[2] == b"x" and not own.outside
+    data, places = join(allowed, own)
+    assert data == b"aabbbcx" and places[:4] == source[:4] and places[4] == 6
 
 
 def test_fixed_and_terminated_entries():

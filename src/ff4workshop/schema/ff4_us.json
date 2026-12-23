@@ -23,7 +23,7 @@
    "name": "Attack Animation Script",
    "kind": "array",
    "offset": "0x07D67E",
-   "length": 1674,
+   "length": 1675,
    "count": 79,
    "pointers": {
     "offset": "0x07D5E0",
@@ -9566,6 +9566,17 @@
    "length": 17,
    "count": 17,
    "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "animationColourPairs": {
+   "name": "Pairs Of Palettes For Animations",
+   "kind": "array",
+   "offset": "0x0B7FC6",
+   "length": 32,
+   "count": 16,
+   "item_length": 2,
    "layout": {
     "type": "data"
    }

@@ -1,14 +1,13 @@
 # Handoff
 
-Written after M13, 2026-12-22. Rewrite this file after every milestone.
+Written after M14, 2026-12-23. Rewrite this file after every milestone.
 
 ## Where things stand
 The editor paints all 383 field maps and the three world maps, changes map properties, tile
 properties and how tiles look, edits chests, doors, triggers and characters, makes new rooms,
-and starts the game in the user's emulator from any tile, script, battle, story point or
-vehicle. It edits all dialogue, names and battle texts, and event scripts with their
-conditions. Items, spells, commands, shops, characters, monsters, battles and graphics have
-windows of their own. A project can use a 2 MB ROM. Nothing has been pushed; no GitHub repo exists.
+and starts the game in the user's emulator from any tile, script, battle or story point. It
+edits all texts and event scripts. Items, spells, shops, characters, monsters, battles, graphics
+and battle animations have their own windows. Nothing has been pushed; no GitHub repo exists.
 
     uv run python tools/build_app.py        (makes build/FF4Workshop.exe)
 
@@ -46,6 +45,9 @@ thing, `item_rules.py` has the limits that are in the code. A `DataRef` names a 
   pieces and colours make a page. `drawing.py` paints, `store.py` writes, `links.py` finds users.
 - `exchange.py` has the rules for imported images. `ui/picture_tool.py` opens the window.
 
+**Battle animations:** `services/animations/book.py` is the way in, `library.py` writes.
+  `stage.py` plays a battle in `simulator/` and `screen.py` draws it. `links.py` finds pages.
+
 **Events:**
 - `model/scripts.py` has events as parts, blocks and commands. `step_editing.py` changes them,
   `step_kinds.py` has names and fields, `step_text.py` explains, `step_checks.py` warns.
@@ -63,15 +65,13 @@ thing, `item_rules.py` has the limits that are in the code. A `DataRef` names a 
   test. The checks are in `data/test_sheets.json`, their edits in `sample_*.py`.
 
 ## What has been proven
-- All 194 stored tables rebuild exactly. In the simulator (`tests/cpu.py`), the expanded ROM
+- All 195 stored tables rebuild exactly. In the simulator (`simulator/`), the expanded ROM
   gives the original results for every layout, object, script and line.
-- Every graphics byte but one texture is on a page, and every page is stored again unchanged.
-  The simulator also keeps the memory for pictures and colours, so `test_pictures_game.py`
-  sees edited graphics arrive there. Spells, called monsters and portraits are not seen yet.
+- Every graphics byte but one texture is on a page. Edits are seen on the simulated screen.
 - Tests of objects, worlds, texts, events, opcodes, growth and battles run the game's code. The
-  user played every sheet up to M10, and all checks pass. M11 to M13 are not played yet.
+  user played every sheet up to M13. Only m12/script failed. It is fixed, but not played again.
 
-## Next: M14, when the user says so. First look at the results of the sheets for M11 to M13.
+## Next: M15, when the user says so. Study the sound format, then agree the scope with the user.
 
 ## Watch out for
 - In the 1 MB ROM, layout 255 of the first half and 127 of the second must stay unused.

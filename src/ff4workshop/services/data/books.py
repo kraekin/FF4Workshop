@@ -16,6 +16,7 @@ from ff4workshop.model.data_refs import (
     SPELL,
     DataRef,
 )
+from ff4workshop.services.animations.links import animation_of
 from ff4workshop.services.data import battle_books
 from ff4workshop.services.data import item_rules as rules
 from ff4workshop.services.data.battle_books import BattleBooks
@@ -73,6 +74,10 @@ class DataBooks:
     def picture(self, ref: DataRef) -> DataRef | None:
         """The page in the graphics window that shows how something looks."""
         return self._links.picture_of(ref)
+
+    def animation(self, ref: DataRef) -> DataRef | None:
+        """The page in the window for battle animations."""
+        return animation_of(self.session, ref)
 
     # Lists
 

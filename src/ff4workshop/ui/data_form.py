@@ -16,7 +16,7 @@ from ff4workshop.services.data.forms import (
     Section,
 )  # fmt: skip
 from ff4workshop.ui.behaviour_table import BehaviourTable
-from ff4workshop.ui.entry_fields import add_field, look_of, new_form, show_entry
+from ff4workshop.ui.entry_fields import LABELS, add_field, look_of, new_form, show_entry
 from ff4workshop.ui.formation_view import FormationView, MonsterView
 from ff4workshop.ui.kit import L, M, S, mark, set_margins
 from ff4workshop.ui.level_table import LevelTable
@@ -33,8 +33,9 @@ class DataForm(QScrollArea):
     wanted = Signal(object)
     """Something that changes the project, to be run by the window."""
 
-    def __init__(self) -> None:
+    def __init__(self, labels: int = LABELS) -> None:
         super().__init__(widgetResizable=True)
+        self._labels = labels
         self.setFrameShape(self.Shape.NoFrame)
         self._key: object = None
         self._fields: list[QWidget] = []
@@ -99,7 +100,7 @@ class DataForm(QScrollArea):
         form = new_form()
         for entry in section.entries:
             place = len(self._fields)
-            field = add_field(form, entry, lambda value, p=place: self._put(p, value))
+            field = add_field(form, entry, lambda value, p=place: self._put(p, value), self._labels)
             field.setProperty("section", section.title)
             self._fields.append(field)
         return form

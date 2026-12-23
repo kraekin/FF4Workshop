@@ -83,6 +83,8 @@ POOLS = (
     _original("What monsters do and when", ("monsterScript", "monsterConditionScript"), 0x76700),
     _original("Monsters' attacks", ("monsterAction",), 0x77200),
     _original("Monsters' attacks on the moon", ("monsterActionMoon",), 0x73AC0),
+    _original("Battle animations", ("attackAnimationScript",), 0x7DDE0),
+    _original("Pictures of battle animations", ("attackAnimationFrame",), 0x80000),
     *_STAY,
 )
 
@@ -109,6 +111,10 @@ _BATTLE = Part("battleDialog", 0, 186, Pointers(0x2A * BANK_SIZE, 186, 2, 0x2A00
 _MORE_EVENTS = Part(
     "moreEvents", 0, 256, Pointers(0x24 * BANK_SIZE + 0x200, 256, 2, 0x360000, True)
 )
+
+
+def _animations(table: str, at: int, count: int) -> Part:
+    return Part(table, 0, count, Pointers(0x39 * BANK_SIZE + at - 0x8000, count, 2, 0x390000, True))
 
 
 def _layouts(name: str, group: int, table: str, first: int) -> Pool:
@@ -157,6 +163,17 @@ EXPANDED_POOLS = (
         Part("monsterConditionScript"),
         Part("monsterAction"),
         Part("monsterActionMoon"),
+    ),
+    # In one bank, although the code could have two. The number of a script times 2 has to fit
+    # in a byte, and a script finds its pictures in 8 groups of 128.
+    _moved(
+        "Battle animations",
+        0x39,
+        0x8900,
+        _animations("attackAnimationScript", 0x8000, 79),
+        _animations("moreAnimationScripts", 0x8000 + 79 * 2, 49),
+        _animations("attackAnimationFrame", 0x8100, 361),
+        _animations("moreAnimationFrames", 0x8100 + 361 * 2, 663),
     ),
     *_STAY,
 )

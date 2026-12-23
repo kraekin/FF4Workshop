@@ -1,0 +1,231 @@
+"""Playing battle animations with the game's own code.
+
+A battle is started in the simulator, as a test would start it in an emulator, and kept. For
+each animation, the battle is put back as it was, told what happens, and asked to show it. So
+the preview has everything that the program adds, such as called monsters and weapons.
+"""
+
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+
+from ff4workshop.errors import SimulationError
+from ff4workshop.rom.address import to_offset
+from ff4workshop.services.animations.screen import Camera, Shot
+from ff4workshop.services.testing import Options, Testing
+from ff4workshop.simulator.cpu import Cpu
+from ff4workshop.simulator.instructions import M
+
+_BATTLE = 0
+_PARTY = 5
+_SOUND = (0x048000, 0x048004, 0x13FF12)
+_WAITING = 0x0385D9
+"""The battle's main loop, when all of the battle is on the screen. (BattleMain)"""
+_GRAPHICS = 0x028003
+"""Shows something in a battle. Number 5 follows a list of what happened. (ExecBtlGfx)"""
+_NEXT_SCREEN = 0x028521
+"""Waits until the next screen has been drawn. (WaitVblank)"""
+_DRAWN = 0x1811
+"""The game sets this to 0 when a screen has been drawn."""
+_SHOW_FRAME, _SCRIPT_ENDS = 0x02F8A7, 0x02F8F0
+"""In the routine that follows a script of steps. (ExecAnimScript)"""
+_LOAD_FRAME = 0x02FD28
+"""Makes sprites of the picture that the script has asked for. (LoadAnimFrame)"""
+_CODE = {
+    _LOAD_FRAME: "ADD0F2C907F00DC901",
+    _NEXT_SCREEN: "AD1118D0FB", _SHOW_FRAME: "297F8D48F2", _SCRIPT_ENDS: "7B8D2EF48DC7EF",
+}  # fmt: skip
+"""What is there in the clean ROM."""
+_SCRIPT_PLACE, _SCRIPT_BANK = 0xF27C, 0xF280
+_HEAD = 2
+"""The bytes of a script before its first step."""
+_LOAD_POINTER = 0x02F6CA
+"""Where the game reads the place of a script. The expanded ROM reads it from elsewhere."""
+_HAPPENED, _ATTACKER, _TARGETS = 0x33C2, 0x34C2, 0x34C4
+_LIST_SIZE = 256
+_HANDS, _HAND_SIZE = 0x32DB, 4
+_END, _FIGHT, _ITEM, _CALL = 0xFF, 0xC0, 0xC1, 0xC4
+_MONSTERS = 0x80
+_LONGEST = 3000
+"""Screens. The longest animation of the game takes about 600."""
+_FEW_STEPS = 400_000
+"""Instructions between two screens. The game never needs more than 120,000."""
+
+_KEPT = ("ram", "sram", "io", "vram", "colours", "sprites")
+_REGISTERS = ("a", "x", "y", "d", "db", "s", "p", "e", "pb", "pc", "_since_nmi", "_line_done")
+
+LIVE = frozenset((
+    "attackGraphicsProperties", "attackAnimationScript", "moreAnimationScripts",
+    "attackAnimationFrame", "moreAnimationFrames", "attackSoundEffect", "itemSpellAnimation",
+    "weaponAnimationProperties", "attackGraphics", "attackTilemap", "attackPalette",
+    "weaponGraphics", "summonPalettes", "summonGraphicsMap", "summonGraphicsAddress",
+))  # fmt: skip
+"""Tables that a running battle reads when it shows something. After any other change, the
+battle has to be started again."""
+
+
+@dataclass(frozen=True)
+class Scene:
+    """Something that happens in a battle."""
+
+    script: bytes
+    """What to show: a command, an attack, or both."""
+    from_monster: bool = False
+    at_monsters: bool = True
+    everyone: bool = False
+    hands: tuple[int, int] | None = None
+    """The items in the right and in the left hand."""
+
+    @classmethod
+    def attack(cls, number: int, *, casting: int | None = None, **more) -> "Scene":
+        return cls(bytes((number,) if casting is None else (casting, number)), **more)
+
+    @classmethod
+    def item(cls, item: int, **more) -> "Scene":
+        return cls(bytes((_ITEM, item)), **more)
+
+    @classmethod
+    def weapon(cls, right: int, left: int = 0) -> "Scene":
+        return cls(bytes((_FIGHT,)), hands=(right, left))
+
+
+class Stage:
+    def __init__(self, testing: Testing) -> None:
+        self._testing = testing
+        self.session = testing.session
+        self._cpu: Cpu | None = None
+        self._kept: dict = {}
+        self._made_for: dict = {}
+
+    # Getting ready
+
+    def build(self) -> tuple[bytes, bool]:
+        """The ROM as it is now, and whether the battle has to be started again.
+
+        Nothing else may change the project meanwhile. The rest can run beside the window.
+        """
+        session = self.session
+        now = {key: session.entries(key) for key in session.changed_tables() if key not in LIVE}
+        now["size"] = session.expanded
+        again = self._cpu is None or now != self._made_for
+        if again:
+            self._cpu = None
+            self._made_for = now
+        points = self._testing.story.points
+        full = [point for point in points if len(self._testing.party_at(point)) == _PARTY]
+        return self._testing.battle(Options(full[-1], strong_party=True), _BATTLE), again
+
+    def _start(self, rom: bytes, stop: Callable[[], bool]) -> bool:
+        cpu = Cpu(rom)
+        for address in _SOUND:
+            cpu.hooks[address] = _skip
+        for address, code in _CODE.items():
+            if bytes(cpu.read(address + i) for i in range(len(code) // 2)) != bytes.fromhex(code):
+                raise SimulationError("The game's code for animations is not what it should be")
+        limit = cpu.count + 30_000_000
+
+        def done(cpu: Cpu) -> bool:
+            there = cpu.pc == _WAITING & 0xFFFF and cpu.pb == _WAITING >> 16
+            return there or cpu.count % 4096 == 0 and stop()
+
+        cpu.run(done, limit)
+        if cpu.where() != f"${_WAITING >> 16:02X}:{_WAITING & 0xFFFF:04X}":
+            return False
+        self._kept = {name: bytes(getattr(cpu, name)) for name in _KEPT}
+        self._kept |= {name: getattr(cpu, name) for name in _REGISTERS}
+        self._kept["fixed_colour"] = list(cpu.fixed_colour)
+        self._cpu = cpu
+        return True
+
+    def _put_back(self, rom: bytes) -> Cpu:
+        cpu = self._cpu
+        for name in _KEPT:
+            getattr(cpu, name)[:] = self._kept[name]
+        for name in _REGISTERS:
+            setattr(cpu, name, self._kept[name])
+        cpu.fixed_colour = list(self._kept["fixed_colour"])
+        cpu.changed_video.update(range(32))
+        cpu.change_rom(rom)
+        return cpu
+
+    # Playing
+
+    def play(
+        self, rom: bytes, scene: Scene, stop: Callable[[], bool] = lambda: False
+    ) -> Iterator[Shot]:
+        """Every screen of the animation, one after another."""
+        if self._cpu is None and not self._start(rom, stop):
+            return
+        cpu = self._put_back(rom)
+        self._tell(cpu, scene)
+        camera, wanted, shown = Camera(), [None], [None]
+
+        def note(cpu: Cpu) -> None:
+            ram = cpu.ram
+            place = (ram[_SCRIPT_BANK] & 0x7F) << 15
+            at = ram[_SCRIPT_PLACE] | ram[_SCRIPT_PLACE + 1] << 8
+            wanted[0] = (place | at & 0x7FFF) - _HEAD, (cpu.y & 0xFF) + _HEAD
+
+        cpu.hooks[_SHOW_FRAME] = note
+        cpu.hooks[_LOAD_FRAME] = lambda cpu: shown.__setitem__(0, wanted[0])
+        cpu.hooks[_SCRIPT_ENDS] = lambda cpu: shown.__setitem__(0, None)
+        back = 0x7FF0
+        cpu.push(0)
+        cpu.push(back - 1, 2)
+        cpu.pb, cpu.pc = _GRAPHICS >> 16, _GRAPHICS & 0xFFFF
+        wait_bank, wait_place, ram = _NEXT_SCREEN >> 16, _NEXT_SCREEN & 0xFFFF, cpu.ram
+
+        def pause(cpu: Cpu) -> bool:
+            if cpu.pc == wait_place and cpu.pb == wait_bank and ram[_DRAWN]:
+                return True
+            return cpu.pc == back and cpu.pb == 0
+
+        before = None
+        for _ in range(_LONGEST):
+            cpu.run(pause, _FEW_STEPS)
+            if cpu.pc == back or stop():
+                return
+            yield camera.take(cpu, before)
+            # What the program prepares now is on the next screen.
+            before = shown[0]
+            cpu.finish_screen()
+            cpu.step()
+        raise SimulationError("The animation does not end")
+
+    @staticmethod
+    def _tell(cpu: Cpu, scene: Scene) -> None:
+        """Put what happens where the battle keeps it for its graphics."""
+        ram = cpu.ram
+        script = scene.script + bytes((_END,))
+        ram[_HAPPENED : _HAPPENED + _LIST_SIZE] = script.ljust(_LIST_SIZE, b"\xff")
+        ram[_ATTACKER : _ATTACKER + 0x12] = bytes(0x12)
+        monsters = [i for i in range(8) if ram[0x29A5 + i] != 0xFF]
+        there = monsters if scene.at_monsters else range(_PARTY)
+        chosen = there if scene.everyone else list(there)[:1]
+        who = monsters[0] if scene.from_monster else _first_ready(ram)
+        ram[_ATTACKER] = _MONSTERS if scene.from_monster else 0
+        ram[_ATTACKER + 1] = who
+        ram[_TARGETS] = _MONSTERS if scene.at_monsters else 0
+        ram[_TARGETS + 1] = sum(0x80 >> i for i in chosen)
+        ram[0x34C8] = 1
+        if scene.hands:
+            for hand, item in enumerate(scene.hands):
+                ram[_HANDS + who * _HAND_SIZE * 2 + hand * _HAND_SIZE] = item
+        cpu.a, cpu.x, cpu.y, cpu.d, cpu.db = 5, 0, 0, 0, 0x7E
+        cpu.p = M
+
+
+def script_start(rom: bytes, script: int) -> int:
+    """Where a script is in a ROM, to know it again in the shots."""
+    table = int.from_bytes(rom[(at := to_offset(_LOAD_POINTER) + 1) : at + 3], "little")
+    at = to_offset(table) + script * 2
+    return to_offset(table & 0xFF0000 | rom[at] | rom[at + 1] << 8)
+
+
+def _first_ready(ram: bytearray) -> int:
+    return next(i for i in range(_PARTY) if ram[0x29C5 + i] != 0xFF)
+
+
+def _skip(cpu: Cpu) -> None:
+    """Do nothing in a routine that another bank called."""
+    cpu.pc = cpu.pull(2) + 1 & 0xFFFF
+    cpu.pb = cpu.pull()

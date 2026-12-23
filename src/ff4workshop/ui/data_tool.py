@@ -6,6 +6,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QWidget
 
 from ff4workshop.model.data_refs import (
+    ANIMATIONS,
     ATTACK,
     AUTO,
     BATTLE,
@@ -44,6 +45,7 @@ class DataTool(QObject):
     open_event = Signal(int)
     test_battle = Signal(int)
     picture_wanted = Signal(object)
+    animation_wanted = Signal(object)
 
     def __init__(self, window: QWidget, view: MapView) -> None:
         super().__init__(window)
@@ -66,6 +68,7 @@ class DataTool(QObject):
             window.show_data.connect(self.show_one)
             window.test_battle.connect(self.test_battle)
             window.show_picture.connect(self.picture_wanted)
+            window.show_animation.connect(self.animation_wanted)
         elif not window.isVisible():
             window.refresh()
         if ref:
@@ -77,6 +80,9 @@ class DataTool(QObject):
     def show_one(self, ref: DataRef) -> None:
         if ref.kind in PICTURES:
             self.picture_wanted.emit(ref)
+            return
+        if ref.kind in ANIMATIONS:
+            self.animation_wanted.emit(ref)
             return
         self.open(next(kind for kind in KINDS if ref.kind in kind.kinds), ref)
 

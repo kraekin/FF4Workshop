@@ -1,5 +1,80 @@
 {
  "sheets": [
+    {"name": "M14: Battle animations", "checks": [
+      {"id": "m14/own", "name": "Change a spell",
+       "expect": "First choose Battle animations in the Graphics menu, and choose Fire1 under Spells. It plays in the window. Choose a step, and place other blocks in its picture with the left mouse button. Change Colours or Runs too. Then start this check and let Palom cast Fire1 on an Imp: it looks as in the window.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true}},
+      {"id": "m14/steps", "name": "Add and move steps",
+       "expect": "First choose Ice-1 in the same window. Add a step that shows a new picture and draw one. Add a step that moves it, and use Up, Down, Copy picture and Remove. Pause it and go through it with Back and Next. Then start this check and let Palom cast Ice-1: it looks as in the window.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true}},
+      {"id": "m14/links", "name": "Follow the links",
+       "expect": "First press Ctrl+M, choose any monster's attack or a spell, and press Edit animation. In the animation window, Show the spell leads back, and Edit graphics opens the picture its blocks come from. Draw on it: the animation window shows it too. This check only starts a battle.",
+       "start": {"point": "Baron as a Paladin", "battle": 0}},
+      {"id": "m14/undo", "name": "Undo everything",
+       "expect": "First press Ctrl+Z until nothing is left to undo. The animation window shows what goes back. Its group Changed is empty at the end. Then start this check: Fire1 and Ice-1 look as they always do.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true}},
+      {"id": "m14/fire", "name": "Fire that falls down",
+       "expect": "This is a ready-made edit. Your project is not changed. Palom's Fire1 is blue and hangs down from the top of the monster. It burns three times. Everything else looks normal.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true, "edit": [
+         ["data", "monster", 0, "HP", 3000],
+         ["animation", "own", "look", 29],
+         ["animation", "turn", "look", 29],
+         ["animation", "set", "look", 29, "Place", 2],
+         ["animation", "set", "look", 29, "Colours", 25],
+         ["animation", "set", "look", 29, "Runs", 3]
+       ]}},
+      {"id": "m14/hearts", "name": "A new animation",
+       "expect": "This is a ready-made edit. Your project is not changed. Palom's Ice-1 shows four golden hearts around the monster. They go up, come together and part again, two times.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true, "edit": [
+         ["data", "monster", 0, "HP", 3000],
+         ["animation", "own", "look", 32],
+         ["animation", "set", "look", 32, "Graphics", 0],
+         ["animation", "set", "look", 32, "Colours", 24],
+         ["animation", "set", "look", 32, "Speed", 1],
+         ["animation", "set", "look", 32, "Runs", 2],
+         ["animation", "steps", "look", 32, [
+           ["flash", 1, 3],
+           ["blocks", [31,31,31,31, 31,0,0,31, 31,0,0,31, 31,31,31,31]],
+           ["blocks", [0,31,31,0, 31,31,31,31, 31,31,31,31, 0,31,31,0]],
+           ["move", 6, 8], ["again", 0], ["move", 6, 8], ["again", 1],
+           ["move", 6, 8], ["again", 0], ["again", 1]]]
+       ]}},
+      {"id": "m14/effect", "name": "A spell with another effect",
+       "expect": "This is a ready-made edit. Your project is not changed. Palom's Lit-1 turns the whole battlefield red, and burning sparks fall over it. When it ends, the colours are normal again.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true, "edit": [
+         ["data", "monster", 0, "HP", 3000],
+         ["animation", "set", "look", 35, "Effect", 5]
+       ]}},
+      {"id": "m14/sword", "name": "A sword to throw",
+       "expect": "This is a ready-made edit. Your project is not changed. Cecil throws a red blade at the monster instead of hitting it with his sword, and it comes back to him. A small explosion shows the hit.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true, "edit": [
+         ["data", "monster", 0, "HP", 3000],
+         ["animation", "set", "swing", 25, "Movement", 8],
+         ["animation", "set", "swing", 25, "Weapon", 13],
+         ["animation", "set", "swing", 25, "Hit", 13],
+         ["animation", "set", "swing", 25, "Colours", 24]
+       ]}},
+      {"id": "m14/potion", "name": "A potion that explodes",
+       "expect": "This is a ready-made edit. Your project is not changed. Let anyone use a Cure2 potion on Cecil. He turns red and it looks like the spell Flare, but it still heals him.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true, "edit": [
+         ["data", "monster", 0, "HP", 3000],
+         ["animation", "set", "used", 207, "Looks like", 65]
+       ]}},
+      {"id": "m14/large", "name": "Many new animations in a 2 MB ROM",
+       "expect": "This is a ready-made edit. Your project is not changed. Palom's Fire1 hangs down from the top. Ice-1 looks as it always does. Lit-1 strikes three times.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true, "edit": [
+         ["expand"],
+         ["data", "monster", 0, "HP", 3000],
+         ["animation", "own", "look", 145],
+         ["animation", "own", "look", 85],
+         ["animation", "own", "look", 48],
+         ["animation", "own", "look", 29],
+         ["animation", "turn", "look", 29],
+         ["animation", "own", "look", 32],
+         ["animation", "own", "look", 35],
+         ["animation", "set", "look", 35, "Runs", 3]
+       ]}}
+    ]},
     {"name": "M13: Graphics and colours", "checks": [
       {"id": "m13/own", "name": "Draw on a monster",
        "expect": "First press Ctrl+G and choose Imp under Monsters. Draw on it with the pencil, try Fill, and pick a colour with the right mouse button. Then choose a colour on the right and move its sliders: the picture changes with them. Start this check: the three Imps look as you drew them.",

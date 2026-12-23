@@ -19,3 +19,7 @@ class ProjectError(WorkshopError):
 
 class ExportError(WorkshopError):
     """An edited ROM cannot be built safely."""
+
+
+class SimulationError(WorkshopError):
+    """Game code did something the simulator does not support."""

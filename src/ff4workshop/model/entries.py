@@ -42,12 +42,13 @@ class Entries:
         return replace(self, blocks=(*self.blocks[:ref], bytes(data), *self.blocks[ref + 1 :]))
 
     def separated(self, index: int) -> "Entries":
-        """Give an entry its own copy of data it currently shares."""
-        if self.refs[index] == OUTSIDE or len(self.users(index)) == 1:
+        """Give an entry its own copy of data it currently shares, or empty data if it has none."""
+        if self.refs[index] != OUTSIDE and len(self.users(index)) == 1:
             return self
         refs = list(self.refs)
         refs[index] = len(self.blocks)
-        return replace(self, blocks=(*self.blocks, self[index]), refs=tuple(refs))
+        outside = tuple(one for one in self.outside if one[0] != index)
+        return replace(self, blocks=(*self.blocks, self[index]), refs=tuple(refs), outside=outside)
 
 
 def part_of(entries: Entries, first: int, count: int) -> Entries:

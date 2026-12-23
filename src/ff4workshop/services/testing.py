@@ -125,6 +125,10 @@ class Testing:
         self._place(state, number, x, y, facing)
         return self._build(options, state)
 
+    def party_at(self, point: StoryPoint | SavedGame) -> list[int]:
+        """Who is in the party."""
+        return [who for who in self._state(Options(point)).party if who]
+
     def summary(self, point: StoryPoint | SavedGame) -> list[tuple[str, str]]:
         """Describe a starting point in plain words."""
         labels = self._events.labels

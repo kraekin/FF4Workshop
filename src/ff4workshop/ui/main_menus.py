@@ -97,6 +97,7 @@ class MainMenus:
         graphics.addAction(
             self._action("All &graphics and colours...", lambda: self.pictures.open(), "Ctrl+G")
         )
+        graphics.addAction(self._action("&Battle animations...", lambda: self.animations.open()))
         for groups in _GRAPHICS:
             graphics.addSeparator()
             for name in groups:

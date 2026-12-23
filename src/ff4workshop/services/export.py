@@ -80,15 +80,26 @@ def space_report(session: Session, expanded: bool | None = None) -> list[PoolUse
     """The room in each pool, now or if the ROM were the other size."""
     expanded = session.expanded if expanded is None else expanded
     report = [pool_use(session, pool) for pool in pools(expanded)]
-    more = extra_events(session)
-    return report if expanded or not more else [*report, PoolUse("Events from 256 on", more, 0)]
+    return report if expanded else [*report, *_only_expanded(session)]
 
 
-def extra_events(session: Session) -> int:
-    """The size of the events that only the expanded ROM has room for."""
-    entries = session.entries("moreEvents")
-    blank = session.table("moreEvents").blank
-    return sum(len(block) for block in entries.blocks if block != blank)
+_MORE = {
+    "moreEvents": "Events from 256 on",
+    "moreAnimationScripts": "Animations from 79 on",
+    "moreAnimationFrames": "Pictures of animations from 361 on",
+}
+"""Tables that only the expanded ROM has room for."""
+
+
+def _only_expanded(session: Session) -> list[PoolUse]:
+    """What needs the expanded ROM, if there is any."""
+    result = []
+    for key, name in _MORE.items():
+        blank = session.table(key).blank
+        size = sum(len(block) for block in session.entries(key).blocks if block != blank)
+        if size:
+            result.append(PoolUse(name, size, 0))
+    return result
 
 
 def room_for(session: Session, key: str, index: int = 0) -> PoolUse:
@@ -109,6 +120,10 @@ def _start(session: Session, pool: Pool) -> int:
 
 def _entries(session: Session, part: Part) -> Entries:
     entries = session.entries(part.table)
+    if part.pointers:
+        # Where these point does not exist any more, so they get an empty entry.
+        for index, _ in entries.outside:
+            entries = entries.separated(index).with_data(index, bytes([_FILLER]))
     if part.count is None or (part.first, part.count) == (0, len(entries)):
         return without_gaps(session.table(part.table), entries)
     return part_of(entries, part.first, part.count)
@@ -133,8 +148,8 @@ def build_rom(session: Session) -> bytes:
         if pool.start is not None or any(key in changed for key in pool.tables):
             placed += _write_pool(session, writer, pool)
     movable = {key for pool in available for key in pool.tables}
-    if not session.expanded and extra_events(session):
-        raise ExportError("Events from 256 on need the expanded ROM")
+    for use in () if session.expanded else _only_expanded(session):
+        raise ExportError(f"{use.name} need the expanded ROM")
     for key in changed:
         if key not in movable and session.table(key).blank is None:
             placed.append(_write_fixed(session, writer, session.table(key)))

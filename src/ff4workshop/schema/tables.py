@@ -113,6 +113,10 @@ _NAME = {"type": "note"}
 _ADDED = (
     Table("moreEvents", "More Event Scripts", "array", None, 0, 256, blank=b"\xff",
           layout={"type": "script"}),
+    Table("moreAnimationScripts", "More Animation Scripts", "array", None, 0, 49,
+          blank=b"\x00\x00\xff", layout={"type": "data"}),
+    Table("moreAnimationFrames", "More Animation Frames", "array", None, 0, 663, blank=b"\xff",
+          layout={"type": "data"}),
     Table("itemRules", "Item Rules", "array", None, 0, 32, blank=b"", layout={"type": "data"}),
     Table("eventNames", "Your names of events", "array", None, 0, 512, blank=b"", layout=_NAME),
     Table("switchNames", "Your names of switches", "array", None, 0, 256, blank=b"", layout=_NAME),
@@ -120,8 +124,9 @@ _ADDED = (
           blank=b"", layout=_NAME),
     Table("npcNames", "Your names of characters", "array", None, 0, 512, blank=b"", layout=_NAME),
 )  # fmt: skip
-"""Events 256 and up, which need the 2 MB ROM, numbers that are in the program's code (see
-services/data/item_rules.py), and notes that stay in the project."""
+"""Events 256 and up, animation scripts 79 and up and their pictures 361 and up, which need the
+2 MB ROM, numbers that are in the program's code (see services/data/item_rules.py), and notes
+that stay in the project."""
 
 
 @cache

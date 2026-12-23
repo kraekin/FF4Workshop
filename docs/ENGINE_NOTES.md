@@ -443,7 +443,7 @@ of a plain count. (ROM, code)
   and the carry goes into the next addition. (Code, compared with the game's routine)
 
 **Addresses for the test start**, all found as bytes in the 1.1 ROM and run in the
-processor simulator in `tests/cpu.py`:
+processor simulator in `src/ff4workshop/simulator`:
 
 | Address | What |
 |---|---|
@@ -631,6 +631,40 @@ Pieces are 8 by 8 pixels. 3bpp pieces have 24 bytes, 4bpp 32, 2bpp 16.
 - **Title:** 4bpp, `splashTilemap`. **Prologue:** 3bpp, two layouts. **Ending stars:** 3bpp. The big moon and
   The End are linear 4bpp. The first 1024 bytes of `solarSystemGraphics` are a texture that the
   program turns, not pieces. The editor leaves them out.
+
+## Battle animations
+
+Source: ROM, `btlgfx/magic.asm` and `weapon.asm`, and the simulator. `test_animations.py` stores every
+script and picture again as it was. `test_animations_game.py` compares the sprites on the screen
+with the pictures the editor shows, and runs every effect it offers from both sides.
+
+| Table | Place | Content |
+|---|---|---|
+| `attackGraphicsProperties` | `0x7A050` | 192 of 4: colours, graphics, script, effect. Record = attack - 1 |
+| `attackSoundEffect` | `0x7A350` | 256 of 1, by attack - 1 |
+| `attackAnimationScript` | `0x7D5E0` | 79 pointers, data from `0x7D67E` |
+| `attackAnimationFrame` | `0x7DDE0` | 361 pointers, data from `0x7E0B2`. 13 are 0 and unused |
+| `itemSpellAnimation` | `0x7D4E0` | 256 of 1: the attack a used item looks like. 0 is none, `$48` a rod, `$4C` a dancing knife |
+| `weaponAnimationProperties` | `0x79E10` | 144 of 4: colours, weapon, hit, movement 0 to 11 |
+| `animationColourPairs` | `0xB7FC6` | 16 pairs of colours to swap between |
+
+- **Script:** byte 0 is the size (high half, table at `0x6FF3E`) and the number of runs - 1. Byte 1: `$07` group of
+  pictures, `$18` screens for each picture (8, 4, 2, 1), `$60` place (middle, ground, from the top,
+  above), `$80` never mirrored. The other 24 of 79 are flipped from left to right over the party.
+- **Steps** until `$FF`: `$00`-`$7F` show a picture of the group. `$88 pp` swap colours. `1ddd0lll` move
+  l + 1 pixels in direction d. `1ppp10mm` colour the target. `1xxx11xx` stop colouring it.
+- **Picture:** width by height blocks of 16 by 16 pixels. `$1F` block of the attack's picture (`$1F` itself is empty),
+  `$20` flipped across, `$40` upside down. `$80` and up is followed by a number: repeat it that often.
+  `$FF` ends it early.
+- A step is on the screen after `$02:FD28` has made its sprites. The very last picture is taken away
+  before the screen shows it.
+- There is room for 128 scripts and 8 groups of 128 pictures. The 1 MB ROM has 215 bytes free
+  for scripts and 321 for pictures. In the 2 MB ROM both are in bank `$39`, with 20 KB free.
+- **Effects** are program code. `$03, $06, $0A, $0E, $0F, $13, $15, $16, $20, $22, $24, $26, $2F` and `$FF` never
+  run the script. `$13`, `$16` and `$26` show wrong graphics with ordinary attacks.
+- Scripts 0 to 2 are the casting of black, white and call magic. No attack uses 55, 66 and 74.
+- Weapon record 0 is for bare hands. The hit of a monster does not read it.
+- Called monsters use the attacks 77 to 93. Asura has three, and Bahamut has the last one.
 
 ## References
 
