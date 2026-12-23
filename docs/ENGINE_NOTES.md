@@ -249,6 +249,12 @@ Source: ROM and code, and edited events run in the simulator (`tests/test_events
   9 shows, `$A`-`$D` are poses, `$E` switches walking without turning, `$F` spinning.
 - `$FE map x y flags`: rooms have the facing in the top bits of x, `$80` is map + 256 and `$20`
   is no wipe. On worlds, `$40` hides the party and the low 5 bits are the vehicle.
+- **After an event moves a character, the party can walk through them and not talk to them.**
+  A walk or jump clears their place in the map of characters at `$7F:4C00`, and nothing sets
+  it again. Action 8 does when it shows someone, so using it twice repairs it. Characters
+  that wander repair it with their next step. (Code, `tests/test_scenes_game.py`)
+- There are 70 songs, 0 to 69. The game does not check the number: a higher one reads past
+  the table at `$06:F21D` and freezes the game. (ROM, user test)
 - `$F9` tints and `$DB` are switches: the same command again undoes them. `$F4` and `$F5` only
   work when the next map loads. `$DD` waits forever if the character is not in the party,
   and `$E7` if the party is full.

@@ -6,6 +6,7 @@ from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import EventTrigger, Npc
 from ff4workshop.model.scripts import (
+    SONGS,
     Block,
     Choice,
     EventScript,
@@ -121,6 +122,15 @@ def test_what_the_game_would_misread_is_refused(codec):
         steps.check(EventScript(((Block(block(codec, "C0").commands * 64, 1),),)))
     with pytest.raises(DataError, match="times"):
         steps.check(EventScript(((Block(block(codec, "C0").commands, 0),),)))
+
+
+def test_music_that_does_not_exist_is_refused(codec, session):
+    """The game reads past its list of songs, and freezes."""
+    assert len(session.entries("songScripts")) == SONGS
+    steps.check(script(codec, "FA 45 EA 45 FF"))
+    for song in ("FA 46", "EA 47", "F8 01 FF FA 47"):
+        with pytest.raises(DataError, match="no music"):
+            steps.check(script(codec, f"{song} FF"))
 
 
 def test_choices():

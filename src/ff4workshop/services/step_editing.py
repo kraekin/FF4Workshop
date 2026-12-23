@@ -7,6 +7,7 @@ from ff4workshop.errors import DataError
 from ff4workshop.model.scripts import (
     LONGEST_GROUP,
     SKIPS_TO_END,
+    SONGS,
     Block,
     EventScript,
     Spot,
@@ -31,6 +32,12 @@ def check(script: EventScript) -> None:
                     )
                 if not 1 <= block.times <= MOST_TIMES:
                     raise DataError(f"A step can run 1 to {MOST_TIMES} times")
+            for command in block.commands:
+                if command.key == "song" and command.data[1] >= SONGS:
+                    raise DataError(
+                        f"There is no music {command.data[1]}, and the game would freeze. "
+                        f"The last one is {SONGS - 1}"
+                    )
             if asked and any(_END in command.data[1:] for command in block.commands):
                 raise DataError(
                     "This choice has the number 255. After a question the game takes that for the "

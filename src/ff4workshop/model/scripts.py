@@ -18,6 +18,7 @@ END = 0xFF
 REPEAT = 0xEB
 ASK = 0xF8
 LONGEST_GROUP = 63
+SONGS = 70
 """The game copies what a repeat covers, and an end mark, to 64 bytes. ($00:DFB3)"""
 SKIPS_TO_END = {"inn", "itemSelect", "dialogYesNo"}
 """Commands after which the game may look for the next $FF byte by byte."""

@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ff4workshop.codecs.script import Command
+from ff4workshop.model.scripts import SONGS
 from ff4workshop.services import step_fields as fields
 from ff4workshop.services.cutscenes import CUTSCENES, cutscene_name
 from ff4workshop.services.step_fields import Amount, Context, Field, Marks, Pick
@@ -67,7 +68,10 @@ KINDS: tuple[Kind, ...] = (
     Kind("bigChocobo", "Big chocobo", TALK, _new(0xD4), note="Lets the player store items."),
 
     Kind("action", "Move or turn someone", MOVE, _new(PARTY << 4 | 2), (fields.WHO, fields.DOES),
-         "In an event everybody walks through walls and each other.", repeats=True),
+         "In an event everybody walks through walls and each other.\n\nAfter a character walks "
+         "or jumps here, the party can walk through them and cannot talk to them, until they "
+         "wander or the map is entered again. To prevent that, let them appear or disappear "
+         "twice at the end.", repeats=True),
     Kind("wait", "Wait", MOVE, _new(0xE9, 4),
          (Amount("Time", fields.byte_get(1), fields.byte_put(1), "", 1, 254, 8 / 60, " s"),)),
     Kind("speed", "Fast movement", MOVE, _new(0xD7),
@@ -141,7 +145,7 @@ KINDS: tuple[Kind, ...] = (
     Kind("screenBlur", "Blur the screen", SCREEN, _new(0xD2), repeats=True),
 
     Kind("song", "Play music", SOUND, _new(0xFA, 0), (
-        fields.pick("Music", 1, fields.counted(lambda c, v: c.events.labels.song(v), 70)),
+        fields.pick("Music", 1, fields.counted(lambda c, v: c.events.labels.song(v), SONGS)),
         fields.pick("Start", 0, fields.fixed(("At full volume", 0xFA), ("Fade in", 0xEA)))),
          "The map's own music comes back when a map is entered."),
     Kind("soundEffect", "Play a sound", SOUND, _new(0xFB, 0x31),
