@@ -155,6 +155,7 @@ QPushButton, QToolButton {{
 QToolButton {{ padding: 0 6px; }}
 QPushButton:hover, QToolButton:hover {{ background: #33383f; border-color: {c['border_hi']}; }}
 QPushButton:pressed, QToolButton:pressed {{ background: {c['border']}; }}
+QPushButton:checked, QToolButton:checked {{ background: {acc_sel}; border-color: {accent}; }}
 QPushButton:disabled, QToolButton:disabled {{ color: {c['text_off']}; background: {c['panel']}; }}
 QPushButton:default, QPushButton[primary="true"] {{
     background: {accent}; border-color: {accent}; color: #ffffff; font-weight: 600;

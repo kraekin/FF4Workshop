@@ -237,8 +237,19 @@ gear, spells and growth, a moved item range and a changed menu label work in the
 - Spell, weapon and summon animations with a preview.
 
 ### M15. Music and sound
-- Song and sample assignment first, then song editing or import. Scope to be agreed after
-  a study of the sound format.
+A window for all music and sound. Agreed with the user after the study of the format, in this order:
+
+1. **Listen:** play any song or sound effect, turn channels on and off, save as a WAV file. Play
+   buttons wherever music or a sound is chosen, and sound in the preview of battle animations.
+2. **Assign:** see where a song is used, name songs, and change the music that is fixed in the
+   game's code (world maps, vehicles, battles, title).
+3. **Instruments:** choose the ones a song uses, and replace or add them from WAV files.
+4. **Edit songs:** a piano roll with notes, instruments, volume, tempo and where the song repeats.
+5. **Import:** a MIDI file becomes a song.
+6. **Sound effects:** edited in the same piano roll.
+
+The player is written in Python and compared with the game's own sound program in the tests. No
+new dependency. The window shows how full a song is, and refuses one that does not fit.
 
 ### M16. Gameplay patches
 - Optional tested patches, such as bug fixes and higher engine limits, with conflict checks.

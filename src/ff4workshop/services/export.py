@@ -34,6 +34,7 @@ from ff4workshop.rom.space import (
 from ff4workshop.schema.tables import Table
 from ff4workshop.services.bps import apply_patch, create_patch
 from ff4workshop.services.data.item_rules import rule_changes
+from ff4workshop.services.sound.placing import sound_changes
 from ff4workshop.services.ways_out import remembered_table
 
 _FILLER = 0xFF
@@ -87,6 +88,7 @@ _MORE = {
     "moreEvents": "Events from 256 on",
     "moreAnimationScripts": "Animations from 79 on",
     "moreAnimationFrames": "Pictures of animations from 361 on",
+    "moreSamples": "Instruments from 23 on",
 }
 """Tables that only the expanded ROM has room for."""
 
@@ -153,6 +155,10 @@ def build_rom(session: Session) -> bytes:
     for key in changed:
         if key not in movable and session.table(key).blank is None:
             placed.append(_write_fixed(session, writer, session.table(key)))
+    for offset, before, after, name in sound_changes(session):
+        if session.rom.data[offset : offset + len(before)] != before:
+            raise ExportError(f"{name}: the ROM is not as expected at 0x{offset:X}")
+        writer.write(offset, after, name)
     for change in rule_changes(session):
         writer.write(change.offset, bytes((change.after,)), change.name)
     for table, _ in placed:
@@ -201,9 +207,8 @@ def _write_pool(session: Session, writer: _Writer, pool: Pool) -> list[tuple[Tab
             writer.write(table.pointers.offset, pointers, f"{table.name} pointers")
         placed.append((replace(table, offset=at, length=len(data)), entries))
         at += len(data)
-    if pool.start is None:
-        old_end = session.table(pool.tables[-1]).end
-        body += bytes([_FILLER]) * max(0, old_end - at)
+    old_end = session.table(pool.tables[-1]).end if pool.start is None else pool.old_end
+    body += bytes([_FILLER]) * max(0, (old_end or 0) - at)
     writer.write(start, bytes(body), pool.name)
     return placed
 

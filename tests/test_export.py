@@ -30,7 +30,7 @@ def test_patches():
 
 def test_every_table_rebuilds_and_every_entry_re_encodes(rom):
     reports = verify_all(load_schema(), rom.data)
-    assert len(reports) == 195
+    assert len(reports) == 205
     assert [report.table.key for report in reports if not report.rebuilt] == []
     assert [(report.table.key, report.problems) for report in reports if report.problems] == []
     assert sum(report.codec != "none" for report in reports) == 137
@@ -50,6 +50,8 @@ def test_space_after_each_pool_is_unused(session, rom):
         assert set(rom.data[end : pool.end]) <= {0xFF}, pool.name
         for first, second in zip(pool.tables, pool.tables[1:], strict=False):
             gap = rom.data[session.table(first).end : session.table(second).offset]
+            if second == "songScripts":
+                gap = gap[session.table(second).pointers.length :]
             # One value after the last monster script belongs to no script.
             assert gap.replace(b"\x7d", b"\xff").count(0xFF) == len(gap), pool.name
 

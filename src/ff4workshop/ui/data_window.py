@@ -16,8 +16,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSplitter,
-    QTreeWidget,
-    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -25,9 +23,9 @@ from PySide6.QtWidgets import (
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.services.data.books import DataBooks
-from ff4workshop.services.use import Use
 from ff4workshop.ui.data_form import DataForm
-from ff4workshop.ui.kit import ACCENT, COLORS, XL, L, M, WindowState, set_margins
+from ff4workshop.ui.kit import ACCENT, XL, L, M, WindowState, set_margins
+from ff4workshop.ui.use_tree import UseTree
 
 _DATA = Qt.ItemDataRole.UserRole
 _ALL, _CHANGED = "All", "Changed"
@@ -64,9 +62,8 @@ class DataWindow(QDialog):
         self.list = QListWidget(uniformItemSizes=True)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.form = DataForm()
-        self.uses = QTreeWidget(headerHidden=True, indentation=16, uniformRowHeights=True)
-        self.uses.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)
-        self.go = QPushButton("Go there", autoDefault=False)
+        self.uses = UseTree()
+        self.go = self.uses.go
         self.test = QPushButton("Test battle", autoDefault=False)
         self.test.setToolTip("Start the game in this battle")
         self.picture = QPushButton("Edit graphics", autoDefault=False)
@@ -94,7 +91,6 @@ class DataWindow(QDialog):
         self.parts.addWidget(self.uses)
         self.parts.setStretchFactor(0, 1)
         self.parts.setSizes([500, 150])
-        self.uses.setMinimumHeight(70)
         column = set_margins(QVBoxLayout(right), 0, L)
         column.setContentsMargins(M, 0, 0, 0)
         column.addWidget(self.parts, 1)
@@ -120,9 +116,9 @@ class DataWindow(QDialog):
         self.search.textChanged.connect(lambda: self._fill(self.ref))
         self.group.activated.connect(lambda: self._fill(self.ref))
         self.list.currentItemChanged.connect(lambda: self._show())
-        self.uses.itemDoubleClicked.connect(lambda: self._go())
-        self.uses.currentItemChanged.connect(lambda: self._show_go())
-        self.go.clicked.connect(self._go)
+        self.uses.follow.connect(self.follow)
+        self.uses.open_event.connect(self.open_event)
+        self.uses.show_data.connect(self.show_data)
         self.test.clicked.connect(self._test)
         self.picture.clicked.connect(lambda: self.show_picture.emit(self._books.picture(self.ref)))
         self.animation.clicked.connect(
@@ -176,60 +172,22 @@ class DataWindow(QDialog):
 
     def _show(self) -> None:
         ref = self.ref
-        self.uses.clear()
         self.parts.setVisible(ref is not None)
         self.restore.setEnabled(ref is not None and self._books.is_changed(ref))
         self.test.setVisible(ref is not None and self._books.battle(ref) is not None)
         self.picture.setVisible(ref is not None and self._books.picture(ref) is not None)
         self.animation.setVisible(ref is not None and self._books.animation(ref) is not None)
         if ref is None:
-            self._show_go()
+            self.uses.show_uses({})
             return
         self.form.show_sections(ref, self._books.sections(ref), self._books.technical(ref))
-        found = self._books.uses(ref)
-        for title, uses in found.items():
-            top = QTreeWidgetItem(self.uses, [title])
-            for use in uses:
-                item = QTreeWidgetItem(top, [use.text])
-                item.setToolTip(0, use.text)
-                item.setData(0, _DATA, use)
-            top.setExpanded(True)
-        if not found:
-            top = QTreeWidgetItem(self.uses, ["Nothing in the game uses it."])
-            top.setForeground(0, QColor(COLORS["text_dim"]))
+        self.uses.show_uses(self._books.uses(ref))
         self.uses.setVisible(self._books.has_uses(ref))
         self.go.setVisible(self._books.has_uses(ref))
-        self._show_go()
-
-    @property
-    def _use(self) -> Use | None:
-        item = self.uses.currentItem()
-        return item.data(0, _DATA) if item else None
-
-    def _show_go(self) -> None:
-        use = self._use
-        ready = use is not None and bool(use.place or use.event or use.data)
-        self.go.setEnabled(ready)
-        self.go.setToolTip(
-            "Show it. A double-click does the same" if ready
-            else "This window comes later" if use
-            else "Choose a place above first"
-        )  # fmt: skip
 
     def _test(self) -> None:
         self.finish_typing()
         self.test_battle.emit(self._books.battle(self.ref))
-
-    def _go(self) -> None:
-        use = self._use
-        if use is None:
-            return
-        if use.data:
-            self.show_data.emit(use.data)
-        elif use.place:
-            self.follow.emit(*use.place, use.event)
-        elif use.event:
-            self.open_event.emit(use.event)
 
     # Changing
 

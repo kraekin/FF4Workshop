@@ -25,6 +25,8 @@
 ; $37   Event trigger scripts               $8000     $8200
 ; $39   Battle animations: scripts            $8000     $8900
 ;       their pictures                      $8100     after the scripts
+; $3A   Songs, four banks                   $8000     $8340
+;       settings of instruments             $8100     $8200, $8300
 ; $3F   Kept free for the test start
 ;
 ; The same places are listed in rom/space.py. The tests compare them.
@@ -193,6 +195,12 @@ org $02F6D6 : lda.b #$39
 org $02FD7A : lda.l $398100,x
 org $02FD80 : lda.l $398101,x
 org $02FD86 : lda.b #$39
+
+; Songs and instruments. The game finds them by their distance from $04:C000, which it could
+; only turn into an address for the first megabyte.
+org $04864E
+        jsl     FindSound
+        rts
 
 ; Map layouts. The number is in A. The original finds a layout's length from the next
 ; pointer, which only works while all of them lie back to back. Unpacking stops by itself
@@ -370,6 +378,28 @@ LeaveRoom:
         lda     $1730
         sta     $1707
 .done
+        rtl
+
+; Turns a distance from $04:C000 in $20 into an address there.
+FindSound:
+        php
+        rep     #$20
+        lda     $20
+        clc
+        adc.w   #$4000
+        sta     $20
+        sep     #$20
+        lda     $22
+        adc     #$02
+        asl
+        sta     $22
+        lda     $21
+        bpl     .first
+        inc     $22
+.first
+        ora     #$80
+        sta     $21
+        plp
         rtl
 
 ; Returns the byte of an event at X in A.

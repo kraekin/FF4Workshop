@@ -19,7 +19,9 @@ from PySide6.QtWidgets import (
 
 from ff4workshop.services.animations.screen import HEIGHT, WIDTH, Shot
 from ff4workshop.services.animations.stage import LIVE, Scene, Stage, script_start
-from ff4workshop.ui.kit import COLORS, M, Worker, run_in_thread, set_margins
+from ff4workshop.services.sound.tune import sound_piece
+from ff4workshop.ui.kit import COLORS, M, WindowState, Worker, run_in_thread, set_margins
+from ff4workshop.ui.listening import listener
 from ff4workshop.ui.shot_picture import ShotPicture
 
 _SCREENS = 60
@@ -72,6 +74,7 @@ class ShotPlayer(QWidget):
 
     def __init__(self, stage: Stage) -> None:
         super().__init__()
+        self._state = WindowState("animations")
         self._stage = stage
         self._picture = ShotPicture()
         self._scenes: Sequence[tuple[str, Scene]] = ()
@@ -84,6 +87,8 @@ class ShotPlayer(QWidget):
         self.shots: list[Shot] = []
         self.at = 0
         self._drawn: Shot | None = None
+        self._heard = 0
+        """The first screen whose sounds have not been played."""
         self._step: int | None = None
         self._wanted: int | None = None
         self._begun = 0.0
@@ -104,6 +109,9 @@ class ShotPlayer(QWidget):
         self.slider.setAccessibleName("Place in the animation")
         self.count = QLabel()
         self.count.setToolTip("The screen that is shown. There are 60 in a second")
+        self.sound = QCheckBox("Sound", checked=self._state.value("sound", True, bool))
+        self.sound.setToolTip(listener().why_not or "Also play the sounds of the animation")
+        self.sound.setEnabled(not listener().why_not)
         self.speed = QComboBox(toolTip="How fast to play")
         for name, speed in _SPEEDS:
             self.speed.addItem(name, speed)
@@ -119,6 +127,7 @@ class ShotPlayer(QWidget):
         first.addWidget(self.scene)
         first.addWidget(self.cast)
         first.addStretch(1)
+        first.addWidget(self.sound)
         first.addWidget(self.speed)
         for widget in (self.play, self.back, self.next):
             second.addWidget(widget)
@@ -136,6 +145,7 @@ class ShotPlayer(QWidget):
         self.back.clicked.connect(lambda: self.go(self.at - 1))
         self.next.clicked.connect(lambda: self.go(self.at + 1))
         self.slider.valueChanged.connect(self.go)
+        self.sound.toggled.connect(self._switch_sound)
         self.speed.activated.connect(lambda: self._mark_time())
 
     # What to play
@@ -157,7 +167,8 @@ class ShotPlayer(QWidget):
         self._script, self._places = script, places
         self.cast.setVisible(casting is not None)
         if new:
-            self.at = 0
+            self.at = self._heard = 0
+            listener().stop(self)
             self.playing = True
         self._later.start(0 if new else _WAIT)
 
@@ -178,7 +189,8 @@ class ShotPlayer(QWidget):
         return [id(session.entries(table)) for table in sorted(LIVE)]
 
     def _restart(self) -> None:
-        self.at = 0
+        self.at = self._heard = 0
+        listener().stop(self)
         self._later.start(0)
 
     # Recording
@@ -236,6 +248,7 @@ class ShotPlayer(QWidget):
     def stop(self) -> None:
         self._later.stop()
         self._timer.stop()
+        listener().stop(self)
         self._scenes = ()
         if self._worker is not None:
             self._worker.cancelled = True
@@ -244,6 +257,9 @@ class ShotPlayer(QWidget):
 
     def set_playing(self, on: bool) -> None:
         self.playing = on
+        self._heard = self.at
+        if not on:
+            listener().stop(self)
         self._mark_time()
         self._show_state()
 
@@ -281,9 +297,13 @@ class ShotPlayer(QWidget):
         elif self.playing and count:
             passed = self._clock.elapsed() / 1000 * _SCREENS * self.speed.currentData()
             at = int(self._begun + passed)
+            self._play_sounds(min(at + 1, count))
             if at >= count:
                 # Wait for the rest, or begin again.
                 at = count - 1 if self._worker else 0
+                if not at:
+                    self._heard = 0
+                    listener().stop(self)
                 self.at = at
                 self._mark_time()
             self.at = at
@@ -299,6 +319,19 @@ class ShotPlayer(QWidget):
             self._timer.stop()
         elif not self._timer.isActive() and self._scenes:
             self._timer.start()
+
+    def _play_sounds(self, end: int) -> None:
+        """Start the last sound since the last look at the clock. In the game, too, a new sound
+        ends the one before it."""
+        sounds = [one for shot in self.shots[self._heard : end] for one in shot.sounds]
+        self._heard = max(self._heard, end)
+        if sounds and self.sound.isChecked() and listener().owner in (None, self):
+            listener().play(sound_piece(self._stage.session, *sounds[-1]), self)
+
+    def _switch_sound(self, on: bool) -> None:
+        self._state.set_value("sound", on)
+        if not on:
+            listener().stop(self)
 
     def _show_state(self) -> None:
         count = len(self.shots)

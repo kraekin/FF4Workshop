@@ -1,3 +1,4 @@
+import time
 from pathlib import Path
 
 import pytest
@@ -7,6 +8,25 @@ from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
 
 ROOT = Path(__file__).parents[1]
+
+
+class SilentOutput:
+    """Speakers that nobody hears. They take as long as real ones."""
+
+    def __init__(self) -> None:
+        self._start = time.monotonic()
+
+    def write(self, data: bytes) -> None:
+        time.sleep(0.002)
+
+    def played(self) -> int:
+        return int((time.monotonic() - self._start) * 32000)
+
+    def drain(self) -> None:
+        pass
+
+    def close(self) -> None:
+        pass
 
 
 @pytest.fixture(scope="session")
@@ -44,9 +64,14 @@ def app(qt_app, tmp_path):
     """The application with fresh settings, away from the user's own. Removes all windows."""
     from PySide6.QtCore import QEvent, QSettings
 
+    from ff4workshop.services.sound.player import Player
+    from ff4workshop.ui import listening
+
     folder = str(tmp_path / "settings")
     QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, folder)
+    listening.use_player(Player(SilentOutput))
     yield qt_app
+    listening.listener().stop()
     # Left over windows would make every later test slower.
     for window in qt_app.topLevelWidgets():
         window.deleteLater()

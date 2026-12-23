@@ -1,13 +1,13 @@
 # Handoff
 
-Written after M14, 2026-12-23. Rewrite this file after every milestone.
+Written after M15, 2026-12-23. Rewrite this file after every milestone.
 
 ## Where things stand
 The editor paints all 383 field maps and the three world maps, changes map properties, tile
 properties and how tiles look, edits chests, doors, triggers and characters, makes new rooms,
 and starts the game in the user's emulator from any tile, script, battle or story point. It
-edits all texts and event scripts. Items, spells, shops, characters, monsters, battles, graphics
-and battle animations have their own windows. Nothing has been pushed; no GitHub repo exists.
+edits all texts and event scripts. Items, spells, shops, characters, monsters, battles, graphics,
+battle animations and music have their own windows. Nothing has been pushed; no GitHub repo exists.
 
     uv run python tools/build_app.py        (makes build/FF4Workshop.exe)
 
@@ -24,34 +24,34 @@ and battle animations have their own windows. Nothing has been pushed; no GitHub
 - `services/maps.py` makes a `GameMap`, `scene.py` draws it, `events.py` explains scripts.
   `ui/map_view.py` connects the panels. `ui/kit.py` is the theme, which ruff skips.
 - `painting.py` and `ui/painter.py` paint. All else goes through `map_editing.py`.
-- `services/records.py` makes the bytes and keeps unknown bits. `object_editing.py` adds,
-  moves and deletes. `checks.py` finds everything that will not work.
+- `records.py` makes bytes and keeps unknown bits. `checks.py` finds all that will not work.
 - World maps are maps 512 to 514, with `world_*.py` files of their own. They have no map
   properties or characters, so check `game_map.world`. `ways_out.py` moves doors that lead there.
-- Text: `services/texts.py` writes it, `text_layout.py` makes pages, `text_uses.py` finds uses.
+- Text: `texts.py` writes it, `text_layout.py` makes pages, `text_uses.py` finds uses.
 
-**Items, spells, shops and characters:** `services/data/` makes pages of named values, and
-`ui/data_window.py` only shows them. `books.py` is the way in, `uses.py` finds who uses a
-thing, `item_rules.py` has the limits that are in the code. A `DataRef` names a thing.
+**Items, spells, shops and characters:** `services/data/` makes pages of named values for
+`ui/data_window.py`. `books.py` is the way in, `uses.py` finds users. A `DataRef` names a thing.
 
 **Monsters and battles:** `services/data/battle_books.py` is the way in.
 - `scripts.py` has the shared tables of scripts, `behaviours.py` the scripts of one monster.
 - `battles.py` is the page, `formation.py` the places, `encounters.py` the lists and rules.
-- `battle_places.py` finds where a battle happens, and so which attack list a monster needs. Wrap
-  any change that moves monsters to other maps in `behaviours.following`.
+- Wrap any change that moves monsters to other maps in `behaviours.following`.
 
 **Graphics and colours:** `services/pictures/` draws and changes them. They never change size.
-- `book.py` is the way in. `map_pages.py`, `battle_pages.py` and `screen_pages.py` say which
-  pieces and colours make a page. `drawing.py` paints, `store.py` writes, `links.py` finds users.
-- `exchange.py` has the rules for imported images. `ui/picture_tool.py` opens the window.
+- `book.py` is the way in. `*_pages.py` say which pieces and colours make a page. `drawing.py`
+  paints, `store.py` writes, `exchange.py` has the rules for imported images.
 
 **Battle animations:** `services/animations/book.py` is the way in, `library.py` writes.
   `stage.py` plays a battle in `simulator/` and `screen.py` draws it. `links.py` finds pages.
 
+**Music and sound:** `services/sound/book.py` is the way in. `ui/music_tool.py` opens the window.
+- `codecs/song.py` and `song_packing.py` write scripts, `tune.py` is one song or sound, `score.py`
+  changes its notes. `arrange.py` turns MIDI into a song. `sequencer.py` and `mixer.py` play it.
+- `ui/listening.py` has the one player that all windows share. Tests give it a silent output.
+
 **Events:**
-- `model/scripts.py` has events as parts, blocks and commands. `step_editing.py` changes them,
-  `step_kinds.py` has names and fields, `step_text.py` explains, `step_checks.py` warns.
-- `event_editing.py` makes the undo steps. `ui/event_tools.py` connects the drawer and panel.
+- `model/scripts.py` has events as parts, blocks and commands. `step_*.py` change and explain
+  them. `event_editing.py` makes the undo steps.
 
 **Room in the ROM:**
 - `rom/space.py` lists where tables go, once for 1 MB (`POOLS`) and once for 2 MB
@@ -65,13 +65,13 @@ thing, `item_rules.py` has the limits that are in the code. A `DataRef` names a 
   test. The checks are in `data/test_sheets.json`, their edits in `sample_*.py`.
 
 ## What has been proven
-- All 195 stored tables rebuild exactly. In the simulator (`simulator/`), the expanded ROM
+- All stored tables rebuild exactly. In the simulator (`simulator/`), the expanded ROM
   gives the original results for every layout, object, script and line.
 - Every graphics byte but one texture is on a page. Edits are seen on the simulated screen.
-- Tests of objects, worlds, texts, events, opcodes, growth and battles run the game's code. The
-  user played every sheet up to M13. Only m12/script failed. It is fixed, but not played again.
+- Tests of objects, worlds, texts, events, growth, battles and sound run the game's code. The user
+  played every sheet up to M14. Only m12/script failed. It is fixed, but not played again.
 
-## Next: M15, when the user says so. Study the sound format, then agree the scope with the user.
+## Next: M16, gameplay patches, when the user says so. Agree which patches with the user first.
 
 ## Watch out for
 - In the 1 MB ROM, layout 255 of the first half and 127 of the second must stay unused.

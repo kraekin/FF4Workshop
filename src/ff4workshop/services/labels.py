@@ -36,6 +36,10 @@ class Labels:
     def item(self, index: int) -> str:
         return self.of("itemNames", index) or "Nothing"
 
+    @property
+    def session(self) -> Session:
+        return self._session
+
     def own(self, table: str, index: int) -> str:
         """A name that the user has given, or nothing."""
         return self._session.entries(table)[index].decode("utf-8", "replace")
@@ -60,6 +64,9 @@ class Labels:
         return self.of("initNPCSwitch", number) if known else ""
 
     def song(self, index: int) -> str:
+        return self.own("songNames", index) or self.default_song(index)
+
+    def default_song(self, index: int) -> str:
         return self.of("songScripts", index)
 
     @property

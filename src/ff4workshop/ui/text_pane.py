@@ -52,6 +52,7 @@ class TextPane(QWidget):
         self.drafts: dict[TextRef, str] = {}
         """Texts with a mistake. They stay here until they are right."""
         self._menus: dict[str, InsertMenu] = {}
+        self._songs: list[str] = []
         self.name = mark(QLabel("Nothing selected"), role="heading")
         self.name.setTextFormat(Qt.TextFormat.PlainText)
         self.note = mark(QLabel(wordWrap=True), role="hint")
@@ -142,8 +143,13 @@ class TextPane(QWidget):
             self.field.show_text(text)
 
     def _menu(self, kind: TextKind) -> InsertMenu:
+        labels = self._texts.maps.labels
+        songs = [labels.song(i) for i in range(labels.song_count)]
+        if songs != self._songs:
+            # Songs have other names now.
+            self._menus, self._songs = {}, songs
         if kind.key not in self._menus:
-            menu = InsertMenu(kind, self._texts.codes, self._texts.maps.labels)
+            menu = InsertMenu(kind, self._texts.codes, labels)
             menu.chosen.connect(self.field.insert)
             menu.page_wanted.connect(self._new_page)
             self._menus[kind.key] = menu

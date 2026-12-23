@@ -21,6 +21,7 @@ from ff4workshop.rom.space import (
     EXPANDED_SIZE,
     IN_CODE,
     MOVED,
+    SOUND_BASE,
     TEST_BANK,
     WAYS_BACK,
     pool_of,
@@ -106,6 +107,9 @@ def test_the_file(rom, expanded, built):
             for offset in offsets:
                 allowed[offset : offset + size] = bytes([1]) * size
     allowed[0x7FC0:0x7FE0] = bytes([1]) * 32
+    # Songs have moved, and the instruments may use their old room.
+    allowed[SOUND_BASE : SOUND_BASE + 15] = bytes([1]) * 15
+    allowed[0x2498A:0x44000] = bytes([1]) * (0x44000 - 0x2498A)
     changed = [i for i, old in enumerate(rom.data) if built[i] != old and not allowed[i]]
     assert changed == []
 

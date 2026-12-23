@@ -24,6 +24,8 @@ _SCROLL = {
 
 # Corrections found by checking the definitions against the 1.1 ROM.
 CORRECTIONS = {
+    # Only the program. What comes after it has tables of its own in ADDED.
+    "spcData": {"name": "Sound Program", "length": 0x21830 - 0x20683},
     # The 30th name, "Off", is cut short. There is no 31st or 32nd.
     "battleCommandNames": {"count": 30, "length": 150},
     # 21 records of 7 bytes. The range is one byte short.
@@ -94,6 +96,18 @@ ADDED = {
     # PalSwapTbl.
     "animationColourPairs": ("Pairs Of Palettes For Animations", 0xB7FC6, 2, 16, None),
     "battleBackgroundOtherPalettes": ("Other Palettes Of Battle Backgrounds", 0x1F7BC, 1, 17, None),
+    # Inside the sound program that the game sends to the sound chip, see docs/ENGINE_NOTES.md.
+    "soundEffectScripts": ("Sound Effect Scripts", 0x22258, 0x1770, 1, None),
+    "soundEffectPointers": ("Sound Effect Pointers", 0x239CC, 2, 256, None),
+    "soundEffectSamples": ("Samples For Sound Effects", 0x2187C, 0x590, 1, None),
+    "soundEffectSamplePointers": ("Pointers Of Samples For Sound Effects", 0x21858, 4, 8, None),
+    "soundEffectTuning": ("Tuning Of Samples For Sound Effects", 0x21834, 1, 32, None),
+    "volumeCurves": ("Volume Curves Of Notes", 0x21E10, 0x400, 1, None),
+    "volumeCurvePointers": ("Pointers Of Volume Curves", 0x22214, 2, 32, None),
+    # WorldSongTbl, VehicleSongTbl and BattleSongTbl.
+    "worldSongs": ("Music Of The Worlds", 0x00B71, 1, 3, None),
+    "vehicleSongs": ("Music Of Vehicles", 0x00B74, 1, 7, None),
+    "battleSongs": ("Music Of Battles", 0x9FF0C, 1, 3, None),
 }
 
 

@@ -34,3 +34,7 @@ PICTURES = (
     ATTACK_PICTURE, SCREEN_PICTURE, LIGHTS,
 )  # fmt: skip
 """Pages of the graphics window."""
+
+SONG, SOUND, INSTRUMENT, MUSIC_PLACES = "song", "sound", "instrument", "music places"
+"""Pages of the music window. The last are the rules for which music the program plays."""
+MUSIC = (SONG, SOUND, INSTRUMENT, MUSIC_PLACES)

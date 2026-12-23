@@ -48,6 +48,11 @@ class Layout:
         return max((row + 1 for row in range(ROWS) if page.row(row).strip(b"\xff")), default=0)
 
 
+def has_number(code: int) -> bool:
+    """Whether a number follows a code."""
+    return code in _WITH_NUMBER
+
+
 def lay_out(
     codec: TextCodec, data: bytes, names: Sequence[bytes], item: bytes = b"", gp: bytes = b""
 ) -> Layout:

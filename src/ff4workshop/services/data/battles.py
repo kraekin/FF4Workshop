@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ff4workshop.errors import DataError
 from ff4workshop.model.data_refs import BATTLE, DataRef
@@ -19,6 +19,8 @@ from ff4workshop.services.data.formation import (
 )  # fmt: skip
 from ff4workshop.services.data.forms import CHECK, CHOICE, NUMBER, Entry, Forms, Section
 from ff4workshop.services.monster_pictures import Picture
+from ff4workshop.services.sound.player import Piece
+from ff4workshop.services.sound.tune import song_piece
 
 BATTLES = 512
 _FIRST, _COUNTS, _MORE = 0, 4, 6
@@ -108,7 +110,8 @@ class Battles:
             entries += self._kind(forms, battle, kind, counts[kind])
         entries.append(self._bits(forms, battle, "Comes later", _COUNTS, _HIDDEN, _COMES_LATER,
                                   "Hidden until a monster's script calls them"))  # fmt: skip
-        more = [self._bits(forms, battle, "Music", _MORE, _SONG, _SONGS)]
+        music = self._bits(forms, battle, "Music", _MORE, _SONG, _SONGS)
+        more = [replace(music, listen=self._music)]
         more += [self._check(forms, battle, *check) for check in _CHECKS]
         more += [self._listed(forms, battle, *entry) for entry in _LISTS]
         return [
@@ -167,6 +170,12 @@ class Battles:
     def following(self, monsters: set[int]) -> AbstractContextManager[None]:
         """Around anything that can bring monsters to other maps than before."""
         return self._behaviours.following(sorted(monsters))
+
+    def _music(self, value: int) -> Piece | None:
+        """What is heard for a choice. The last one is not known, as it plays already."""
+        songs = self._session.entries("battleSongs")
+        number = value >> 2
+        return song_piece(self._session, songs[number][0]) if number < len(songs) else None
 
     def _bits(self, forms, battle, name, place, mask, choices, tip="", *, shape=CHOICE, key=None):
         def change(value: int) -> None:

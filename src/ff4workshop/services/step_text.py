@@ -124,7 +124,7 @@ class StepText:
             "screenTint": lambda d, m: tint_name(d[1]),
             "shop": lambda d, m: f"Open {self.labels.of('shopProperties', d[1])}",
             "song": lambda d, m: f"Play music: {self.labels.song(d[1])}",
-            "soundEffect": lambda d, m: sound_step(d[1]),
+            "soundEffect": lambda d, m: self._sound(d[1]),
             "spell": self._spell,
             "switch": self._switch,
             "unknownFC": lambda d, m: "Unknown command, which would crash the game",
@@ -211,6 +211,9 @@ class StepText:
         if data[0] == 0xE3:
             return "Cure every condition" if bits == 0xFF else f"Cure {names}"
         return f"{'Give' if data[0] == 0xE4 else 'Switch'} everyone the condition {names}"
+
+    def _sound(self, number: int) -> str:
+        return _sound_step(number, self.labels.own("soundNames", number))
 
     def _spell(self, data: bytes, number: int | None) -> str:
         who, spell = self.labels.of("spellList", data[1]), self.labels.of("spellNames", data[2])
@@ -338,11 +341,11 @@ def tint_name(value: int) -> str:
     return f"Make the screen {_TINTS.get(value & 0xE0, 'a little different')}, or remove the tint"
 
 
-def sound_step(number: int) -> str:
+def _sound_step(number: int, own: str) -> str:
     if number == SILENCE:
         return "Stop the sound that is playing"
     endless = ", which goes on until it is stopped" if number in ENDLESS_SOUNDS else ""
-    return f"Play sound {number}{endless}"
+    return f"Play sound {number}{f', {own}' if own else ''}{endless}"
 
 
 def _amount(value: int) -> str:

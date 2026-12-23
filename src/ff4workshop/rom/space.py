@@ -35,6 +35,8 @@ class Pool:
     """The file offset where something else begins."""
     start: int | None = None
     """None means where the first table is in the original ROM."""
+    old_end: int | None = None
+    """If the pool is where other data was, the end of that data."""
 
     @property
     def tables(self) -> tuple[str, ...]:
@@ -61,6 +63,25 @@ _STAY = (
 )
 """These are not full, or need more than a new address. They never move."""
 
+SONGS = "Songs"
+SOUND_BASE = 0x24000
+"""Everything about music is found by its distance from here."""
+SONG_COUNT, SAMPLE_COUNT, MORE_SAMPLES = 70, 22, 41
+
+
+def _far(offset: int, count: int) -> Pointers:
+    return Pointers(offset, count, 3, SOUND_BASE, cpu=False)
+
+
+_SONG_POINTERS = 0x44000 - 3 * SONG_COUNT
+_SOUND = Pool(
+    "Songs and instruments",
+    (Part("brrSamples"), Part("songScripts", 0, SONG_COUNT, _far(_SONG_POINTERS, SONG_COUNT))),
+    _SONG_POINTERS,
+)
+"""Their pointers were between the instruments and the songs. After a change they come last, so
+that both can use all of the room. services/sound/placing.py tells the game where they are."""
+
 POOLS = (
     _original("Map layouts", ("mapLayouts1", "mapLayouts2"), 0xCFE60),
     # The byte at 0xA961F is $80 rather than filler, so it is left alone.
@@ -85,6 +106,7 @@ POOLS = (
     _original("Monsters' attacks on the moon", ("monsterActionMoon",), 0x73AC0),
     _original("Battle animations", ("attackAnimationScript",), 0x7DDE0),
     _original("Pictures of battle animations", ("attackAnimationFrame",), 0x80000),
+    _SOUND,
     *_STAY,
 )
 
@@ -125,6 +147,9 @@ def _layouts(name: str, group: int, table: str, first: int) -> Pool:
     data = 0x8000 if group else 0x8300
     return _moved(name, 0x2C + group * 2, data, Part(table, first, 128, pointers), banks=2)
 
+
+SAMPLE_POINTERS, SAMPLE_LOOPS, SAMPLE_TUNING = 0x1D0100, 0x1D0200, 0x1D0300
+"""Where the expanded ROM has the settings of instruments. The first of each is for number 0."""
 
 EXPANDED_POOLS = (
     _layouts("Map layouts 0 to 127", 0, "mapLayouts1", 0),
@@ -175,10 +200,29 @@ EXPANDED_POOLS = (
         _animations("attackAnimationFrame", 0x8100, 361),
         _animations("moreAnimationFrames", 0x8100 + 361 * 2, 663),
     ),
+    _moved(
+        SONGS, 0x3A, 0x8340, Part("songScripts", 0, SONG_COUNT, _far(0x1D0000, SONG_COUNT)), banks=4
+    ),
+    # These stay, and get the room that the songs leave.
+    Pool(
+        "Instruments",
+        (
+            Part("brrSamples", 0, SAMPLE_COUNT, _far(SAMPLE_POINTERS + 3, SAMPLE_COUNT)),
+            Part(
+                "moreSamples",
+                0,
+                MORE_SAMPLES,
+                _far(SAMPLE_POINTERS + 3 + 3 * SAMPLE_COUNT, MORE_SAMPLES),
+            ),
+        ),
+        0x44000,
+        0x2498A,
+        old_end=0x438B9,
+    ),
     *_STAY,
 )
 
-MOVED = tuple(pool for pool in POOLS if pool not in _STAY)
+MOVED = tuple(pool for pool in POOLS if pool not in (_SOUND, *_STAY))
 """The original pools that are empty once the ROM is expanded."""
 
 

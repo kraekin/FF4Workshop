@@ -6,6 +6,7 @@ and does one of them: the first command, or the last spell if a spell is first. 
 
 import re
 from collections.abc import Callable
+from dataclasses import replace
 
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.services.data.catalog import Catalog
@@ -21,6 +22,7 @@ from ff4workshop.services.data.forms import (
     names_in,
 )  # fmt: skip
 from ff4workshop.services.names import Names
+from ff4workshop.services.sound.tune import song_piece
 
 Change = Callable[[bytes], None]
 ATTACK, ACT, TARGET, NEXT_TURN, SAY, VALUE, VARIABLE, PICTURE, SONG, BEGIN, AND, DONE, LEAVE = (
@@ -214,7 +216,8 @@ class Acts:
         if kind == SONG:
             labels = self._catalog.labels
             songs = tuple((i, labels.song(i)) for i in range(labels.song_count))
-            return [choice("Song", value, put, songs)]
+            song = choice("Song", value, put, songs)
+            return [replace(song, listen=lambda number: song_piece(self._session, number))]
         if kind == PICTURE:
             return self._picture(value, put)
         if kind == VARIABLE:

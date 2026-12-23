@@ -123,10 +123,21 @@ _ADDED = (
     Table("monsterLists", "Your choice of monsters' attack lists", "array", None, 0, 224,
           blank=b"", layout=_NAME),
     Table("npcNames", "Your names of characters", "array", None, 0, 512, blank=b"", layout=_NAME),
+    Table("moreSamples", "More Instruments", "array", None, 0, 41, blank=b"\x09\x00\x01" + bytes(8),
+          layout={"type": "data"}),
+    Table("moreSampleSettings", "Settings Of More Instruments", "array", None, 0, 41,
+          blank=bytes(5), layout={"type": "data"}),
+    Table("fixedSongs", "Music In The Program", "array", None, 0, 16, blank=b"",
+          layout={"type": "data"}),
+    Table("songNames", "Your names of songs", "array", None, 0, 70, blank=b"", layout=_NAME),
+    Table("soundNames", "Your names of sounds", "array", None, 0, 128, blank=b"", layout=_NAME),
+    Table("sampleNames", "Your names of instruments", "array", None, 0, 64, blank=b"",
+          layout=_NAME),
 )  # fmt: skip
 """Events 256 and up, animation scripts 79 and up and their pictures 361 and up, which need the
-2 MB ROM, numbers that are in the program's code (see services/data/item_rules.py), and notes
-that stay in the project."""
+2 MB ROM, numbers that are in the program's code (see services/data/item_rules.py), notes that
+stay in the project, instruments 23 and up with their settings, and music that is in the code (see
+services/sound/)."""
 
 
 @cache

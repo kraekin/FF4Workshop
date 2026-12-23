@@ -14,10 +14,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.data_refs import BATTLE, ITEM, MEMBER, SHOP, SPELL, DataRef
+from ff4workshop.model.data_refs import BATTLE, ITEM, MEMBER, SHOP, SONG, SOUND, SPELL, DataRef
 from ff4workshop.model.maps import HALF, is_high
 from ff4workshop.model.scripts import Spot
 from ff4workshop.model.texts import TextRef
+from ff4workshop.services.sound.player import Piece
 from ff4workshop.services.step_editing import MOST_TIMES, times_of
 from ff4workshop.services.step_fields import (
     MAP_LINE,
@@ -34,6 +35,7 @@ from ff4workshop.services.texts import Texts
 from ff4workshop.ui.event_tools import EventTools
 from ff4workshop.ui.fields import SearchCombo, narrow_combo
 from ff4workshop.ui.kit import L, M, mark, set_margins
+from ff4workshop.ui.listening import ListenButton, beside
 from ff4workshop.ui.side_panels import Technical
 
 _DATA_OF = {
@@ -43,6 +45,8 @@ _DATA_OF = {
     "spell": ("spell", SPELL, 2, 0),
     "characterParty": ("character", MEMBER, 1, 1),
     "battle": ("battle", BATTLE, 1, 0),
+    "song": ("song", SONG, 1, 0),
+    "soundEffect": ("sound", SOUND, 1, 0),
 }
 """What a kind of step is about: its byte, and the first number of the list."""
 _SHORT = 12
@@ -202,7 +206,9 @@ class StepForm(QWidget):
         for place, field in enumerate(fields):
             widget = self._widget(place, field)
             widget.setToolTip(field.tip)
-            form.addRow(field.label, widget)
+            listens = isinstance(field, Pick) and field.listen
+            shown = beside(widget, widget.listen) if listens else widget
+            form.addRow(field.label, shown)
             self._fields.append((field, widget))
         self.layout().replaceWidget(self._body, new)
         self._body.hide()
@@ -214,6 +220,8 @@ class StepForm(QWidget):
             long = len(field.names(self._context, self._data)[0]) > _SHORT
             combo = SearchCombo() if long else narrow_combo()
             combo.activated.connect(lambda: self._put(place, combo.currentData()))
+            if field.listen:
+                combo.listen = ListenButton(lambda: self._heard(field, combo.currentData()))
             return combo
         if isinstance(field, Amount):
             whole = float(field.scale).is_integer()
@@ -233,6 +241,9 @@ class StepForm(QWidget):
         button.setSizePolicy(narrow_combo().sizePolicy())
         button.clicked.connect(self._tools.choose_place)
         return button
+
+    def _heard(self, field: Pick, value: int) -> Piece:
+        return field.listen(self._context.maps.session, value)
 
     def _marks(self, place: int, field: Marks) -> QWidget:
         holder = QWidget()

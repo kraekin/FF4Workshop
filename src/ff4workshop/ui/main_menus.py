@@ -22,6 +22,7 @@ from ff4workshop.services.pictures.map_pages import (
     WORLD,
 )
 from ff4workshop.services.pictures.screen_pages import SCREENS
+from ff4workshop.services.sound.book import GROUPS as SOUND_GROUPS
 from ff4workshop.ui import data_tool
 from ff4workshop.ui.test_menu import TestMenu
 
@@ -104,6 +105,13 @@ class MainMenus:
                 graphics.addAction(
                     self._action(f"{name}...", lambda name=name: self.pictures.open(group=name))
                 )
+        music = self.menuBar().addMenu("&Music")
+        music.addAction(self._action("&Music and sound...", lambda: self.music.open(), "Ctrl+U"))
+        music.addSeparator()
+        for name in SOUND_GROUPS:
+            music.addAction(
+                self._action(f"{name}...", lambda name=name: self.music.open(group=name))
+            )
         self.tests = TestMenu(self, self.tester, self.view)
         self.menuBar().addMenu(self.tests)
         self._needs_rom += self.tests.actions()

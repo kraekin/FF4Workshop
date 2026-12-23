@@ -10,6 +10,7 @@ from ff4workshop.codecs.script import Command
 from ff4workshop.model.scripts import SONGS, SOUNDS
 from ff4workshop.services import step_fields as fields
 from ff4workshop.services.cutscenes import CUTSCENES, cutscene_name
+from ff4workshop.services.sound.tune import song_piece, sound_piece
 from ff4workshop.services.step_fields import Amount, Context, Field, Marks, Pick
 from ff4workshop.services.step_text import FIRST_WORLD, PARTY
 
@@ -145,11 +146,12 @@ KINDS: tuple[Kind, ...] = (
     Kind("screenBlur", "Blur the screen", SCREEN, _new(0xD2), repeats=True),
 
     Kind("song", "Play music", SOUND, _new(0xFA, 0), (
-        fields.pick("Music", 1, fields.counted(lambda c, v: c.events.labels.song(v), SONGS)),
+        fields.pick("Music", 1, fields.counted(lambda c, v: c.events.labels.song(v), SONGS),
+                    listen=song_piece),
         fields.pick("Start", 0, fields.fixed(("At full volume", 0xFA), ("Fade in", 0xEA)))),
          "The map's own music comes back when a map is entered."),
     Kind("soundEffect", "Play a sound", SOUND, _new(0xFB, 0x31),
-         (fields.pick("Sound", 1, fields.counted(fields.sound_name, SOUNDS)),),
+         (fields.pick("Sound", 1, fields.counted(fields.sound_name, SOUNDS), listen=sound_piece),),
          "A sound that never ends goes on until sound 0, another sound or other music plays."),
     Kind("songFade", "Fade the music out", SOUND, _new(0xD8)),
 )  # fmt: skip

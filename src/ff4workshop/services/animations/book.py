@@ -69,6 +69,7 @@ class AnimationBook:
         self.library = Library(self.session)
         self.pictures = pictures
         self._catalog = catalog
+        self.labels = catalog.labels
         self._forms = AnimationForms(self)
 
     # The list

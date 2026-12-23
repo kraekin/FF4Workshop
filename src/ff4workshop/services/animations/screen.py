@@ -37,6 +37,9 @@ class Shot:
     step: tuple[int, int] | None = None
     """Where the script that runs is in the ROM, and which of its bytes is the picture's step."""
 
+    sounds: tuple[tuple[int, int], ...] = ()
+    """The sounds that start with it, and from how far right each one comes."""
+
     def port(self, address: int) -> int:
         return self.ports[address - 0x2100]
 

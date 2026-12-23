@@ -30,6 +30,10 @@ class Entry:
     most: int = 255
     suffix: str = ""
     tip: str = ""
+    listen: Callable[[Any], Any] | None = None
+    """Gives something to play for a value, such as a song that is chosen."""
+    step: int = 1
+    """How far an arrow of a number field goes."""
 
 
 @dataclass(frozen=True)

@@ -54,8 +54,9 @@ def choices(maps: Maps, key: str) -> list[str]:
     if key == "graphics":
         names = session.schema.tables["mapProperties"].layout["assembly"]["graphics"]
         return [labels.of(names["stringTable"], i) for i in range(16)]
+    if key == "song":
+        return [labels.song(i) for i in range(labels.song_count)]
     table = {
-        "song": "songScripts",
         "palette": "mapPalettes",
         "battleBackground": "battleBackgroundProperties",
     }[key]

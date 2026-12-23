@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from ff4workshop.codecs.animation import SIZES, SPEEDS
 from ff4workshop.model.data_refs import ATTACK_PICTURE, LOOK, SWING, WEAPON_PICTURE, DataRef
+from ff4workshop.model.scripts import SOUNDS as SOUND_COUNT
 from ff4workshop.services.animations.library import (
     CASTING,
     EFFECT,
@@ -19,6 +20,8 @@ from ff4workshop.services.animations.links import ITEM_LOOKS, WEAPONS
 from ff4workshop.services.animations.names import MOVEMENTS, WITHOUT_SCRIPT, effect_choices
 from ff4workshop.services.data.forms import CHOICE, Choices, Entry, Section
 from ff4workshop.services.pictures.pages import numbered, some_names
+from ff4workshop.services.sound.names import sound_name
+from ff4workshop.services.sound.tune import sound_piece
 
 if TYPE_CHECKING:
     from ff4workshop.services.animations.book import AnimationBook
@@ -63,6 +66,14 @@ class AnimationForms:
         texts = numbered(users, max(count, *users, 0) + 1, word)
         return tuple((i, texts[i]) for i in sorted(set(users) | set(range(count))))
 
+    def _sounds(self, users: list[tuple[int, str]]) -> Choices:
+        """All sounds, with the user's name or with some of the attacks that use them."""
+        labels = self._book.labels
+        return tuple(
+            (i, f"Sound {sound_name(labels, i)}" if labels.own("soundNames", i) else text)
+            for i, text in self._named(users, "Sound", SOUND_COUNT)
+        )
+
     def _attacks(self, value: Callable[[int], int]) -> list[tuple[int, str]]:
         looks = [r.index for r in self._book.refs() if r.kind == LOOK]
         return [(value(i), self._book.name(DataRef(LOOK, i))) for i in looks]
@@ -94,8 +105,11 @@ class AnimationForms:
         entries += [
             self._entry(ref, "Effect", LOOKS, row, EFFECT, effect_choices(effect),
                         "What the program adds to the animation"),
-            self._entry(ref, "Sound", SOUNDS, row, 0, self._named(sounds, "Sound"),
-                        "The preview has no sound"),
+            replace(
+                self._entry(ref, "Sound", SOUNDS, row, 0, self._sounds(sounds),
+                            "It starts when the program or the animation asks for it"),
+                listen=lambda number: sound_piece(self.session, number),
+            ),
         ]  # fmt: skip
         name = self._book.name(DataRef(LOOK, attack))
         return Section("Look" if ref.kind == LOOK else f"Look of {name}",

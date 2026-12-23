@@ -23,6 +23,7 @@ from ff4workshop.ui.data_tool import DataTool
 from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.main_menus import MainMenus
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
+from ff4workshop.ui.music_tool import MusicTool
 from ff4workshop.ui.object_bar import ObjectBar
 from ff4workshop.ui.paint_bar import PaintBar
 from ff4workshop.ui.picture_tool import PictureTool
@@ -59,6 +60,9 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.pictures.edited.connect(self._pictures_edited)
         self.animations = AnimationTool(self, self.view, self.data, self.pictures)
         self.animations.edited.connect(self._pictures_edited)
+        self.music = MusicTool(self, self.view, self.data, self.switches)
+        self.music.edited.connect(self._update)
+        self.music.names_changed.connect(self._names_changed)
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -269,6 +273,8 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
     def _show_change(self, place: object) -> None:
         if self.pictures.show_place(place) or self.animations.show_place(place):
             self.texts.refresh()
+        elif self.music.show_place(place):
+            self.texts.refresh()
         elif self.data.show_place(place):
             self.texts.refresh()
         elif not self.texts.show_place(place):
@@ -280,6 +286,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.switches.refresh()
         self.pictures.refresh()
         self.animations.refresh()
+        self.music.refresh()
         self._update()
 
     def _text_edited(self) -> None:
@@ -294,6 +301,12 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
     def _pictures_edited(self) -> None:
         self.texts.refresh()
         self._update()
+
+    def _names_changed(self) -> None:
+        """Songs and sounds have other names. The other windows show them too."""
+        self.view.texts_changed()
+        self.data.refresh()
+        self.animations.refresh()
 
     def show_room(self) -> None:
         RoomDialog(self, self.session).exec()
@@ -315,6 +328,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
             return False
         self.view.close_windows()
         self.switches.close()
+        self.music.close()
         self.animations.close()
         self.pictures.close()
         self.data.close()
@@ -337,6 +351,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.tests.close_windows()
         self.view.close_windows()
         self.switches.close()
+        self.music.close()
         self.animations.close()
         self.pictures.close()
         self.data.close()

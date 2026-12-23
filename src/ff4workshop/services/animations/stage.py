@@ -6,7 +6,7 @@ the preview has everything that the program adds, such as called monsters and we
 """
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ff4workshop.errors import SimulationError
 from ff4workshop.rom.address import to_offset
@@ -61,6 +61,14 @@ LIVE = frozenset((
 ))  # fmt: skip
 """Tables that a running battle reads when it shows something. After any other change, the
 battle has to be started again."""
+_SILENT = frozenset((
+    "songScripts", "songSamples", "songNames", "soundEffectScripts", "soundEffectPointers",
+    "soundNames", "sampleNames", "brrSamples", "moreSamples", "moreSampleSettings",
+))  # fmt: skip
+"""Tables that nothing on the screen depends on, because the sound chip is left out."""
+_ASKS, _EFFECT = 0x1E00, 2
+"""Where the game says what the sound program should do, and the number for a sound effect.
+The sound and its side come after it. (ExecSound_ext)"""
 
 
 @dataclass(frozen=True)
@@ -104,7 +112,8 @@ class Stage:
         Nothing else may change the project meanwhile. The rest can run beside the window.
         """
         session = self.session
-        now = {key: session.entries(key) for key in session.changed_tables() if key not in LIVE}
+        changed = [key for key in session.changed_tables() if key not in LIVE | _SILENT]
+        now = {key: session.entries(key) for key in changed}
         now["size"] = session.expanded
         again = self._cpu is None or now != self._made_for
         if again:
@@ -158,6 +167,15 @@ class Stage:
         cpu = self._put_back(rom)
         self._tell(cpu, scene)
         camera, wanted, shown = Camera(), [None], [None]
+        sounds: list[tuple[int, int]] = []
+
+        def hear(cpu: Cpu) -> None:
+            if cpu.ram[_ASKS] == _EFFECT:
+                sounds.append((cpu.ram[_ASKS + 1], cpu.ram[_ASKS + 2]))
+            _skip(cpu)
+
+        for address in _SOUND:
+            cpu.hooks[address] = hear
 
         def note(cpu: Cpu) -> None:
             ram = cpu.ram
@@ -184,7 +202,9 @@ class Stage:
             cpu.run(pause, _FEW_STEPS)
             if cpu.pc == back or stop():
                 return
-            yield camera.take(cpu, before)
+            shot = camera.take(cpu, before)
+            yield replace(shot, sounds=tuple(sounds)) if sounds else shot
+            sounds.clear()
             # What the program prepares now is on the next screen.
             before = shown[0]
             cpu.finish_screen()

@@ -9,8 +9,11 @@ from operator import itemgetter
 from typing import Any
 
 from ff4workshop.model.maps import is_high, world_of
-from ff4workshop.model.scripts import ENDLESS_SOUNDS, HALF, LAST_SWITCH, SILENCE
+from ff4workshop.model.scripts import HALF, LAST_SWITCH, SILENCE
+from ff4workshop.project.session import Session
 from ff4workshop.services.events import Events
+from ff4workshop.services.sound import names as sound_names
+from ff4workshop.services.sound.player import Piece
 from ff4workshop.services.step_text import (
     ACTIONS,
     FIRST_WORLD,
@@ -74,6 +77,8 @@ class Pick(Field):
     """One of several names."""
 
     names: Callable[[Context, bytes], Names] = lambda context, data: ([], [])
+    listen: Callable[[Session, int], Piece] | None = None
+    """Gives something to play for a value."""
 
 
 @dataclass(frozen=True)
@@ -96,8 +101,11 @@ class Place(Field):
     """A map and a tile, chosen on the map itself."""
 
 
-def pick(label: str, at: int, names: Callable[[Context, bytes], Names], tip: str = "") -> Pick:
-    return Pick(label, byte_get(at), byte_put(at), tip, names)
+def pick(
+    label: str, at: int, names: Callable[[Context, bytes], Names], tip: str = "",
+    listen: Callable[[Session, int], Piece] | None = None,
+) -> Pick:  # fmt: skip
+    return Pick(label, byte_get(at), byte_put(at), tip, names, listen)
 
 
 def fixed(*pairs: tuple[str, int]) -> Callable[[Context, bytes], Names]:
@@ -119,7 +127,7 @@ def labelled(table: str, count: int, first: int = 0):
 def sound_name(context: Context, number: int) -> str:
     if number == SILENCE:
         return "0, stops a sound"
-    return f"{number}, never ends" if number in ENDLESS_SOUNDS else str(number)
+    return sound_names.sound_name(context.events.labels, number)
 
 
 # Movement

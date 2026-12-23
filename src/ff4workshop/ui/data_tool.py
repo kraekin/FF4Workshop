@@ -15,6 +15,7 @@ from ff4workshop.model.data_refs import (
     ITEM,
     MEMBER,
     MONSTER,
+    MUSIC,
     PICTURES,
     RULE,
     SHOP,
@@ -46,6 +47,7 @@ class DataTool(QObject):
     test_battle = Signal(int)
     picture_wanted = Signal(object)
     animation_wanted = Signal(object)
+    music_wanted = Signal(object)
 
     def __init__(self, window: QWidget, view: MapView) -> None:
         super().__init__(window)
@@ -83,6 +85,9 @@ class DataTool(QObject):
             return
         if ref.kind in ANIMATIONS:
             self.animation_wanted.emit(ref)
+            return
+        if ref.kind in MUSIC:
+            self.music_wanted.emit(ref)
             return
         self.open(next(kind for kind in KINDS if ref.kind in kind.kinds), ref)
 

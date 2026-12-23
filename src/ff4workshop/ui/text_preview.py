@@ -5,10 +5,13 @@ from PySide6.QtGui import QPainter, QPaintEvent, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QToolButton, QVBoxLayout, QWidget
 
 from ff4workshop.services.labels import Labels
+from ff4workshop.services.sound.player import Piece
+from ff4workshop.services.sound.tune import song_piece
 from ff4workshop.services.text_codes import seconds
 from ff4workshop.services.text_layout import Layout
 from ff4workshop.services.text_picture import TextPicture
 from ff4workshop.ui.kit import M, S, mark, set_margins
+from ff4workshop.ui.listening import ListenButton
 from ff4workshop.ui.map_picture import colour_table, indexed_image
 
 _DIALOGUE = QSize(240, 80)
@@ -50,7 +53,8 @@ class TextPreview(QWidget):
         self.back.clicked.connect(lambda: self.show_page(self.page - 1))
         self.on.clicked.connect(lambda: self.show_page(self.page + 1))
         under = set_margins(QHBoxLayout(), 0, M)
-        for widget in (self.back, self.number, self.on):
+        self.listen = ListenButton(self._music, "Listen to the song that starts here")
+        for widget in (self.back, self.number, self.on, self.listen):
             under.addWidget(widget)
         under.addWidget(self.note, 1)
         layout = set_margins(QVBoxLayout(self), 0, S)
@@ -96,7 +100,12 @@ class TextPreview(QWidget):
             notes.append(f"Waits for a button. Then {after}.")
         return " ".join(notes)
 
+    def _music(self) -> Piece | None:
+        songs = self._layout.pages[self.page].songs if self._layout else ()
+        return song_piece(self._labels.session, songs[-1]) if songs else None
+
     def _show_buttons(self, pages: int) -> None:
+        self.listen.setVisible(bool(self._layout and self._layout.pages[self.page].songs))
         for widget in (self.back, self.on, self.number):
             widget.setVisible(pages > 1)
         self.back.setEnabled(self.page > 0)

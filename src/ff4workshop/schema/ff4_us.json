@@ -8134,10 +8134,10 @@
    }
   },
   "spcData": {
-   "name": "SPC Data",
+   "name": "Sound Program",
    "kind": "data",
    "offset": "0x020683",
-   "length": 13645,
+   "length": 4525,
    "layout": {
     "type": "data"
    }
@@ -9587,6 +9587,116 @@
    "offset": "0x01F7BC",
    "length": 17,
    "count": 17,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "soundEffectScripts": {
+   "name": "Sound Effect Scripts",
+   "kind": "array",
+   "offset": "0x022258",
+   "length": 6000,
+   "count": 1,
+   "item_length": 6000,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "soundEffectPointers": {
+   "name": "Sound Effect Pointers",
+   "kind": "array",
+   "offset": "0x0239CC",
+   "length": 512,
+   "count": 256,
+   "item_length": 2,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "soundEffectSamples": {
+   "name": "Samples For Sound Effects",
+   "kind": "array",
+   "offset": "0x02187C",
+   "length": 1424,
+   "count": 1,
+   "item_length": 1424,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "soundEffectSamplePointers": {
+   "name": "Pointers Of Samples For Sound Effects",
+   "kind": "array",
+   "offset": "0x021858",
+   "length": 32,
+   "count": 8,
+   "item_length": 4,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "soundEffectTuning": {
+   "name": "Tuning Of Samples For Sound Effects",
+   "kind": "array",
+   "offset": "0x021834",
+   "length": 32,
+   "count": 32,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "volumeCurves": {
+   "name": "Volume Curves Of Notes",
+   "kind": "array",
+   "offset": "0x021E10",
+   "length": 1024,
+   "count": 1,
+   "item_length": 1024,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "volumeCurvePointers": {
+   "name": "Pointers Of Volume Curves",
+   "kind": "array",
+   "offset": "0x022214",
+   "length": 64,
+   "count": 32,
+   "item_length": 2,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "worldSongs": {
+   "name": "Music Of The Worlds",
+   "kind": "array",
+   "offset": "0x000B71",
+   "length": 3,
+   "count": 3,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "vehicleSongs": {
+   "name": "Music Of Vehicles",
+   "kind": "array",
+   "offset": "0x000B74",
+   "length": 7,
+   "count": 7,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "battleSongs": {
+   "name": "Music Of Battles",
+   "kind": "array",
+   "offset": "0x09FF0C",
+   "length": 3,
+   "count": 3,
    "item_length": 1,
    "layout": {
     "type": "data"

@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.data_refs import GROUP, TILE_PICTURE, DataRef
+from ff4workshop.model.data_refs import GROUP, SONG, TILE_PICTURE, DataRef
 from ff4workshop.model.maps import GameMap
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.checks import BARE, Problem
@@ -30,8 +30,11 @@ from ff4workshop.services.new_rooms import why_no_room
 from ff4workshop.services.painting import LAYER1, LAYER2
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.records import HALF
+from ff4workshop.services.sound.player import Piece
+from ff4workshop.services.sound.tune import song_piece
 from ff4workshop.ui.fields import SearchCombo, narrow_combo, show_number
 from ff4workshop.ui.kit import L, M, mark, set_margins
+from ff4workshop.ui.listening import ListenButton, beside
 from ff4workshop.ui.side_panels import Technical
 
 Apply = Callable[[Callable[[], None]], None]
@@ -151,10 +154,20 @@ class MapForm(QScrollArea):
         self.edit_graphics.clicked.connect(
             lambda: self.data_wanted.emit(DataRef(TILE_PICTURE, self._map.graphics))
         )
+        self.edit_song = QPushButton("Edit song")
+        self.edit_song.setToolTip("Show it in the window for music")
+        self.edit_song.clicked.connect(
+            lambda: self.data_wanted.emit(DataRef(SONG, self.combos["song"].currentIndex()))
+        )
         self.combos: dict[str, QComboBox] = {}
         for key, name in _COMBOS:
             self.combos[key] = combo = narrow_combo()
             combo.activated.connect(lambda index, key=key: self._set(key, index))
+            if key == "song":
+                combo.listen = ListenButton(self._music)
+                form.addRow(name, beside(combo, combo.listen))
+                form.addRow("", self.edit_song)
+                continue
             form.addRow(name, combo)
             if key == "title":
                 form.addRow("", self.edit_title)
@@ -207,6 +220,10 @@ class MapForm(QScrollArea):
         layout.addWidget(self.technical)
         self.setWidget(body)
         self.brush_tile: int | None = None
+
+    def _music(self) -> Piece | None:
+        number = self.combos["song"].currentIndex()
+        return song_piece(self._maps.session, number) if number > 0 else None
 
     def set_project(self, maps: Maps, editor: MapEditor) -> None:
         self._maps, self._editor = maps, editor

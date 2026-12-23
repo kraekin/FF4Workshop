@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 from ff4workshop.services.data.forms import CHECK, CHOICE, FLAGS, NUMBER, PRICE, TEXT, Entry
 from ff4workshop.ui.fields import GpSpin, SearchCombo, narrow_combo
 from ff4workshop.ui.kit import XL, L, M, S, set_margins
+from ff4workshop.ui.listening import ListenButton, beside
 
 _SHORT = 12
 """Longer lists can be searched by typing."""
@@ -30,7 +31,7 @@ _COLUMNS = 3
 def look_of(entry: Entry) -> tuple:
     """What has to be the same for a field to stay when another value is shown."""
     boxes = entry.choices if entry.shape == FLAGS else ()
-    return entry.name, entry.shape, entry.least, entry.most, boxes
+    return entry.name, entry.shape, entry.least, entry.most, boxes, entry.listen is not None
 
 
 def new_form() -> QFormLayout:
@@ -46,7 +47,12 @@ def add_field(
 ) -> QWidget:
     field = _field(entry, put)
     field.setToolTip(entry.tip)
-    form.addRow(_label(None if entry.shape == CHECK else entry, labels), field)
+    shown = field
+    if entry.listen:
+        field.listen = button = ListenButton(lambda: field.entry.listen(field.currentData()))
+        shown = beside(field, button)
+        shown.setMaximumWidth(_WIDE)
+    form.addRow(_label(None if entry.shape == CHECK else entry, labels), shown)
     return field
 
 
@@ -115,6 +121,7 @@ def _field(entry: Entry, put: Callable[[Any], None]) -> QWidget:
         if entry.shape == NUMBER:
             spin.setRange(entry.least, entry.most)
             spin.setSuffix(entry.suffix)
+            spin.setSingleStep(entry.step)
         spin.setMaximumWidth(_NARROW)
         spin.valueChanged.connect(put)
         return spin
@@ -162,6 +169,7 @@ class FlagGrid(QWidget):
 
 def show_entry(field: QWidget, entry: Entry) -> None:
     value = entry.get()
+    field.entry = entry
     if isinstance(field, FlagGrid):
         field.show_value(value)
         return

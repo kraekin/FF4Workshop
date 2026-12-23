@@ -27,7 +27,9 @@ from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.sample_animations import AnimationEdits
 from ff4workshop.services.sample_battles import BattleEdits
+from ff4workshop.services.sample_music import MusicEdits
 from ff4workshop.services.sample_pictures import PictureEdits
+from ff4workshop.services.sound.book import SoundBook
 from ff4workshop.services.texts import Texts
 from ff4workshop.services.world_battles import WorldBattles
 
@@ -199,6 +201,10 @@ class _Things:
             self._animations = AnimationEdits(AnimationBook(self.books.catalog, book))
         getattr(self._animations, what)(*values)
 
+    def music(self, what: str, *values: Any) -> None:
+        """Change songs, sounds or instruments. See sample_music.py."""
+        getattr(MusicEdits(SoundBook(self.books)), what)(*values)
+
     def data(self, kind: str, index: int, name: str, value: Any) -> None:
         """Change a value of an item, monster, battle and so on, by its name in the window."""
         self._entry(kind, index, name).set(value)
@@ -271,6 +277,7 @@ _THINGS = {
         "fight",
         "picture",
         "animation",
+        "music",
         "spells",
         "level",
     )

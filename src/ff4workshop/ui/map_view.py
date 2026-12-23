@@ -91,11 +91,11 @@ class MapView(MapMouse, QWidget):
         self.right.addWidget(self.bottom)
         self.right.setSizes([460, 340])
         self.across = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
-        for widget, width in ((self.list, 170), (self.middle, 480), (self.right, 280)):
+        for widget, width in ((self.list, 170), (self.middle, 480), (self.right, 306)):
             widget.setMinimumWidth(width)
             self.across.addWidget(widget)
         self.across.setStretchFactor(1, 1)
-        self.across.setSizes([240, 800, 290])
+        self.across.setSizes([240, 780, 312])
         self.drawer.setMinimumHeight(110)
         self.top.setMinimumHeight(120)
         self.bottom.setMinimumHeight(140)

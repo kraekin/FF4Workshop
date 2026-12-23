@@ -666,6 +666,61 @@ with the pictures the editor shows, and runs every effect it offers from both si
 - Weapon record 0 is for bare hands. The hit of a monster does not read it.
 - Called monsters use the attacks 77 to 93. Asura has three, and Bahamut has the last one.
 
+## Music and sound
+
+All from the ROM. Every song and sample was read from end to end with these rules, with nothing left over.
+The names of the sound program's routines come from everything8215's notes.
+
+| What | Offset | Form |
+|---|---|---|
+| Sound program | `0x20683` | 7 blocks of size, place in the sound chip, data. Ends at `0x23BD0` |
+| Places of the tables | `0x24000` | Five 3-byte distances from `0x24000`: songs, samples, used samples, loops, tuning |
+| `songSamples` | `0x2400F` | 70 of 16 words: sample numbers from 1, 0 is none |
+| Loops of samples | `0x248CF` | 23 of 2 words: start (always 0) and loop |
+| Tuning of samples | `0x2492B` | 23 of 1: the pitch is times 1 + n/256, or n/256 from `$80` up |
+| Samples | `0x24942` | 24 pointers, the first and last are none. 22 samples of 75,879 bytes in all |
+| `songScripts` | `0x3721D` | 70 pointers. Songs 56 to 61 are the silence of song 0, so they are free |
+
+- A song or sample begins with its size (2 bytes, low byte first). It may cross a bank. The size of a sample
+  must divide by 9 (blocks) and by 3 (it is sent 3 bytes at a time).
+- The sound data ends at `0x438B9`, with 1,863 free bytes up to `0x44000`. The code that turns a distance
+  into an address (`$04:864E`) works up to `$08:FFFF`, so songs in the added 1 MB need a patch.
+- **Room in the sound chip:** a song has 4,096 bytes at `$2000`, and its samples 33,536 at `$3000`. The largest
+  song has 3,812. Songs 53 and 54 (the ending) have 1,357 and 160 bytes of samples too many, which overwrite
+  the sound effects at `$B300`. The game does not check this.
+- **Song:** 8 words, the start of each channel (0 is unused), then the scripts. Pointers count from `$2000`.
+  `$00`-`$B3` note (12 pitches by 15 lengths), `$B4`-`$C2` rest, `$C3`-`$D1` hold. Lengths in ticks: 192, 144,
+  96, 72, 64, 48, 36, 32, 24, 16, 12, 8, 6, 4, 3. `$D2` and up are commands, listed in `ff4-spc-ram-map.txt`.
+- Instruments `$40`-`$4F` are the song's own samples, in the order of `songSamples`. `$00`-`$0D` are the
+  short samples that are always loaded, for sound effects.
+- 48 ticks are a quarter note. The tempo is the number of ticks in 256 steps of 4.5 ms.
+- **Sound effects:** 128 of 2 channels, pointers at `$FD00` (`0x239CC`), scripts of 6,000 bytes at `$B300`
+  (`0x22258`). They use the same commands, and take channels 7 and 8 from the song.
+- **Songs that are numbers in the code or in tables there:** worlds `$00:8B71` (3), vehicles `$00:8B74` (7, by
+  vehicle), battles `0x9FF0C` (3), title and loading 21, whistle 48, fanfare 41, the Big Whale 14, and
+  the cinematics 35, 44, 62 and 66. Their offsets are in `services/sound/placing.py`.
+
+The rest was seen by running the game's sound program in the tests (`tests/spc700.py`, `sound_program.py`),
+next to the player of the editor, which gives the same registers and sound (`tests/test_sound_player.py`).
+
+- **Tempo:** ticks in a second are tempo / 256 / 0.0045, so beats in a minute are about tempo x 1.085. Sound
+  effects always run at tempo `$78`.
+- **Loops:** a count of 0 or 255 repeats for ever. To know when to let a note go, the program looks ahead for
+  the next one, and does not follow a jump out of a loop (`$F5`) when it does.
+- **Sustain:** 100 sounds for 39 % of a note, and more than 100 for all of it.
+- **Sound effects:** starting one forgets all that run. A channel is unused when its pointer is the same as the
+  next one. 124 filler bytes follow the last script.
+- The battle code asks for a sound with `$1E00` = 2, the number in `$1E01` and the side in `$1E02`. The
+  animations keep these three at `$7E:F412` until they are sent.
+- **Loading:** nothing is sent if all instruments of a song are there already. Song 0 is not loaded if `$1E05` is
+  0. The world plays its own song on foot, so entry 0 of the vehicles is not used.
+- **Octaves:** instruments sound higher or lower than their pitch says. Pitch 69 is an A at 440 Hz only for 6
+  and 8. It is an octave higher for 1, 2, 4 and 7, an octave lower for 3, 5 and 11, and two lower for 9. The
+  drums are mostly played at pitch 69. (Measured, all but the harp)
+- **Exporting:** after a change in a 1 MB ROM, the pointers of the songs move to the end of the data at
+  `0x44000`. In a 2 MB ROM the songs are in `$3A`-`$3D`, the settings of instruments at `$3A:8100`, and up to 41
+  more instruments fit where the songs were. The patch at `$04:864E` finds both. (`tests/test_sound_loading.py`)
+
 ## References
 
 | Source | Version studied | Use |
