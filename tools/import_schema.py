@@ -86,6 +86,10 @@ ADDED = {
     "battleNoUpdate": ("Battles That Leave The Party As It Was", 0x9FD00, 2, 12, None),
     "battleNoFanfare": ("Battles Without A Fanfare", 0x9FE67, 2, 7, None),
     "battleNoPose": ("Battles Without A Victory Pose", 0x9FE76, 2, 9, None),
+    # SummonGfxPtrs, SummonPalTbl and AltBattleBGPalTbl.
+    "summonGraphicsAddress": ("Addresses Of Called Monsters' Graphics", 0x687F0, 2, 17, None),
+    "summonPalettes": ("Palettes Of Called Monsters", 0x6FE4C, 1, 17, None),
+    "battleBackgroundOtherPalettes": ("Other Palettes Of Battle Backgrounds", 0x1F7BC, 1, 17, None),
 }
 
 

@@ -16,3 +16,17 @@ AUTO, SOLO = "auto", "solo"
 class DataRef:
     kind: str
     index: int
+
+
+TILE_PICTURE, WORLD_PICTURE, MOVING_PICTURE = "tile picture", "world picture", "moving picture"
+SPRITE_PICTURE, VEHICLE_PICTURE = "sprite picture", "vehicle picture"
+PORTRAIT, BATTLER = "portrait", "battler"
+MONSTER_PICTURE, SUMMON_PICTURE, BACKDROP = "monster picture", "summon picture", "backdrop"
+SMALL_PICTURE, WEAPON_PICTURE, ATTACK_PICTURE = "small picture", "weapon picture", "attack picture"
+SCREEN_PICTURE, LIGHTS = "screen picture", "lights"
+PICTURES = (
+    TILE_PICTURE, WORLD_PICTURE, MOVING_PICTURE, SPRITE_PICTURE, VEHICLE_PICTURE, PORTRAIT,
+    BATTLER, MONSTER_PICTURE, SUMMON_PICTURE, BACKDROP, SMALL_PICTURE, WEAPON_PICTURE,
+    ATTACK_PICTURE, SCREEN_PICTURE, LIGHTS,
+)  # fmt: skip
+"""Pages of the graphics window."""

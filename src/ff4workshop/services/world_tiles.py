@@ -7,6 +7,7 @@ replace. Time is counted in screen refreshes, as there.
 
 from ff4workshop.codecs.graphics import to_rgb, unpack_linear4, unpack_palette
 from ff4workshop.project.session import Session
+from ff4workshop.services.pictures.store import Store
 from ff4workshop.services.tiles import TILE_COUNT, Rows
 
 GRAPHIC_COUNT = 256
@@ -56,10 +57,8 @@ class WorldTileSet:
     def _load_pixels(self) -> list[bytes]:
         """256 graphics. The game always loads as many, even where the moon has fewer."""
         table = self._session.table("worldGraphics")
-        start, length = table.items[self.world]
-        data = self._session.entries("worldGraphics")[self.world]
-        data += self._session.rom.data[start + length : start + _LOADED]
-        pixels = unpack_linear4(data[:_LOADED])
+        start, _ = table.items[self.world]
+        pixels = unpack_linear4(Store(self._session).read(start, _LOADED))
         return [pixels[at : at + 64] for at in range(0, len(pixels), 64)]
 
     def _load_colours(self) -> list[int]:

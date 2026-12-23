@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ff4workshop.model.data_refs import SPRITE_PICTURE, DataRef
 from ff4workshop.model.maps import Facing, Npc
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.characters import SAYS_LINE
@@ -49,6 +50,11 @@ class NpcForm(QWidget):
         self.shown = QCheckBox("There when the game starts")
         self.shown.setToolTip("Events can show or hide a character later")
         self.shown.clicked.connect(self._show)
+        self.draw = QPushButton("Edit graphics")
+        self.draw.setToolTip("Draw on this character, and change its colours")
+        self.draw.clicked.connect(
+            lambda: self._tools.open_data(DataRef(SPRITE_PICTURE, self._npc.sprite))
+        )
         self.edit = QPushButton("Edit...")
         self.edit.setToolTip("Change what this line says")
         self.edit.clicked.connect(self._edit_line)
@@ -69,6 +75,7 @@ class NpcForm(QWidget):
         for name, field in (
             ("Who", self.who),
             ("Looks like", self.look),
+            ("", self.draw),
             ("When talked to", self.does),
             ("Says", self._says),
             ("Facing", self.facing),

@@ -14,6 +14,7 @@ from ff4workshop.model.data_refs import (
     ITEM,
     MEMBER,
     MONSTER,
+    PICTURES,
     RULE,
     SHOP,
     SOLO,
@@ -42,6 +43,7 @@ class DataTool(QObject):
     follow = Signal(int, int, int, object)
     open_event = Signal(int)
     test_battle = Signal(int)
+    picture_wanted = Signal(object)
 
     def __init__(self, window: QWidget, view: MapView) -> None:
         super().__init__(window)
@@ -63,6 +65,7 @@ class DataTool(QObject):
             window.open_event.connect(self.open_event)
             window.show_data.connect(self.show_one)
             window.test_battle.connect(self.test_battle)
+            window.show_picture.connect(self.picture_wanted)
         elif not window.isVisible():
             window.refresh()
         if ref:
@@ -72,6 +75,9 @@ class DataTool(QObject):
         window.activateWindow()
 
     def show_one(self, ref: DataRef) -> None:
+        if ref.kind in PICTURES:
+            self.picture_wanted.emit(ref)
+            return
         self.open(next(kind for kind in KINDS if ref.kind in kind.kinds), ref)
 
     def _edited(self, changed: DataWindow) -> None:

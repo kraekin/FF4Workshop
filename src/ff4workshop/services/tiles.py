@@ -6,6 +6,7 @@ screen refreshes, 60 a second, like the game's own counter.
 
 from ff4workshop.codecs.graphics import to_rgb, unpack_palette, unpack_tiles
 from ff4workshop.project.session import Session
+from ff4workshop.services.pictures.store import Store
 
 TILE_COUNT = 128
 _WORDS = 0x100
@@ -31,6 +32,7 @@ class TileSet:
 
     def __init__(self, session: Session, graphics: int, palette: int) -> None:
         self._session = session
+        self._store = Store(session)
         self.graphics = graphics
         self.palette = palette
         data = session.entries("mapTilesets")[graphics]
@@ -72,11 +74,7 @@ class TileSet:
 
     def _following(self, key: str, start: int, length: int) -> bytes:
         """Read past the end of a table when the game does. It always loads a fixed size."""
-        table = self._session.table(key)
-        data = self._session.entries(key)[0] + self._session.rom.data[table.end :]
-        data = data[start : start + length]
-        # The last tileset is so close to the end of the ROM that the load runs out.
-        return data + bytes(length - len(data))
+        return self._store.read(self._session.table(key).offset + start, length)
 
     def _load_colours(self) -> list[int]:
         """Row 0 is the text window's. The others combine this palette and the next one."""

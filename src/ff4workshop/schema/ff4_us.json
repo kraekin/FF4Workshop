@@ -9548,6 +9548,39 @@
     "type": "data"
    }
   },
+  "summonGraphicsAddress": {
+   "name": "Addresses Of Called Monsters' Graphics",
+   "kind": "array",
+   "offset": "0x0687F0",
+   "length": 34,
+   "count": 17,
+   "item_length": 2,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "summonPalettes": {
+   "name": "Palettes Of Called Monsters",
+   "kind": "array",
+   "offset": "0x06FE4C",
+   "length": 17,
+   "count": 17,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "battleBackgroundOtherPalettes": {
+   "name": "Other Palettes Of Battle Backgrounds",
+   "kind": "array",
+   "offset": "0x01F7BC",
+   "length": 17,
+   "count": 17,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
   "autoBattleScript": {
    "name": "Scripts Of Battles That Run By Themselves",
    "kind": "array",

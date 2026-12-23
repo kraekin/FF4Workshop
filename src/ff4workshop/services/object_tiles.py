@@ -8,6 +8,7 @@ from collections import Counter
 
 from ff4workshop.model.maps import Chest, Door, GameMap, MapObject, Npc, TileFlags
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.pictures.store import MAP_TABLES
 from ff4workshop.services.tiles import TILE_COUNT, TileSet
 from ff4workshop.services.world_tiles import WorldTileSet
 
@@ -19,7 +20,7 @@ _CLOSE = 5.0
 """How different two tiles may look on average, from 0 to 255, to be swapped unasked."""
 _SOLID = (CLOSED_CHEST, OPEN_CHEST)
 _SOURCES = (
-    "mapTilesets", "mapPalettes", "worldTilesets", "worldPaletteAssignments",
+    "mapTilesets", "worldTilesets", "worldPaletteAssignments", *MAP_TABLES,
 )  # fmt: skip
 
 Cells = dict[int, int]

@@ -35,6 +35,7 @@ from ff4workshop.services.data.shops import SHOPS, Shops
 from ff4workshop.services.data.spells import NAMED_COMMANDS, Spells
 from ff4workshop.services.data.uses import DataUses, Found
 from ff4workshop.services.events import Events
+from ff4workshop.services.pictures.links import PictureLinks
 from ff4workshop.services.texts import Texts
 
 _LAST_ITEM = 0xFD
@@ -64,9 +65,14 @@ class DataBooks:
         self.magic = MagicLists(self.catalog)
         self.members = Members(self.catalog, self.magic)
         self.fights = BattleBooks(events, self.catalog, self.items, effects)
+        self._links = PictureLinks(events.maps)
         self._uses = DataUses(
             events, self.catalog, self.shops, self.members, self.magic, self.fights
         )  # fmt: skip
+
+    def picture(self, ref: DataRef) -> DataRef | None:
+        """The page in the graphics window that shows how something looks."""
+        return self._links.picture_of(ref)
 
     # Lists
 

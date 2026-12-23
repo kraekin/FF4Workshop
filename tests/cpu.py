@@ -1,7 +1,8 @@
 """A small 65816 simulator, for checking that patched game code runs.
 
-It knows nothing about pictures or sound. It runs code, keeps memory, multiplies and
-divides, copies DMA to work RAM, and sends the screen interrupts the game waits for.
+It draws nothing and knows nothing about sound. It runs code, keeps memory, multiplies and
+divides, copies DMA to work RAM and to the memory for pictures and colours, and sends the
+screen interrupts the game waits for.
 """
 
 from collections.abc import Callable
@@ -53,6 +54,10 @@ class Cpu:
         self._wram = 0
         self._blank = 0
         self._line_done = False
+        self.vram = bytearray(0x10000)
+        self.colours = bytearray(0x200)
+        """The memory for pictures and for colours. Only writing to them works."""
+        self._colour_at = 0
 
     # Memory
 
@@ -106,7 +111,14 @@ class Cpu:
             self.io[low], self._m7a_high = self._m7a_high, value
             return
         self.io[low] = value
-        if low == 0x2180:
+        if low in (0x2118, 0x2119):
+            self._write_video(low - 0x2118, value)
+        elif low == 0x2121:
+            self._colour_at = value * 2
+        elif low == 0x2122:
+            self.colours[self._colour_at] = value
+            self._colour_at = (self._colour_at + 1) % 0x200
+        elif low == 0x2180:
             self.ram[self._wram & 0x1FFFF] = value
             self._wram += 1
         elif 0x2181 <= low <= 0x2183:
@@ -125,14 +137,27 @@ class Cpu:
     def _set_result(self, low: int, value: int) -> None:
         self.io[low], self.io[low + 1] = value & 0xFF, value >> 8 & 0xFF
 
+    def _write_video(self, half: int, value: int) -> None:
+        at = self.io[0x2116] | self.io[0x2117] << 8
+        self.vram[(at * 2 + half) % 0x10000] = value
+        if self.io[0x2115] >> 7 == half:
+            at += (1, 32, 128, 128)[self.io[0x2115] & 3]
+            self.io[0x2116], self.io[0x2117] = at & 0xFF, at >> 8 & 0xFF
+
     def _dma(self, at: int) -> None:
-        if self.io[at + 1] != 0x80:
+        target, mode = 0x2100 + self.io[at + 1], self.io[at] & 7
+        if target not in (0x2118, 0x2119, 0x2122, 0x2180):
             return
         source = self.io[at + 2] | self.io[at + 3] << 8
         size = (self.io[at + 5] | self.io[at + 6] << 8) or 0x10000
         for i in range(size):
             step = 0 if self.io[at] & 8 else i
-            self._write_io(0x2180, self.read(self.io[at + 4] << 16 | (source + step) & 0xFFFF))
+            value = self.read(self.io[at + 4] << 16 | (source + step) & 0xFFFF)
+            self._write_io(target + (i & 1 if mode == 1 else 0), value)
+        # The next transfer goes on from here if the game does not set a new place.
+        if not self.io[at] & 8:
+            self.io[at + 2 : at + 4] = (source + size & 0xFFFF).to_bytes(2, "little")
+        self.io[at + 5 : at + 7] = bytes(2)
 
     def _word(self, address: int) -> int:
         return self.read(address) | self.read(address + 1 & 0xFFFFFF) << 8

@@ -22,8 +22,10 @@ from ff4workshop.services.new_rooms import NewRooms
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
 from ff4workshop.services.painting import LAYER1, Pattern, block, paint
+from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.sample_battles import BattleEdits
+from ff4workshop.services.sample_pictures import PictureEdits
 from ff4workshop.services.texts import Texts
 from ff4workshop.services.world_battles import WorldBattles
 
@@ -86,6 +88,7 @@ class _Things:
         self.tiles = ObjectTiles(maps)
         self.texts = Texts(maps)
         self.books = DataBooks(events)
+        self._pictures: PictureEdits | None = None
 
     def _tiles(self, number: int, cells: dict[int, int]) -> None:
         if cells:
@@ -180,6 +183,12 @@ class _Things:
         """Change the monsters, a place or a script. See sample_battles.py."""
         getattr(BattleEdits(self.books.fights), what)(*values)
 
+    def picture(self, what: str, *values: Any) -> None:
+        """Change graphics or colours. See sample_pictures.py."""
+        if self._pictures is None:
+            self._pictures = PictureEdits(PictureBook(self.maps, self.books.catalog))
+        getattr(self._pictures, what)(*values)
+
     def data(self, kind: str, index: int, name: str, value: Any) -> None:
         """Change a value of an item, monster, battle and so on, by its name in the window."""
         self._entry(kind, index, name).set(value)
@@ -250,6 +259,7 @@ _THINGS = {
         "row",
         "data",
         "fight",
+        "picture",
         "spells",
         "level",
     )

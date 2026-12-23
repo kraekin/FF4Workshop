@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.data_refs import WORLD_GROUP, DataRef
+from ff4workshop.model.data_refs import WORLD_GROUP, WORLD_PICTURE, DataRef
 from ff4workshop.model.maps import WORLD_COUNT, GameMap
 from ff4workshop.services.checks import Problem
 from ff4workshop.services.details import describe_map
@@ -55,6 +55,12 @@ class WorldForm(QScrollArea):
         self.legend = mark(QLabel(wordWrap=True), role="hint")
         page.addLayout(_form(("Walkable shows", self.vehicle), self.legend))
 
+        self.edit_graphics = QPushButton("Edit graphics")
+        self.edit_graphics.setToolTip("Draw on the tiles of this world map, and change its colours")
+        self.edit_graphics.clicked.connect(
+            lambda: self.data_wanted.emit(DataRef(WORLD_PICTURE, self._world))
+        )
+        page.addWidget(self.edit_graphics, 0, Qt.AlignmentFlag.AlignLeft)
         page.addWidget(mark(QLabel("Random battles"), role="heading"))
         self.area = QLabel(wordWrap=True)
         self.rate = QSpinBox(maximum=255, keyboardTracking=False)

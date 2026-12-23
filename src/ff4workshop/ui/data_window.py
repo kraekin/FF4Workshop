@@ -47,6 +47,7 @@ class DataWindow(QDialog):
     open_event = Signal(int)
     show_data = Signal(object)
     test_battle = Signal(int)
+    show_picture = Signal(object)
 
     def __init__(
         self, books: DataBooks, kind: Kind, parent: QWidget, shortcuts: list[QAction]
@@ -67,6 +68,8 @@ class DataWindow(QDialog):
         self.go = QPushButton("Go there", autoDefault=False)
         self.test = QPushButton("Test battle", autoDefault=False)
         self.test.setToolTip("Start the game in this battle")
+        self.picture = QPushButton("Edit graphics", autoDefault=False)
+        self.picture.setToolTip("Show how it looks in the window for graphics and colours")
         self.restore = QPushButton("Restore original", autoDefault=False)
         self.restore.setToolTip("Give everything on this page the value of the original game")
         self._build()
@@ -95,6 +98,7 @@ class DataWindow(QDialog):
         buttons = set_margins(QHBoxLayout(), 0, M)
         buttons.addWidget(self.go)
         buttons.addWidget(self.test)
+        buttons.addWidget(self.picture)
         buttons.addStretch(1)
         buttons.addWidget(self.restore)
         column.addLayout(buttons)
@@ -116,6 +120,7 @@ class DataWindow(QDialog):
         self.uses.currentItemChanged.connect(lambda: self._show_go())
         self.go.clicked.connect(self._go)
         self.test.clicked.connect(self._test)
+        self.picture.clicked.connect(lambda: self.show_picture.emit(self._books.picture(self.ref)))
         self.restore.clicked.connect(self._restore)
         self.form.wanted.connect(self._do)
 
@@ -168,6 +173,7 @@ class DataWindow(QDialog):
         self.parts.setVisible(ref is not None)
         self.restore.setEnabled(ref is not None and self._books.is_changed(ref))
         self.test.setVisible(ref is not None and self._books.battle(ref) is not None)
+        self.picture.setVisible(ref is not None and self._books.picture(ref) is not None)
         if ref is None:
             self._show_go()
             return

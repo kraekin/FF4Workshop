@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.data_refs import GROUP, DataRef
+from ff4workshop.model.data_refs import GROUP, TILE_PICTURE, DataRef
 from ff4workshop.model.maps import GameMap
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.checks import BARE, Problem
@@ -146,6 +146,11 @@ class MapForm(QScrollArea):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
         self.edit_title = QPushButton("Edit title...")
         self.edit_title.clicked.connect(self._edit_title)
+        self.edit_graphics = QPushButton("Edit graphics")
+        self.edit_graphics.setToolTip("Draw on this tileset, and change its colours")
+        self.edit_graphics.clicked.connect(
+            lambda: self.data_wanted.emit(DataRef(TILE_PICTURE, self._map.graphics))
+        )
         self.combos: dict[str, QComboBox] = {}
         for key, name in _COMBOS:
             self.combos[key] = combo = narrow_combo()
@@ -153,6 +158,8 @@ class MapForm(QScrollArea):
             form.addRow(name, combo)
             if key == "title":
                 form.addRow("", self.edit_title)
+            if key == "palette":
+                form.addRow("", self.edit_graphics)
         self.motion = narrow_combo()
         self.motion.addItems([name for name, _ in MOTIONS])
         self.motion.activated.connect(self._set_motion)

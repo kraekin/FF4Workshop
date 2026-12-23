@@ -1,0 +1,113 @@
+"""What a page of the graphics window shows, and tools to put pages together."""
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+
+from ff4workshop.model.data_refs import DataRef
+from ff4workshop.model.pictures import Cell, Colours, Form, Picture, View
+from ff4workshop.project.session import Session
+
+IN_GAME, PIECES = "As in the game", "All pieces"
+SEE_THROUGH = "See-through"
+_MANY = 3
+
+
+@dataclass(frozen=True)
+class Page:
+    ref: DataRef
+    name: str
+    group: str
+    views: tuple[View, ...]
+    """Empty for colours that have no picture."""
+    colours: tuple[Colours, ...]
+    """What it can be shown with. Those that the game uses are first."""
+    row_size: int = 16
+    used: int = 1
+    """How many of the colours the game uses for it."""
+
+
+def line_up(
+    at: int, count: int, form: Form, columns: int = 16, row: int = 0, row_size: int = 16
+) -> Picture:
+    """Pieces in the order in which they are stored."""
+    cells = tuple(Cell(at + i * form.size, 0, row) for i in range(count))
+    return Picture(form, columns, cells, row_size)
+
+
+def in_blocks(
+    at: int, count: int, form: Form, across: int = 8, width: int = 2, height: int = 2,
+    row_size: int = 16,
+) -> Picture:  # fmt: skip
+    """Pieces that belong together in blocks, such as the steps of a character."""
+    each = width * height
+    down = -(-count // (across * each))
+    cells: list[Cell | None] = [None] * (across * width * down * height)
+    for i in range(count):
+        block, part = divmod(i, each)
+        x = block % across * width + part % width
+        y = block // across * height + part // width
+        cells[y * across * width + x] = Cell(at + i * form.size)
+    return Picture(form, across * width, tuple(cells), row_size)
+
+
+def arranged(
+    at: int, order: Iterable[int | None], count: int, form: Form, columns: int, row_size: int = 16
+) -> Picture:
+    """Pieces by their numbers. Numbers past the last piece stay empty."""
+    cells = tuple(
+        None if i is None or not 0 <= i < count else Cell(at + i * form.size) for i in order
+    )
+    return Picture(form, columns, cells, row_size)
+
+
+def from_tilemap(data: bytes, at: int, form: Form, columns: int, row_size: int = 16) -> Picture:
+    """A screen, with two bytes for each piece as the console reads them."""
+    cells = []
+    for i in range(0, len(data), 2):
+        word = data[i] | data[i + 1] << 8
+        cells.append(Cell(at + (word & 0x3FF) * form.size, word >> 14, word >> 10 & 7))
+    return Picture(form, columns, tuple(cells), row_size)
+
+
+class PageTools:
+    """Finds where things are stored."""
+
+    def __init__(self, session: Session) -> None:
+        self.session = session
+
+    def start(self, table: str, index: int = 0) -> int:
+        found = self.session.table(table)
+        if found.items:
+            return found.items[index][0]
+        return found.offset + index * (found.item_length or 0)
+
+    def count(self, table: str, form: Form, index: int = 0) -> int:
+        """How many pieces an entry has."""
+        return len(self.session.original(table)[index]) // form.size
+
+    def places(self, table: str, index: int, count: int, first: int = 0) -> tuple[int, ...]:
+        """Where some colours are stored."""
+        start = self.start(table, index) + first * 2
+        return tuple(start + i * 2 for i in range(count))
+
+    def choices(
+        self, table: str, names: Sequence[str], count: int, first: Iterable[int] = ()
+    ) -> tuple[Colours, ...]:
+        """One choice for each palette of a table, with the most likely ones first."""
+        order = dict.fromkeys((*first, *range(len(names))))
+        return tuple(Colours(names[i], self.places(table, i, count), number=i) for i in order)
+
+
+def some_names(names: Iterable[str]) -> str:
+    """A short list of names."""
+    found = list(dict.fromkeys(names))
+    text = ", ".join(found[:_MANY])
+    return f"{text} and {len(found) - _MANY} more" if len(found) > _MANY else text
+
+
+def numbered(names: dict[int, list[str]], count: int, word: str = "Colours") -> list[str]:
+    """Names for palettes after what uses them."""
+    return [
+        f"{word} {i}: {some_names(names[i])}" if names.get(i) else f"{word} {i}"
+        for i in range(count)
+    ]

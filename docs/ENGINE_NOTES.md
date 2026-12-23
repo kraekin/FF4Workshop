@@ -591,6 +591,43 @@ of conditions and a list of steps. The first pair whose conditions are all true 
   but Rydia, and the last two entries are FuSoYa and Golbez.
 - Test battles must be on a map that has the battle, or the monsters use the wrong list.
 
+## Graphics and colours
+Found in the loading code. Proven by drawing every page, by comparing map tiles, world tiles and
+monsters with the pictures of the map and battle windows, and in the simulator, where tiles,
+sprites, monsters, the party, backgrounds and letters arrive in the memory for pictures as stored.
+Pieces are 8 by 8 pixels. 3bpp pieces have 24 bytes, 4bpp 32, 2bpp 16.
+
+- **Map tiles:** `mapGraphics0` and `15` are 4bpp with 288 pieces. The others are 3bpp, and 384 are
+  loaded. That is more than some tables have: set 4 goes on into set 5. Row r of the colours is
+  row r of `mapPalettes[p]` and then of `mapPalettes[p + 1]`. Row 0 is the window's instead.
+- Moving pieces are 288 to 303, from `mapAnimationGraphics`: 4 groups, 4 steps, 4 pieces, from
+  `mapAnimationSets[set] * 16`. They are 3bpp even in set 15.
+- Lights write over colours. Tower sets: 17 blue, 33 red, 65 yellow, 113 to 120 running.
+  Underground cave: 17 to 19, 81 and 82. Lava on the underground map: 18 to 25. The first step comes some
+  frames after the map is shown.
+- **World tiles:** linear 4bpp. The high half of `worldPaletteAssignments` is the row of a piece.
+- **Sprites on maps:** 107 in `mapSpriteGraphics`, 3bpp, poses of 2 by 2. `npcPalettes` has 36 rows of 8.
+  Sprites 0 to 13 use `playerPaletteNumbers`, others `13 + choice * 2 + (palette & 1)`. Rows 4 to 7
+  are for vehicles, 12 for menus, 31 and 32 for the explosion, 33 and 34 for the whirlpool.
+- **Portraits:** 17, 3bpp, 4 by 4. **Party in battle:** 4bpp, `characterPalette` has 16 rows of 16.
+- **Monsters:** start is `0x48000 + bank * 0x8000 + (low | (high & 15) << 8) * 8`. Bit `$80` of
+  the high byte means 3bpp. 4bpp uses two rows of colours. Bosses have more poses after the first.
+  `monsterGraphics1` begins with small, toad, pig and egg.
+- **Called monsters:** pointers at `0x687F0` (bank `$0D`), rows of `monsterPalette` at `0x6FE4C`.
+  `summonGraphicsMap` lists places on a grid 16 wide. `$80` and up is blank, `$FF` ends it.
+- **Magic:** `attackGraphics` is 3bpp. `attackTilemap` has 128 words for each picture, from picture
+  times 32: `$4000` mirrored, `$8000` upside down. `attackGraphicsProperties` has 192 records of 4:
+  colours, picture, script, effect. `attackPalette` has 64 rows of 8.
+- **Weapons:** 3bpp, 2 by 2. `weaponAnimationProperties` has 144 records of 4: colours, weapon (start at
+  `0xB7B6D`), hit (start at `0xB7B57`), movement.
+- **Battle backgrounds:** `battleBackgroundProperties` has 17 records of 4: top, middle or 0, layout of the
+  bottom, first piece of the bottom. Layout byte: `$3F` piece, `$40` second row of 8 colours,
+  `$80` upside down. 32 by 18 pieces. The 17 bytes at `0x1F7BC` choose other colours.
+- **Letters:** 2bpp, 256 pieces. Colour 1 of `windowPalette` is the one the player chooses in the menu.
+- **Title:** 4bpp, `splashTilemap`. **Prologue:** 3bpp, two layouts. **Ending stars:** 3bpp. The big moon and
+  The End are linear 4bpp. The first 1024 bytes of `solarSystemGraphics` are a texture that the
+  program turns, not pieces. The editor leaves them out.
+
 ## References
 
 | Source | Version studied | Use |

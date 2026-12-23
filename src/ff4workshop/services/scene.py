@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from ff4workshop.model.maps import FIELD, GameMap, Npc
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.pictures.store import MAP_TABLES
 from ff4workshop.services.sprites import SpriteImage, Sprites
 from ff4workshop.services.tiles import TileSet
 from ff4workshop.services.world_scene import WorldScene
@@ -63,12 +64,13 @@ class Scene:
             self.sprites, changed = sprites, True
         return changed or self.scrolls
 
-    def _read_sources(self) -> tuple[bytes, bytes]:
-        tables = ("mapTilesets", "mapTileProperties")
-        return tuple(self._maps.session.entries(key)[self.map.graphics] for key in tables)
+    def _read_sources(self) -> tuple:
+        tables, entries = ("mapTilesets", "mapTileProperties"), self._maps.session.entries
+        tiles = (entries(key)[self.map.graphics] for key in tables)
+        return *tiles, *map(entries, MAP_TABLES)
 
     def is_current(self) -> bool:
-        """False once the tileset has been edited."""
+        """False once the tileset or its graphics have been edited."""
         return self._sources == self._read_sources()
 
     def layer(self, layer: int) -> bytes | None:

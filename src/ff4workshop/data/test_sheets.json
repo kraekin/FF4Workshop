@@ -1,5 +1,83 @@
 {
  "sheets": [
+    {"name": "M13: Graphics and colours", "checks": [
+      {"id": "m13/own", "name": "Draw on a monster",
+       "expect": "First press Ctrl+G and choose Imp under Monsters. Draw on it with the pencil, try Fill, and pick a colour with the right mouse button. Then choose a colour on the right and move its sliders: the picture changes with them. Start this check: the three Imps look as you drew them.",
+       "start": {"point": "Start of the game", "battle": 0}},
+      {"id": "m13/town", "name": "Draw on a town",
+       "expect": "First open Town of Baron in the main window. On the Map page on the right, press Edit graphics. Draw on the grass and change a green colour. The map behind the window changes too. Then start this check: the town looks the same in the game.",
+       "start": {"point": "Baron as a Paladin", "tile": [0, 16, 27]}},
+      {"id": "m13/png", "name": "Use another drawing program",
+       "expect": "First press Ctrl+G, choose Kain under Party in battle, and press Export PNG. Change the file in any drawing program and save it. Press Import PNG and choose it. The window shows what it will look like. If the file has colours that Kain does not have, you can choose what to do. Then start this check: Kain looks like your picture.",
+       "start": {"point": "Mist Cave", "battle": 0}},
+      {"id": "m13/links", "name": "Follow the links",
+       "expect": "First press Ctrl+M, choose any monster and press Edit graphics. In the graphics window, Show the monster leads back. In the main window, click a character in the Objects mode (F2) and press Edit graphics: it opens in the colours it has on that map. World maps have the button on the Map page. This check only starts the game in Baron.",
+       "start": {"point": "Baron as a Paladin", "tile": [0, 16, 27]}},
+      {"id": "m13/undo", "name": "Undo everything",
+       "expect": "First press Ctrl+Z until nothing is left to undo. Each stroke is one step, and the graphics window shows what goes back. Its group Changed is empty at the end. Start this check: three normal Imps.",
+       "start": {"point": "Start of the game", "battle": 0}},
+      {"id": "m13/monster", "name": "Monsters upside down",
+       "expect": "This is a ready-made edit. Your project is not changed. The three Imps stand on their heads. They are blue and pink instead of green and yellow.",
+       "start": {"point": "Start of the game", "battle": 0, "edit": [
+         ["picture", "turn", "monster picture", 0],
+         ["picture", "swap", "monster picture", 0, "green", "blue"]
+       ]}},
+      {"id": "m13/tiles", "name": "A town in other colours",
+       "expect": "This is a ready-made edit. Your project is not changed. Grass and trees are orange and brown, as in autumn. The water is purple, and it still moves. The grass has dark squares in it.",
+       "start": {"point": "Baron as a Paladin", "tile": [0, 16, 27], "edit": [
+         ["picture", "swap", "tile picture", 4, "red", "green"],
+         ["picture", "box", "tile picture", 4, 3, 3, 2, 2, 7]
+       ]}},
+      {"id": "m13/world", "name": "A red sea",
+       "expect": "This is a ready-made edit. Your project is not changed. The sea on the world map is red, and it still moves. The mountains are blue. The towns and castles have other colours too.",
+       "start": {"point": "Baron as a Paladin", "tile": [512, 106, 160], "edit": [
+         ["picture", "swap", "world picture", 0, "red", "blue"]
+       ]}},
+      {"id": "m13/people", "name": "Other people",
+       "expect": "This is a ready-made edit. Your project is not changed. Cecil has a dark bar over his eyes when he walks down, and his hair and clothes have other colours.",
+       "start": {"point": "Baron as a Paladin", "tile": [0, 16, 27], "edit": [
+         ["picture", "swap", "sprite picture", 9, "red", "blue"],
+         ["picture", "box", "sprite picture", 9, 4, 6, 8, 2, 1]
+       ]}},
+      {"id": "m13/party", "name": "The party in battle and in the menu",
+       "expect": "This is a ready-made edit. Your project is not changed. Cecil is red and Kain is golden in the battle, and Kain has a white square on him. Win the battle and open the menu with X: Kain's face there is green and his helmet is purple.",
+       "start": {"point": "Mist Cave", "battle": 0, "strong_party": true, "edit": [
+         ["picture", "swap", "battler", 0, "red", "blue"],
+         ["picture", "swap", "battler", 1, "red", "blue"],
+         ["picture", "box", "battler", 1, 4, 4, 8, 8, 2],
+         ["picture", "swap", "portrait", 1, "red", "green"]
+       ]}},
+      {"id": "m13/magic", "name": "Blue fire",
+       "expect": "This is a ready-made edit. Your project is not changed. Palom's Fire1 burns blue. Other magic that has the same colours is blue too.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true, "edit": [
+         ["data", "monster", 0, "HP", 3000],
+         ["picture", "swap", "attack picture", 11, "red", "blue"]
+       ]}},
+      {"id": "m13/field", "name": "Another battlefield",
+       "expect": "This is a ready-made edit. Your project is not changed. You fight in a cave. Its floor and pillars are blue instead of brown. The monsters and the party look normal.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "edit": [
+         ["picture", "swap", "backdrop", 4, "red", "blue"]
+       ]}},
+      {"id": "m13/called", "name": "A blue chocobo",
+       "expect": "This is a ready-made edit. Your project is not changed. Let Rydia use Call and choose Chocb. The chocobo is light blue instead of yellow.",
+       "start": {"point": "Watery Pass", "battle": 0, "edit": [
+         ["data", "monster", 0, "HP", 3000],
+         ["picture", "swap", "summon picture", 4, "red", "blue"]
+       ]}},
+      {"id": "m13/letters", "name": "Another letter",
+       "expect": "Every capital A and every e in the game is a solid block. This is the same in the menu, in talks and in battles.",
+       "start": {"point": "Baron as a Paladin", "tile": [0, 16, 28], "edit": [
+         ["picture", "box", "screen picture", 0, 16, 32, 8, 8, 3],
+         ["picture", "box", "screen picture", 0, 0, 48, 8, 8, 3]
+       ]}},
+      {"id": "m13/lights", "name": "Other lights",
+       "expect": "This is a ready-made edit. Your project is not changed. The small lights in the walls of the Tower of Zot have other colours: green instead of red, orange instead of blue, and light blue instead of yellow. They still change all the time.",
+       "start": {"point": "Tower of Zot", "tile": [152, 6, 4], "edit": [
+         ["picture", "swap", "lights", 0, "red", "blue"],
+         ["picture", "swap", "lights", 1, "red", "green"],
+         ["picture", "swap", "lights", 2, "red", "blue"]
+       ]}}
+    ]},
     {"name": "M12: Monsters and battles", "checks": [
       {"id": "m12/own", "name": "Change a monster yourself",
        "expect": "First press Ctrl+M and choose Imp. Change its name, HP and GP, and anything else you like. Then start this check: you fight three of them. You can also do this from the page of battle 0, with the button Test battle.",

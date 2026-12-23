@@ -67,7 +67,7 @@ class MonsterPictures:
         number = first & _NUMBER
         if first & _BOSS:
             columns, rows = entries("monsterSize")[entries("monsterBossProperties")[number][1] & 63]
-            used = [tile for tile in self._boss_tiles(number, columns * rows) if tile is not None]
+            used = [tile for tile in self.boss_tiles(number, columns * rows) if tile is not None]
             return Looks(columns, rows, max(used, default=0) + 1, boss=number)
         if first & _CHARACTER:
             return Looks(2, 3, CHARACTER_TILES, character=number)
@@ -80,7 +80,7 @@ class MonsterPictures:
             place >> 4, place & 15, bool(size & 0x40), more >> 4 & 3, bool(size & 0x80)
         )
 
-    def _boss_tiles(self, number: int, count: int) -> list[int | None]:
+    def boss_tiles(self, number: int, count: int) -> list[int | None]:
         """The tiles of a boss, row by row. None is an empty one."""
         data = self._session.entries("monsterBossMap")[
             self._session.entries("monsterBossProperties")[number][4]
@@ -122,7 +122,7 @@ class MonsterPictures:
             tiles = unpack_tiles(self._bank(high >> 4 & 7)[start : start + size], depth)
             order = list(range(count))
             if looks.boss is not None:
-                order = self._boss_tiles(looks.boss, count)
+                order = self.boss_tiles(looks.boss, count)
                 palette = entries("monsterBossProperties")[looks.boss][2]
             colours = entries("monsterPalette")[palette]
             if depth == 4 and palette + 1 < len(entries("monsterPalette")):

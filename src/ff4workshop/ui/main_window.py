@@ -8,36 +8,34 @@ from PySide6.QtWidgets import (
     QComboBox,
     QLabel,
     QMainWindow,
-    QMessageBox,
     QSizePolicy,
     QStackedWidget,
     QToolBar,
     QWidget,
 )
 
-from ff4workshop import __version__
 from ff4workshop.errors import WorkshopError
 from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
-from ff4workshop.ui.data_tool import BATTLES, CHARACTERS, ITEMS, MONSTERS, SHOPS, SPELLS, DataTool
+from ff4workshop.ui.data_tool import DataTool
 from ff4workshop.ui.kit import M, WindowState
+from ff4workshop.ui.main_menus import MainMenus
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
 from ff4workshop.ui.object_bar import ObjectBar
 from ff4workshop.ui.paint_bar import PaintBar
+from ff4workshop.ui.picture_tool import PictureTool
 from ff4workshop.ui.project_files import ProjectFiles
 from ff4workshop.ui.room import RoomButton, RoomDialog
 from ff4workshop.ui.start_page import StartPage
 from ff4workshop.ui.switch_tool import SwitchTool
-from ff4workshop.ui.test_menu import TestMenu
 from ff4workshop.ui.tester import Tester
 from ff4workshop.ui.text_tool import TextTool
 
-_LATER = "Not made yet. It comes in a later version."
 _NOT_ON_WORLDS = "World maps have one layer and no characters"
 
 
-class MainWindow(ProjectFiles, QMainWindow):
+class MainWindow(ProjectFiles, MainMenus, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.session: Session | None = None
@@ -56,6 +54,8 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.data.test_battle.connect(
             lambda battle: self.tester.battle(battle, self.view.scene.map.number)
         )
+        self.pictures = PictureTool(self, self.view, self.data)
+        self.pictures.edited.connect(self._pictures_edited)
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -76,68 +76,6 @@ class MainWindow(ProjectFiles, QMainWindow):
         self._update()
 
     # Building
-
-    def _action(self, text, slot=None, key=None, *, rom=True, check=None) -> QAction:
-        action = QAction(text, self)
-        if key:
-            action.setShortcut(key)
-        if check is not None:
-            action.setCheckable(True)
-            action.setChecked(check)
-            if slot:
-                action.toggled.connect(slot)
-        elif slot:
-            action.triggered.connect(lambda: slot())
-        if slot is None:
-            action.setEnabled(False)
-            action.setToolTip(_LATER)
-        elif rom:
-            self._needs_rom.append(action)
-        return action
-
-    def _build_menus(self) -> None:
-        keys = QKeySequence.StandardKey
-        file = self.menuBar().addMenu("&File")
-        file.addAction(
-            self._action("&New project from ROM...", self.choose_rom, keys.New, rom=False)
-        )
-        file.addAction(self._action("&Open project...", self.choose_project, keys.Open, rom=False))
-        file.addSeparator()
-        self.save_action = self._action("&Save project", self.save, keys.Save)
-        file.addAction(self.save_action)
-        file.addAction(self._action("Save project &as...", self.save_as, "Ctrl+Shift+S"))
-        file.addSeparator()
-        file.addAction(self._action("&Export ROM...", self.export_as_rom, "Ctrl+E"))
-        file.addAction(self._action("Export &patch...", self.export_as_patch))
-        file.addAction(self._action("&Room in the ROM...", self.show_room))
-        file.addSeparator()
-        file.addAction(self._action("E&xit", self.close, "Ctrl+Q", rom=False))
-
-        self.edit_menu = edit = self.menuBar().addMenu("&Edit")
-        self.undo = self._action("&Undo", self._undo, keys.Undo, rom=False)
-        self.redo = self._action("&Redo", self._redo, keys.Redo, rom=False)
-        edit.addActions([self.undo, self.redo])
-
-        self.view_menu = self.menuBar().addMenu("&View")
-        data = self.menuBar().addMenu("&Game data")
-        data.addAction(self._action("&Dialogue and text...", self.texts.open, "Ctrl+T"))
-        data.addAction(self._action("S&witches and events...", self.switches.open, "Ctrl+K"))
-        data.addSeparator()
-        for kind, name, key in (
-            (ITEMS, "&Items", "Ctrl+I"),
-            (SPELLS, "S&pells and commands", None),
-            (SHOPS, "S&hops", None),
-            (CHARACTERS, "&Characters", None),
-            (MONSTERS, "&Monsters", "Ctrl+M"),
-            (BATTLES, "&Battles", "Ctrl+B"),
-        ):
-            data.addAction(self._action(f"{name}...", lambda k=kind: self.data.open(k), key))
-        data.setToolTipsVisible(True)
-        self.tests = TestMenu(self, self.tester, self.view)
-        self.menuBar().addMenu(self.tests)
-        self._needs_rom += self.tests.actions()
-        about = self.menuBar().addMenu("&Help")
-        about.addAction(self._action("&About FF4Workshop", self._about, rom=False))
 
     def _build_toolbar(self) -> None:
         bar = QToolBar("Main")
@@ -326,7 +264,9 @@ class MainWindow(ProjectFiles, QMainWindow):
         self._show_change(self.session.redo())
 
     def _show_change(self, place: object) -> None:
-        if self.data.show_place(place):
+        if self.pictures.show_place(place):
+            self.texts.refresh()
+        elif self.data.show_place(place):
             self.texts.refresh()
         elif not self.texts.show_place(place):
             self.view.reload(place)
@@ -335,6 +275,7 @@ class MainWindow(ProjectFiles, QMainWindow):
         else:
             self.data.refresh()
         self.switches.refresh()
+        self.pictures.refresh()
         self._update()
 
     def _text_edited(self) -> None:
@@ -344,6 +285,10 @@ class MainWindow(ProjectFiles, QMainWindow):
     def _data_edited(self) -> None:
         self.texts.refresh()
         self.switches.refresh()
+        self._update()
+
+    def _pictures_edited(self) -> None:
+        self.texts.refresh()
         self._update()
 
     def show_room(self) -> None:
@@ -366,6 +311,7 @@ class MainWindow(ProjectFiles, QMainWindow):
             return False
         self.view.close_windows()
         self.switches.close()
+        self.pictures.close()
         self.data.close()
         self.session = session
         self.state.set_value("last", str(path.resolve()))
@@ -386,15 +332,7 @@ class MainWindow(ProjectFiles, QMainWindow):
         self.tests.close_windows()
         self.view.close_windows()
         self.switches.close()
+        self.pictures.close()
         self.data.close()
         self.state.save(self, self.view.splitters)
         event.accept()
-
-    def _about(self) -> None:
-        QMessageBox.about(
-            self,
-            "About FF4Workshop",
-            f"<b>FF4Workshop {__version__}</b><p>An editor for Final Fantasy IV on the SNES.</p>"
-            "<p>Its data definitions come from the everything8215/ff4 disassembly. "
-            "FF4Workshop is free software under the GPL, version 3.</p>",
-        )
