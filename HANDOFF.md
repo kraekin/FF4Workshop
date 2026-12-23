@@ -63,8 +63,8 @@ the game does, `text_uses.py` finds who says it. `ui/text_tool.py` opens the win
 ## What has been proven
 - All 176 stored tables rebuild exactly. In the simulator (`tests/cpu.py`), the expanded ROM
   gives the original results for every layout, object, script and line.
-- `test_objects_game.py`, `test_worlds.py`, `test_texts.py` and `test_events_game.py` run the game's code on edits.
-- The user played every sheet. Only `m10/answer` and `m10/quest` wait to be played again.
+- The tests for objects, worlds, texts, events and opcodes run the game's own code on edits.
+- The user played every sheet. Only `m10/answer` waits to be played again.
 
 ## Next
 M8, when the user says so. The prophecy, credits and menu labels cannot be edited yet.
@@ -74,7 +74,7 @@ M8, when the user says so. The prophecy, credits and menu labels cannot be edite
   Only 7 slots are free for maps 256 and up, in both sizes.
 - Only 4 character numbers are free on the overworld side. A new character uses one up.
 - An event on a world map cannot show text or start a battle. `checks.py` reports it.
-- The simulator leaves out sound, so a problem there only shows in the emulator.
+- The simulator leaves out sound. `ENDLESS_SOUNDS` lists the sounds that never end.
 - Never name a widget attribute `event`: it crashes. In tests, answer the save question.
 - Set `FF4WORKSHOP_SETTINGS` to a folder for test runs.
 - Disassembly `@xxxx` labels are not 1.1 addresses. Use `uv run`, not the conda `python`.

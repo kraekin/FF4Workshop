@@ -21,7 +21,7 @@
          ["line", 0, "I knew it! Everybody\ndoes."],
          ["line", 0, "Oh... I need a moment.\nBut thank you."],
          ["npc", 0, 14, 26, 25, "01", 0],
-         ["runs", 0, "npc", -1, [[{}, "F8 00 FB 47 BA E9 04 BA EF 12 FF EB 05 01 B3 E9 08 EB 05 01 B1 B6 B8 B8 EF 13 FF"]]]]}},
+         ["runs", 0, "npc", -1, [[{}, "F8 00 FB 37 BA E9 04 BA EF 12 FF EB 05 01 B3 E9 08 EB 05 01 B1 B6 B8 B8 EF 13 FF"]]]]}},
       {"id": "m10/path", "name": "Two people walk at the same time",
        "expect": "This is a ready-made edit. Your project is not changed. You stand at the entrance of Baron with a new person, and a scene starts at once. After the first text, the other person walks around you in a wide circle: up, to the right, down, and back to the left. Meanwhile you take two steps to the right and two steps back. At the end, both of you are where you began. Then the last text appears.",
        "start": {"point": "Baron as a Paladin", "script": [0, "100"], "run": true,

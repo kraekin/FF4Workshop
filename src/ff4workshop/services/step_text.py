@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from ff4workshop.codecs.script import Command
 from ff4workshop.model.maps import FIRST_WORLD_MAP, WORLD_COUNT, Npc, is_high, world_of
-from ff4workshop.model.scripts import HALF, EventScript, Spot
+from ff4workshop.model.scripts import ENDLESS_SOUNDS, HALF, SILENCE, EventScript, Spot
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.cutscenes import cutscene_name
 from ff4workshop.services.maps import WORLDS, Maps
@@ -124,7 +124,7 @@ class StepText:
             "screenTint": lambda d, m: tint_name(d[1]),
             "shop": lambda d, m: f"Open {self.labels.of('shopProperties', d[1])}",
             "song": lambda d, m: f"Play music: {self.labels.song(d[1])}",
-            "soundEffect": lambda d, m: f"Play sound {d[1]}",
+            "soundEffect": lambda d, m: sound_step(d[1]),
             "spell": self._spell,
             "switch": self._switch,
             "unknownFC": lambda d, m: "Unknown command, which would crash the game",
@@ -336,6 +336,13 @@ def tint_name(value: int) -> str:
     if value == 0:
         return "Remove the tint of the screen"
     return f"Make the screen {_TINTS.get(value & 0xE0, 'a little different')}, or remove the tint"
+
+
+def sound_step(number: int) -> str:
+    if number == SILENCE:
+        return "Stop the sound that is playing"
+    endless = ", which goes on until it is stopped" if number in ENDLESS_SOUNDS else ""
+    return f"Play sound {number}{endless}"
 
 
 def _amount(value: int) -> str:

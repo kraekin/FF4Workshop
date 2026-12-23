@@ -291,6 +291,8 @@ def test_high_events_need_the_big_rom(editor):
 def test_uses(editor):
     uses = editor.uses
     assert any("new game" in use.text for use in uses.of_event(16))
+    assert any("Enterprise flies" in use.text for use in uses.of_event(102))
+    assert any("Enterprise flies" in use.text for use in uses.of_switch(49).tests)
     magnetism = uses.of_switch(225)
     assert magnetism.off and any("Magnetism" in use.text for use in magnetism.tests)
     assert not uses.of_switch(editor.free_switch()).any
@@ -336,6 +338,16 @@ def test_warnings_only_for_what_is_new(editor, codec, rom):
                     assert not checks.of(clause.event, number, found.lines)
     wrong = problems(events, script(codec, "B0 EF 63 EE 02 EB 01 02 01 02 FF"), KAIPO_INN)
     assert [spot for spot in sorted(wrong)] == [(0, 0), (0, 1), (0, 2), (0, 3)]
+
+
+def test_a_sound_that_never_ends_gets_a_warning(editor, codec):
+    def warned(text: str) -> list:
+        return sorted(problems(editor.events, script(codec, text), BARON))
+
+    assert warned("FB 47 E9 04 FF") == [(0, 0)]
+    assert warned("FB 37 FF") == warned("FB 47 E9 04 FB 00 FF") == warned("FB 47 FA 05 FF") == []
+    assert warned("FB 47 F8 00 FB 00 FF FF") == [(0, 0)]
+    assert warned("F8 00 FB 47 FF FB 00 FF") == [(0, 1)]
 
 
 def test_an_event_at_the_same_tile_of_another_map_counts(editor):

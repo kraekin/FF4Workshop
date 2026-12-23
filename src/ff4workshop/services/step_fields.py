@@ -9,7 +9,7 @@ from operator import itemgetter
 from typing import Any
 
 from ff4workshop.model.maps import is_high, world_of
-from ff4workshop.model.scripts import HALF, LAST_SWITCH
+from ff4workshop.model.scripts import ENDLESS_SOUNDS, HALF, LAST_SWITCH, SILENCE
 from ff4workshop.services.events import Events
 from ff4workshop.services.step_text import (
     ACTIONS,
@@ -114,6 +114,12 @@ def counted(name: Callable[[Context, int], str], count: int, first: int = 0):
 
 def labelled(table: str, count: int, first: int = 0):
     return counted(lambda context, value: context.events.labels.of(table, value), count, first)
+
+
+def sound_name(context: Context, number: int) -> str:
+    if number == SILENCE:
+        return "0, stops a sound"
+    return f"{number}, never ends" if number in ENDLESS_SOUNDS else str(number)
 
 
 # Movement

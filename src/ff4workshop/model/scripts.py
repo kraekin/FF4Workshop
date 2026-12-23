@@ -18,8 +18,13 @@ END = 0xFF
 REPEAT = 0xEB
 ASK = 0xF8
 LONGEST_GROUP = 63
-SONGS = 70
 """The game copies what a repeat covers, and an end mark, to 64 bytes. ($00:DFB3)"""
+SONGS = 70
+SOUNDS = 128
+SILENCE = 0
+"""The sound that plays nothing, which stops the one before it."""
+ENDLESS_SOUNDS = frozenset({47, 50, 60, 70, 71, 80, 81, 84, 94, 96, 125, 127})
+"""Sounds that jump back to their own start, so only another sound or music stops them."""
 SKIPS_TO_END = {"inn", "itemSelect", "dialogYesNo"}
 """Commands after which the game may look for the next $FF byte by byte."""
 

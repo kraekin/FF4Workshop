@@ -1,7 +1,7 @@
 """Finding steps that would go wrong in the game."""
 
 from ff4workshop.model.maps import world_of
-from ff4workshop.model.scripts import EventScript, Spot
+from ff4workshop.model.scripts import ENDLESS_SOUNDS, EventScript, Spot
 from ff4workshop.services.events import Events
 from ff4workshop.services.step_editing import everyone_once
 from ff4workshop.services.step_text import FIRST_WORLD, PARTY, flow
@@ -9,6 +9,8 @@ from ff4workshop.services.step_text import FIRST_WORLD, PARTY, flow
 _ROOM_ONLY = {
     "eventDialog", "dialogYesNo", "mapDialog", "npcDialog", "battle", "inn", "itemSelect", "door",
 }  # fmt: skip
+_ENDS_SOUND = {"song", "battle", "cinematic", "map"}
+"""Steps that can bring other music, which also stops a sound."""
 
 
 def problems(
@@ -46,6 +48,29 @@ def problems(
                 found[part, index] = (
                     "Someone moves twice at the same time. Only the last one counts"
                 )
+    for spot in _never_stopped(script):
+        found.setdefault(spot, "This sound goes on after the event. Stop it with sound 0")
+    return found
+
+
+def _never_stopped(script: EventScript) -> set[Spot]:
+    """Sounds that go on by themselves, and that nothing stops for one of the answers."""
+    found: set[Spot] = set()
+    playing: Spot | None = None
+    for part, blocks in enumerate(script.parts):
+        asked = playing
+        for index, block in enumerate(blocks):
+            for child, command in enumerate(block.commands):
+                if command.key == "soundEffect":
+                    spot = (part, index) if block.times is None else (part, index, child)
+                    playing = spot if command.data[1] in ENDLESS_SOUNDS else None
+                elif command.key in _ENDS_SOUND:
+                    playing = None
+                elif command.key == "dialogYesNo":
+                    asked = playing
+        if playing is not None:
+            found.add(playing)
+        playing = asked
     return found
 
 

@@ -5,7 +5,7 @@ from cpu import Cpu
 from test_events_game import SWITCHES, new_person
 from test_testing import MAIN_LOOP
 
-from ff4workshop.model.scripts import SONGS
+from ff4workshop.model.scripts import ENDLESS_SOUNDS, SONGS
 from ff4workshop.project.session import Session
 from ff4workshop.services.events import Events
 from ff4workshop.services.maps import Maps
@@ -79,7 +79,9 @@ def test_the_question_goes_on_after_both_answers(rom, answer):
     player = start(rom, "m10/answer", [answer])
     player.run(lambda cpu: cpu.play() or cpu.asks == 2, limit=12_000_000)
     assert new_person(player) == (14, 26)
-    assert any(number == 0x47 for _, number in player.sounds) == (answer == A)
+    sounds = {number for command, number in player.sounds if command == 2}
+    assert not sounds & ENDLESS_SOUNDS
+    assert any(number == 0x37 for _, number in player.sounds) == (answer == A)
 
 
 def test_no_means_that_they_ask_again(rom):

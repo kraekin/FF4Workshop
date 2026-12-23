@@ -17,18 +17,23 @@ _SOURCES = (
 )  # fmt: skip
 EVENTS_BY_THE_GAME = {
     16: "Runs when a new game starts",
-    118: "Runs in the airship",
+    118: "Runs when the party steps on a save point",
     119: "Runs when a tent is used",
     120: "Runs when a cabin is used",
-    134: "Runs from the menu",
-    135: "Runs from the menu",
+    134: "Runs when Exit is cast",
+    135: "Runs when Warp is cast",
     198: "Runs at the passage to the underground",
-    219: "Runs from the menu",
-    251: "Runs from the menu",
+    219: "Runs for an item that the US game left out",
+    251: "Runs when Sight is cast",
 }
 """Events that the program runs by number. ($00:8080, $8287, $9421, $9A11)"""
-_TRIGGERS_BY_THE_GAME = {82: "Runs on a world map", 84: "Runs on a world map"}
-"""Trigger scripts that the program runs by number. ($00:A633, $A0DB)"""
+_TRIGGERS_BY_THE_GAME = {
+    45: "Checked all the time while the Enterprise flies over the overworld",
+    47: "Checked all the time while the Enterprise flies over the underground",
+    82: "Runs when the Big Whale lands",
+    84: "Runs when the party boards the Big Whale",
+}
+"""Trigger scripts that the program runs by number. ($00:9B52, $9B5E, $A633, $A0DB)"""
 SWITCHES_BY_THE_GAME = {
     10: "Decides whether the Enterprise can be seen and entered",
     14: "Draws the mountains near Mist on the overworld",
@@ -141,8 +146,13 @@ class EventUses:
             for index in range(len(entries)):
                 for choice in self._events.choices_in(entries[index]):
                     self._in_scripts.add(choice.event)
-                    if index in by_the_game and choice.event:
-                        self._add_event(choice.event, Use(by_the_game[index], event=choice.event))
+                    if index not in by_the_game or not choice.event:
+                        continue
+                    use = Use(by_the_game[index], event=choice.event)
+                    self._add_event(choice.event, use)
+                    for switch, _ in choice.conditions:
+                        text = f"{use.text}: {self._events.name(choice.event)}"
+                        self._switch(switch).tests[Use(text, event=choice.event)] = None
 
     def _add_event(self, event: int, use: Use, number: int | None = None) -> None:
         self._by_event.setdefault(event, {})[use] = None

@@ -255,11 +255,24 @@ Source: ROM and code, and edited events run in the simulator (`tests/test_events
   that wander repair it with their next step. (Code, `tests/test_scenes_game.py`)
 - There are 70 songs, 0 to 69. The game does not check the number: a higher one reads past
   the table at `$06:F21D` and freezes the game. (ROM, user test)
+- **12 of the 128 sounds never end:** 47, 50, 60, 70, 71, 80, 81, 84, 94, 96, 125 and 127. Their
+  scripts in the sound chip (pointers at `$FD00`) jump back. Sound 0 has no script and stops them,
+  and so do any other sound and a song that is not playing already. (`tests/test_opcodes.py`, user test)
+- The table of commands `$D0`-`$FE` is at `$00:E2E6`. Only `$EB` (handled before it) and `$FC` have
+  no code. The editor has a form for all others, and reads the same lengths as the game.
+  (`tests/test_opcodes.py`)
+- **No event runs because a map is entered, and none runs beside the player.** Only 6 places call
+  "run event" and 4 call "run trigger script", and none is in the map loading code. A trigger
+  tile does not run when the party arrives on it, only after coming from a tile without one
+  (`$D6`, `$00:99FE`). The game puts tiles right after an entrance, with a switch to run once.
 - `$F9` tints and `$DB` are switches: the same command again undoes them. `$F4` and `$F5` only
   work when the next map loads. `$DD` waits forever if the character is not in the party,
   and `$E7` if the party is full.
-- Events run by the program: 16 (new game), 118, 119, 120, 134, 135, 198, 219 and 251.
-  Trigger scripts run by it: 82 (`$00:A633`) and 84 (`$00:A0DB`). Event switches it reads: 10, 14,
+- Events run by the program: 16 (new game), 118 (stepping on a save point), 119 (tent), 120 (cabin),
+  134 (Exit), 135 (Warp), 198 (passage to the underground), 219 (an item left out of the US game)
+  and 251 (Sight). Trigger scripts run by it: 82 (`$00:A633`, the Big Whale lands) and 84
+  (`$00:A0DB`, boarding it). It tests 45 and 47 (`$00:9B52`, `$9B5E`) all the time while the
+  Enterprise flies over the overworld and the underground. Event switches it reads: 10, 14,
   20, 48, 50, 54, 57, 61, 62, 66, 86 and 225. Only 225 is on when a game starts.
 - Trigger script 255 and character script 511 cannot be used: the pointer after them is
   data. Only events 64, 75 and 76 are free in the 1 MB ROM.

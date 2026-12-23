@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ff4workshop.codecs.script import Command
-from ff4workshop.model.scripts import SONGS
+from ff4workshop.model.scripts import SONGS, SOUNDS
 from ff4workshop.services import step_fields as fields
 from ff4workshop.services.cutscenes import CUTSCENES, cutscene_name
 from ff4workshop.services.step_fields import Amount, Context, Field, Marks, Pick
@@ -149,8 +149,8 @@ KINDS: tuple[Kind, ...] = (
         fields.pick("Start", 0, fields.fixed(("At full volume", 0xFA), ("Fade in", 0xEA)))),
          "The map's own music comes back when a map is entered."),
     Kind("soundEffect", "Play a sound", SOUND, _new(0xFB, 0x31),
-         (Amount("Number", fields.byte_get(1), fields.byte_put(1),
-              "The game's own events use 1 to 127", 0, 127),)),
+         (fields.pick("Sound", 1, fields.counted(fields.sound_name, SOUNDS)),),
+         "A sound that never ends goes on until sound 0, another sound or other music plays."),
     Kind("songFade", "Fade the music out", SOUND, _new(0xD8)),
 )  # fmt: skip
 _BY_ID = {kind.id: kind for kind in KINDS}
