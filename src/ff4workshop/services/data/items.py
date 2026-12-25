@@ -3,6 +3,7 @@
 from ff4workshop.model.data_refs import ITEM, DataRef
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services import records
+from ff4workshop.services.data import summons
 from ff4workshop.services.data.catalog import (
     ARMS,
     ARROWS,
@@ -60,7 +61,6 @@ _MENU_USES = {
     range(0xE4, 0xE5): "In the menu: shows a picture that the US game left out.",
     range(0xE5, 0xE6): "In the menu: leaves a cave.",
     range(0xE6, 0xE7): "In the menu: does what an unused item of the original did.",
-    range(0xE7, 0xEB): "In the menu: teaches Rydia a monster to call.",
 }
 FIRST_DESCRIBED, LAST_DESCRIBED = 0xCE, 0xF8
 
@@ -90,8 +90,21 @@ class Items:
                 forms, _USABLE_TABLE, index - FIRST_USABLE, "In a battle", note
             )
         else:
-            result[0] = self._with_note(result[0], self._menu_use(index))
+            if index in summons.ITEMS:
+                result.append(self._teaches(forms, index))
+            else:
+                result[0] = self._with_note(result[0], self._menu_use(index))
         return result
+
+    def _teaches(self, forms: Forms, index: int) -> Section:
+        def change(spell: int) -> None:
+            with forms.step("teaches"):
+                summons.teach(self._session, index, spell)
+
+        spells = tuple((i, self._catalog.spell(i)) for i in summons.CALLS)
+        entry = Entry("Teaches Rydia", CHOICE, lambda: summons.taught(self._session, index),
+                      change, spells)  # fmt: skip
+        return Section("In the menu", (entry,), "It is used up. The name does not change with it.")
 
     def _is_dummy(self, index: int) -> bool:
         return self._catalog.labels.item(index) == "Dummy"
@@ -288,6 +301,8 @@ class Items:
             places.append((_GEAR, index))
         if index < len(self._session.entries("weaponSpellPower")):
             places.append(("weaponSpellPower", index))
+        if index in summons.ITEMS:
+            places.append((summons.TABLE, index - summons.ITEMS.start))
         if FIRST_USABLE <= index <= LAST_USABLE:
             places.append((_USABLE_TABLE, index - FIRST_USABLE))
         shares = (

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 from ff4workshop.errors import WorkshopError
 from ff4workshop.project.document import SUFFIX
 from ff4workshop.services.export import export_patch, export_rom
+from ff4workshop.ui.autosave import offer
 from ff4workshop.ui.export_question import may_export
 from ff4workshop.ui.room import make_room
 
@@ -18,6 +19,8 @@ class ProjectFiles:
     """A part of MainWindow. It uses the window's session, state and view."""
 
     def open_last(self) -> None:
+        if offer(self, self.show_session):
+            return
         last = self.state.value("last", "", str)
         if last and Path(last).is_file():
             self.open_path(Path(last))
@@ -88,6 +91,7 @@ class ProjectFiles:
             self._problem(problem, error)
             return False
         self.view.canvas.setFocus()
+        self.autosave.save()
         self._update()
         return True
 

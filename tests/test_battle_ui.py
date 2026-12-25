@@ -117,3 +117,42 @@ def test_test_battle(window, monkeypatch):  # noqa: F811
     opened(window, DataRef(BATTLE, 222)).test.click()
     opened(window, DataRef(SOLO, 3)).test.click()
     assert started == [222, 241]
+
+
+def test_a_new_monster(window, monkeypatch):  # noqa: F811
+    asked = []
+    monkeypatch.setattr("ff4workshop.ui.data_window.make_room", lambda *_: asked.append(1))
+    session = window.view.maps.session
+    data = opened(window, DataRef(MONSTER, TRICKER))
+    assert not data.remove.isEnabled() and "original game" in data.remove.toolTip()
+    count = data.list.count()
+    data.add.click()
+    new = data.ref
+    assert new == DataRef(MONSTER, 224) and data.list.count() == count + 1 and asked
+    assert data.group.findText("New monsters") > 0
+    assert not data.restore.isEnabled() and "does not have" in data.restore.toolTip()
+    data.form.field("Name").setText("Impostor")
+    data.form.field("Name").editingFinished.emit()
+    choose(data.form.field("Looks like"), IMP)
+    battle = opened(window, DataRef(BATTLE, 4))
+    choose(battle.form.field("First monster"), 224)
+    data.refresh()
+    assert not data.remove.isEnabled() and "1 battle" in data.remove.toolTip()
+    session.undo()
+    data.refresh()
+    data.remove.click()
+    assert data.list.count() == count and not session.changed_tables()
+    assert data.group.findText("New monsters") < 0
+
+
+def test_a_picture_of_its_own(window):  # noqa: F811
+    data = opened(window, DataRef(MONSTER, IMP))
+    assert data.form.field("Looks like").currentData() >= 0
+    choose(data.form.field("Looks like"), -1)
+    assert data.form.field("Looks like").currentData() == -1
+    choose(data.form.field("Size"), 4)
+    choose(data.form.field("Colours"), -1)
+    data.picture.click()
+    assert window.pictures.window.isVisible()
+    data.restore.click()
+    assert not window.view.maps.session.changed_tables()

@@ -57,7 +57,6 @@ _STAY = (
     # The game finds a list by counting the ends of the ones before it.
     _original("Spells learned at a level", ("spellListLearned",), 0x7C8C0),
     _original("Spells known from the start", ("spellListInitial",), 0x7CA00),
-    _original("Monsters", ("monsterProperties",), 0x736C0),
     # The end of a script is where the next one begins, so there is nothing after the last.
     _original("Battles that run by themselves", ("autoBattleScript",), 0x9FE67),
 )
@@ -101,6 +100,7 @@ POOLS = (
     _original("World map entrances", ("worldTriggers",), 0xD0000),
     # Something unknown begins one byte after the last name.
     _original("Map names", ("mapTitle",), 0xA9AEF),
+    _original("Monsters", ("monsterProperties",), 0x736C0),
     _original("What monsters do and when", ("monsterScript", "monsterConditionScript"), 0x76700),
     _original("Monsters' attacks", ("monsterAction",), 0x77200),
     _original("Monsters' attacks on the moon", ("monsterActionMoon",), 0x73AC0),
@@ -121,6 +121,12 @@ def _part(table: str, bank: int, at: int, data: int, count: int, first: int = 0)
 def _moved(name: str, bank: int, data: int, *parts: Part, banks: int = 1) -> Pool:
     start = bank * BANK_SIZE
     return Pool(name, parts, start + banks * BANK_SIZE, start + data - 0x8000)
+
+
+def _within(name: str, bank: int, first: int, last: int, part: Part) -> Pool:
+    """A part of a bank."""
+    start = bank * BANK_SIZE - 0x8000
+    return Pool(name, (part,), start + last, start + first)
 
 
 def _single(name: str, bank: int, table: str, count: int, data: int, first: int = 0) -> Pool:
@@ -180,15 +186,24 @@ EXPANDED_POOLS = (
     # The game finds a name by counting from the first one, so there are no pointers.
     _moved("Map names", 0x35, 0x8000, Part("mapTitle")),
     # In one bank, because the code has one bank number for both lists of attacks.
+    # The conditions come first: at $8000 the code knows that new monsters share them.
     _moved(
         "What monsters do and when",
         0x38,
         0x8000,
-        Part("monsterScript"),
         Part("monsterConditionScript"),
+        Part("monsterScript"),
         Part("monsterAction"),
         Part("monsterActionMoon"),
     ),
+    _within(
+        "Monsters", 0x3E, 0x8200, 0xA000, _part("monsterProperties", 0x3E, 0x8000, 0x8000, 255)
+    ),
+    _within("Names of monsters", 0x3E, 0xA000, 0xA7F8, Part("monsterName")),
+    _within("GP of monsters", 0x3E, 0xA800, 0xA9FE, Part("monsterGP")),
+    _within("Experience for monsters", 0x3E, 0xAA00, 0xABFE, Part("monsterExperience")),
+    _within("What monsters leave", 0x3E, 0xAC00, 0xAE00, Part("monsterItems")),
+    _within("Speed of monsters", 0x3E, 0xAE00, 0xAF00, Part("monsterAgility")),
     # In one bank, although the code could have two. The number of a script times 2 has to fit
     # in a byte, and a script finds its pictures in 8 groups of 128.
     _moved(
@@ -224,6 +239,32 @@ EXPANDED_POOLS = (
 
 MOVED = tuple(pool for pool in POOLS if pool not in (_SOUND, *_STAY))
 """The original pools that are empty once the ROM is expanded."""
+
+
+MOVED_TABLES = ("monsterName", "monsterGP", "monsterExperience", "monsterItems", "monsterAgility")
+"""Tables of a fixed size that also have a new place there."""
+
+OWN_PICTURE = 72 * 32
+"""The most that one monster's picture needs: 6 by 12 pieces with 15 colours."""
+
+
+@dataclass(frozen=True)
+class PictureBank:
+    """Where monsters' own pictures are, as the records of the monsters have it."""
+
+    number: int
+    """Banks 0 to 4 are those of the original game."""
+    bank: int
+    first: int
+    count: int
+
+
+PICTURE_BANKS = (
+    PictureBank(5, 0x18, 0x8000, 14),
+    PictureBank(6, 0x19, 0x8000, 14),
+    PictureBank(7, 0x3E, 0xB000, 8),
+)
+"""The first two are where the map layouts were."""
 
 
 @dataclass(frozen=True)

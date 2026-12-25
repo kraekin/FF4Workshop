@@ -11,6 +11,7 @@ from ff4workshop.model.data_refs import (
     BATTLE,
     COMMAND,
     GROUP,
+    INN,
     ITEM,
     MEMBER,
     MONSTER,
@@ -25,9 +26,10 @@ from ff4workshop.services.data.battle_books import BattleBooks
 from ff4workshop.services.data.catalog import LAST_ATTACK, SPELLS, Catalog
 from ff4workshop.services.data.magic import MagicLists
 from ff4workshop.services.data.members import MEMBERS, Members
-from ff4workshop.services.data.monsters import COUNTERS, TURN
 from ff4workshop.services.data.shops import SHOPS, Shops
+from ff4workshop.services.data.summons import ITEMS, taught
 from ff4workshop.services.events import Events
+from ff4workshop.services.monster_numbers import monster_numbers, own_part, step_lists
 from ff4workshop.services.use import Use
 
 _SOURCES = (
@@ -40,19 +42,18 @@ _SOURCES = (
     "weaponArmorProperties", "spellListInitial", "spellListLearned", "classSpellLists",
     "itemRules", "battleProperties", "battleGroup", "battleGroupWorld", "mapBattle", "worldBattle",
     "mapBattleProbability", "worldBattleProbability", "monsterLists", "autoBattle", "soloBattle",
-    "soloBattleMember",
+    "soloBattleMember", "summonItems",
 )  # fmt: skip
 _GEAR_PLACES = (0, 1, 2, 3, 5)
 """The items in a record of starting gear. The others are numbers of arrows."""
 _JOIN_COMMAND = 0xE7
-_TEACHES = range(0xE7, 0xEB)
-_SPELL_OF_ITEM = 0xB6
 _SHOPS, _CHESTS, _EVENTS, _START, _MONSTERS, _ASKS = (
     "Sold in", "In chests", "Given or taken by events", "Equipped from the start",
     "Monsters have it", "Asked for by events",
 )  # fmt: skip
 _LEARNS, _TAUGHT, _CASTS, _USED_BY = "Learned by", "Taught by", "Cast by", "Used by monsters"
 _HAS, _OPENS, _JOINS = "Commands of", "Opened by", "Joins in"
+_ASLEEP = "Nights at this price"
 _BATTLES, _RANDOM, _STORY, _SPECIAL, _MAPS = (
     "In these battles", "Random battles", "In events and chests", "Special rules", "On these maps",
 )  # fmt: skip
@@ -63,6 +64,7 @@ _GROUPS = {
     COMMAND: (_HAS,),
     SHOP: (_OPENS,),
     MEMBER: (_JOINS,),
+    INN: (_ASLEEP,),
     MONSTER: (_BATTLES,),
     BATTLE: (_RANDOM, _STORY, _SPECIAL),
 }
@@ -120,9 +122,9 @@ class DataUses:
             self._add_cast(
                 weapons[item][3], Use(self._catalog.item(item), data=DataRef(ITEM, item))
             )
-        for item in _TEACHES:
+        for item in ITEMS:
             use = Use(self._catalog.item(item), data=DataRef(ITEM, item))
-            self._add(SPELL, item - _SPELL_OF_ITEM, _TAUGHT, use)
+            self._add(SPELL, taught(self._session, item), _TAUGHT, use)
         self._add_monsters()
         self._add_places()
 
@@ -154,25 +156,20 @@ class DataUses:
         """What monsters carry and do, and the battles they are in."""
         records = self._session.entries("monsterProperties")
         items = self._session.entries("monsterItems")
-        scripts = self._session.entries("monsterScript")
         actions = [self._attacks(table) for table in ("monsterAction", "monsterActionMoon")]
-        monsters, places = self._fights.monsters, self._fights.places
-        for monster in range(len(records)):
+        places = self._fights.places
+        for monster in monster_numbers(self._session):
             record = unpack_monster(records[monster])
             use = Use(self._catalog.monster(monster), data=DataRef(MONSTER, monster))
-            carried = items[record[7] & 0x3F]
+            first = own_part(self._session, "monsterItems", monster).start
+            carried = items[first + (record[7] & 0x3F)]
             # Without a chance to drop anything, the first one can still be stolen.
             for item in set(carried if record[7] >> 6 else carried[:1]) - {0}:
                 self._add(ITEM, item, _MONSTERS, use)
-            for what in (TURN, COUNTERS):
-                script = monsters.script(monster, what)
-                if script is None or script >= len(scripts):
-                    continue
-                # Pairs of a condition and an action.
-                for number in scripts[script][1:-1:2]:
-                    for moon in places.lists(monster):
-                        for attack in actions[moon].get(number, ()):
-                            self._add_cast(attack, use, _USED_BY)
+            for number in step_lists(self._session, monster):
+                for moon in places.lists(monster):
+                    for attack in actions[moon].get(number, ()):
+                        self._add_cast(attack, use, _USED_BY)
             for battle in places.battles_of(monster):
                 self._add(MONSTER, monster, _BATTLES, self._battle_use(battle))
         for kind in (AUTO, SOLO):
@@ -231,6 +228,8 @@ class DataUses:
                 self._add(ITEM, data[1], _ASKS, use)
             elif command.key == "shop":
                 self._add(SHOP, data[1], _OPENS, use)
+            elif command.key == "inn":
+                self._add(INN, data[1], _ASLEEP, use)
             elif command.key == "spell":
                 self._add(SPELL, data[2], _TAUGHT, use)
             elif command.key == "characterParty" and data[0] == _JOIN_COMMAND:

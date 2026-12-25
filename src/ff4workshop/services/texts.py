@@ -7,6 +7,7 @@ from ff4workshop.errors import DataError
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.export import PoolUse, room_for
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.monster_numbers import monster_numbers
 from ff4workshop.services.plain_texts import (
     LOGO_LETTER,
     MenuLabels,
@@ -112,8 +113,10 @@ class Texts:
                 continue
             entries = self.session.entries(table)
             # The last lines belong to a map number that does not exist.
-            count = self.maps.count if table == MAP_LINES else len(entries)
-            for index in range(count):
+            numbers = range(self.maps.count if table == MAP_LINES else len(entries))
+            if table == "monsterName":
+                numbers = monster_numbers(self.session)
+            for index in numbers:
                 if table == MAP_LINES:
                     lines = split_strings(self.codec(table), entries[index])
                     result += [TextRef(table, index, line) for line in range(len(lines))]

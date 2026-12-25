@@ -334,6 +334,16 @@ and compares it with the editor.
   `$1727`). `$00:9CB7` boards one on the same tile. (Simulator)
 - Switch 10 makes the Enterprise stand lava, 57 the Falcon. 48 opens the passage. (Code)
 
+**Speed.** `$AC` is one of four speeds: 0 on foot, 1 chocobo, hovercraft, ship and the fast steps of
+scenes, 2 black chocobo, 3 airships. (Code)
+- Pixels for each frame are at `0x02AF4` (1, 2, 4, 8). A step is over when the place on the tile and
+  a mask give 0. The masks are at `0x02AF0`, with a copy for scenes at `0x062C7`, and have to fit.
+- With 2 pixels on foot, a tile takes 8 frames and not 16, in towns and outside. (Simulator)
+  4 on maps with rooms is not proven, so the editor does not offer it.
+
+**Battles outside:** the lowest three bits of a tile's second byte choose one of the six backgrounds at
+`0x00A91`. (Simulator)
+
 **Events**
 - **An event cannot show text or start a battle on a world map.** After a battle the game
   always loads a room (`$00:8452`, which sets the screen mode for rooms). The window for
@@ -534,6 +544,11 @@ code at `$03:EEF1` to `$03:F009` with new growth and new spells.
 monster drops for certain. Drops happen in 5, 25 or 100 of 100 cases, and the item is one of
 four, in about 50, 31, 17 and 1.5 of 100.
 
+**Items that teach** (`$E7` to `$EA`): the code at `0x0A88D` subtracts `$B6` from the item to get the
+spell. If the editor changes one, the code calls a routine in the filler at `0x0FF35`. (Simulator)
+
+**Inns:** event command `$DC` has the number of one of nine prices at `0x06A83`, 2 bytes each.
+
 **Growth:** from level 70 on, HP, MP and experience stay as in the record of level 69, and the
 abilities come from one of 8 bytes by chance.
 
@@ -572,6 +587,21 @@ of conditions and a list of steps. The first pair whose conditions are all true 
   for it. (Played, and run in the simulator)
 - With two spells in one turn, only the last is used. After Fight, spells are ignored. (Simulator)
 - One stray byte `$7D` follows the last script, at `0x7651F`.
+
+**New monsters** (only in the expanded ROM). Proven by running the game's own code for loading a
+battle, turns, stealing, winning, names and pictures (`tests/test_new_monsters.py`,
+`tests/test_monster_checks_game.py`).
+- Numbers 224 to 254 are free, and 255 means nobody. The records of pictures (`0x7CA00`) are already
+  there for them. Values, names, GP, experience, items and speeds move to bank `$3E`.
+- The other lists are nearly full for the original 224. So for a monster from 224 on, 64 is added to
+  its numbers of items and speed, and 255 to those of scripts and lists of steps. Lists of
+  conditions, the conditions, their HP and the sets of attack and defense are shared by all.
+- `GetScriptPtr` (`$03:8443`) finds a list by counting the ends before it. The number of the monster
+  is in `$BB` while a battle loads. For what is stolen it comes from `$29B5` and `$29AD` by the target
+  in `$CF`, and after winning from `$358B`.
+- Own pictures use the three numbers of banks that the original does not have: 5, 6 and 7 are banks
+  `$18`, `$19` and `$3E` (`$02:9016`). There is room for 36, each up to 72 tiles with 15 colours.
+- The colours of a boss come from `monsterBossProperties`, not from the record of its picture.
 
 ## Battles
 - `0x70000`, 512 records of 8. Byte 0: `$E0` in eggs, `$10` dies like a boss, `$08` attack from

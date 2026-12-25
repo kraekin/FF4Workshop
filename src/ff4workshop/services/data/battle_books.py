@@ -1,5 +1,6 @@
 """What the windows for monsters and battles list."""
 
+from ff4workshop.errors import DataError
 from ff4workshop.model.data_refs import AUTO, BATTLE, GROUP, MONSTER, SOLO, WORLD_GROUP, DataRef
 from ff4workshop.services.battle_places import BattlePlaces
 from ff4workshop.services.data.acts import Acts
@@ -11,13 +12,17 @@ from ff4workshop.services.data.encounters import Encounters
 from ff4workshop.services.data.formation import Formations
 from ff4workshop.services.data.forms import Section
 from ff4workshop.services.data.items import Items
+from ff4workshop.services.data.looks import MonsterLooks
 from ff4workshop.services.data.monsters import COUNTERS, TURN, Monsters
+from ff4workshop.services.data.new_monsters import NewMonsters
 from ff4workshop.services.data.scripts import MonsterScripts
 from ff4workshop.services.data.when import When
 from ff4workshop.services.events import Events
+from ff4workshop.services.monster_numbers import is_new
 from ff4workshop.services.monster_pictures import MonsterPictures
 
 KINDS = (MONSTER, BATTLE, GROUP, WORLD_GROUP, AUTO, SOLO)
+NEW = "New monsters"
 USUAL, MOON, BOTH, NOWHERE = (
     "With the usual attacks", "With the moon's attacks", "With both", "In no battle",
 )  # fmt: skip
@@ -50,8 +55,23 @@ class BattleBooks:
         )  # fmt: skip
         self.pictures = MonsterPictures(session)
         self.formations = Formations(session, self.pictures)
+        self.looks = MonsterLooks(
+            catalog, self.formations, self.places.battles_of, self._pictures_in_scripts
+        )
+        self.new = NewMonsters(
+            catalog, self.monsters, self.behaviours, self.looks, self.places.battles_of
+        )
         self.battles = Battles(catalog, self.formations, self.behaviours)
         self.encounters = Encounters(catalog, self.battles, self.places)
+
+    def _pictures_in_scripts(self) -> set[int]:
+        found = set()
+        for steps in self.scripts.steps():
+            try:
+                found |= self.behaviours.acts.pictures(steps[:-1])
+            except DataError:
+                continue
+        return found
 
     # Lists
 
@@ -82,6 +102,8 @@ class BattleBooks:
         return self._catalog.monster(ref.index)
 
     def _monster_group(self, monster: int) -> str:
+        if is_new(monster):
+            return NEW
         if not self.places.battles_of(monster):
             return NOWHERE
         lists = self.places.lists(monster)
@@ -96,9 +118,11 @@ class BattleBooks:
 
     def sections(self, ref: DataRef) -> list[Section]:
         if ref.kind == MONSTER:
-            picture = Section("Picture", shape="picture", data=self.pictures.get(ref.index))
-            first, *others = self.monsters.sections(ref.index)
-            return [picture, first, *others, *self.behaviours.sections(ref.index)]
+            return [
+                self.looks.section(ref.index),
+                *self.monsters.sections(ref.index),
+                *self.behaviours.sections(ref.index),
+            ]
         if ref.kind == BATTLE:
             return self.battles.sections(ref.index)
         if ref.kind == AUTO:
@@ -124,14 +148,26 @@ class BattleBooks:
 
     def is_changed(self, ref: DataRef) -> bool:
         if ref.kind == MONSTER:
-            return self.monsters.is_changed(ref.index) or self.behaviours.differs(ref.index)
+            return (
+                self.monsters.is_changed(ref.index)
+                or self.looks.is_changed(ref.index)
+                or self.behaviours.differs(ref.index)
+            )
         if ref.kind == BATTLE:
             return self.battles.is_changed(ref.index)
         return self.encounters.is_changed(ref)
 
+    @staticmethod
+    def is_original(ref: DataRef) -> bool:
+        """False for a monster that the original game does not have."""
+        return ref.kind != MONSTER or not is_new(ref.index)
+
     def restore(self, ref: DataRef) -> None:
+        if not self.is_original(ref):
+            raise DataError("The original game does not have this monster")
         with self._session.step("Restore the original", ref):
             if ref.kind == MONSTER:
+                self.looks.restore(ref.index)
                 self.monsters.restore(ref.index)
                 self.behaviours.restore(ref.index)
                 self._session.join("monsterProperties")

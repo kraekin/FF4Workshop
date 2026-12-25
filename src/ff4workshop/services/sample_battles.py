@@ -18,6 +18,18 @@ class BattleEdits:
         counts = [count for _, count in wanted] + [0] * rest
         self._fights.battles.set_monsters(battle, kinds, counts)
 
+    def new(self, like: int) -> None:
+        """Add a monster that begins as a copy of another one. The first has number 224."""
+        self._fights.new.add(like)
+
+    def own(self, monster: int, size: int | None = None) -> None:
+        """Give a monster a picture and colours of its own, and maybe another size."""
+        looks = self._fights.looks
+        looks.give_own_picture(monster)
+        looks.give_own_colours(monster)
+        if size is not None:
+            looks.resize(monster, size)
+
     def place(self, battle: int, slot: int, column: int, row: int) -> None:
         self._fights.formations.move(battle, slot, column, row)
 

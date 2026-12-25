@@ -25,6 +25,7 @@ from ff4workshop.services.data.scripts import (
     check,
 )  # fmt: skip
 from ff4workshop.services.data.when import When
+from ff4workshop.services.monster_numbers import is_new
 
 _TITLES = {TURN: "What it does in its turn", COUNTERS: "What it does when it is attacked"}
 _MOON_TITLE = " (on the moon's maps)"
@@ -76,7 +77,7 @@ class Behaviours:
         number, users = self.monsters.script(monster, what), self.users()
         if number is not None and len(users[number]) == 1:
             return number
-        free = self.scripts.free_script()
+        free = self.scripts.free_script(new=is_new(monster))
         self.scripts.copy(number, free)
         self.monsters.set_script(monster, what, free)
         return free
@@ -94,6 +95,9 @@ class Behaviours:
                 if other == _OWN:
                     self.own(monster, TURN)
                     return
+                if is_new(monster) != is_new(other):
+                    self.do_the_same(monster, other)
+                    return
                 for what in (TURN, COUNTERS):
                     number = self.monsters.script(other, what)
                     before = set() if number is None else self.scripts.needed(number)
@@ -106,6 +110,19 @@ class Behaviours:
                  *(pair for pair in self.catalog.monsters() if pair[0] != monster))  # fmt: skip
         return Entry("Does the same as", CHOICE, now, change, names,
                      tip="Changing the script below gives it its own again")  # fmt: skip
+
+    def do_the_same(self, monster: int, other: int) -> None:
+        """Give a monster its own copy of what another one does."""
+        for what in (TURN, COUNTERS):
+            if (source := self.monsters.script(other, what)) is None:
+                self.monsters.set_script(monster, what, None)
+                continue
+            users, number = self.users(), self.monsters.script(monster, what)
+            if number is None or len(users[number]) > 1:
+                number = self.scripts.free_script(new=is_new(monster))
+                self.monsters.set_script(monster, what, number)
+            self.scripts.do_the_same(number, source)
+        self.scripts.tidy()
 
     def _list(self, forms: Forms, monster: int) -> Entry:
         found = self.places.found_lists(monster)

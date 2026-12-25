@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QRadioButton,
+    QScrollArea,
     QStyle,
     QToolButton,
     QVBoxLayout,
@@ -21,7 +22,7 @@ from ff4workshop.project.session import Session
 from ff4workshop.services.export import PoolUse, fits, space_report
 from ff4workshop.ui.kit import XL, L, M, S, mark, set_margins
 
-_INDENT = 24
+_WIDTH, _INDENT = 600, 24
 """Lines a hint up with the text of the radio button above it."""
 
 
@@ -73,13 +74,14 @@ class RoomDialog(QDialog):
             sizes.addWidget(hint)
         layout.addLayout(sizes)
 
-        self._meters = QWidget()
-        layout.addWidget(self._meters)
-        layout.addStretch(1)
+        self._meters = QScrollArea(widgetResizable=True)
+        self._meters.setFrameShape(QScrollArea.Shape.NoFrame)
+        self._meters.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        layout.addWidget(self._meters, 1)
         close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         close.rejected.connect(self.reject)
         layout.addWidget(close)
-        self.setMinimumWidth(560)
+        self.setMinimumSize(_WIDTH, 400)
         self._refresh()
         self.expanded.toggled.connect(self._choose)
 
@@ -100,19 +102,29 @@ class RoomDialog(QDialog):
         meters = QWidget()
         grid = QGridLayout(meters)
         set_margins(grid, 0, M)
+        grid.setContentsMargins(0, 0, L, 0)
         grid.setHorizontalSpacing(L)
         grid.setColumnStretch(1, 1)
-        for row, use in enumerate(space_report(self._session)):
-            bar = QProgressBar(maximum=use.size, value=min(use.used, use.size), textVisible=False)
+        # What does not fit comes first.
+        uses = sorted(space_report(self._session), key=lambda use: use.free >= 0)
+        for row, use in enumerate(uses):
+            # Something that only the larger ROM has room for shows a full bar.
+            size = max(1, use.size)
+            bar = QProgressBar(maximum=size, value=min(use.used, size), textVisible=False)
             bar.setToolTip(f"{use.used:,} of {use.size:,} bytes used")
             free = mark(QLabel(left_over(use)), role="hint" if use.free >= 0 else "error")
             grid.addWidget(QLabel(use.name), row, 0)
             grid.addWidget(bar, row, 1)
             grid.addWidget(free, row, 2)
-        self.layout().replaceWidget(self._meters, meters)
-        self._meters.deleteLater()
-        self._meters = meters
-        self.adjustSize()
+        self._meters.setWidget(meters)
+        width = max(_WIDTH, meters.sizeHint().width() + 2 * XL + 2 * L)
+        room = self.screen().availableGeometry().height() * 0.8
+        self.resize(width, round(min(room, self._height(meters))))
+
+    def _height(self, meters: QWidget) -> int:
+        """What it takes to show everything without scrolling."""
+        rest = self.layout().sizeHint().height() - self._meters.sizeHint().height()
+        return rest + meters.sizeHint().height()
 
 
 def make_room(parent: QWidget, session: Session) -> bool:

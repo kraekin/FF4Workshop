@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from ff4workshop.errors import DataError, ProjectError
-from ff4workshop.model.entries import Entries, split
+from ff4workshop.model.entries import Entries, split, with_more
 from ff4workshop.project.document import Project
 from ff4workshop.rom.image import RomImage
 from ff4workshop.schema.tables import Schema, Table, load_schema
@@ -41,7 +41,7 @@ class Session:
         self._apply(project.edits)
         self.expanded = project.expanded
         """True if the ROM will have 2 MB. Change it with set_expanded."""
-        self._saved = self._state()
+        self._saved: tuple | None = self._state()
 
     @classmethod
     def new(cls, rom: RomImage, name: str) -> "Session":
@@ -68,7 +68,10 @@ class Session:
         table = self.table(key)
         if table.key not in self._original:
             if table.blank is None:
-                self._original[table.key] = split(self.rom.data, table)
+                found = split(self.rom.data, table)
+                if table.more:
+                    found = with_more(found, table.more.count, table.more.blank)
+                self._original[table.key] = found
             else:
                 blocks = (table.blank,) * table.count
                 self._original[table.key] = Entries(blocks, tuple(range(table.count)))
@@ -188,6 +191,10 @@ class Session:
         self.project.expanded = self.expanded
         self.project.save(path)
         self._saved = edits, self.expanded
+
+    def forget_saved(self) -> None:
+        """The project has changes that are not in the user's file."""
+        self._saved = None
 
     def edits(self) -> dict[str, Any]:
         """Describe every difference from the original ROM."""

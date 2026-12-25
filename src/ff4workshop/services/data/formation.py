@@ -4,13 +4,14 @@ The game does not work out by itself how the cursor goes from one monster to the
 the pictures share the memory. Both are stored for each battle, and here they are found.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 
 from ff4workshop.errors import DataError
 from ff4workshop.project.session import Session
 from ff4workshop.services.data.forms import SharedSets
-from ff4workshop.services.monster_pictures import MonsterPictures
+from ff4workshop.services.monster_numbers import is_new
+from ff4workshop.services.monster_pictures import BossPlace, Looks, MonsterPictures
 
 TABLE = "battleProperties"
 NOBODY = 0xFF
@@ -165,9 +166,22 @@ class Formations:
         number = self._places.choose(now[_PLACES], places)
         record = record[:_PLACES] + bytes((number,)) + record[_PLACES + 1 :]
         self._store(battle, record[:_CURSOR] + now[_CURSOR:])
-        paths = self._paths(self._of(record, places))
-        cursor = self._cursors.choose(now[_CURSOR], paths)
+        if self._as_original(battle, record, places):
+            # The original paths of the cursor are better than those that are found here.
+            home = self._session.original(TABLE)[battle][_CURSOR]
+            cursor = self._cursors.choose(now[_CURSOR], self._cursors.original(home), home)
+        else:
+            cursor = self._cursors.choose(now[_CURSOR], self._paths(self._of(record, places)))
         self._store(battle, record[:_CURSOR] + bytes((cursor,)))
+
+    def _as_original(self, battle: int, record: bytes, places: bytes) -> bool:
+        """Whether the same monsters are at the same places, and as large, as at first."""
+        first = self._session.original(TABLE)[battle]
+        return (
+            record[_MONSTERS:_PLACES] == first[_MONSTERS:_PLACES]
+            and places == self._places.original(first[_PLACES])
+            and all(self._looks_as_before(m) for m in record[_MONSTERS:_COUNTS] if m != NOBODY)
+        )
 
     def _store(self, battle: int, record: bytes) -> None:
         if record != self._record(battle):
@@ -185,14 +199,76 @@ class Formations:
     def layout(self, monsters: Sequence[int], now: int) -> int | None:
         """A way to share the memory for three monsters. None if they need too much."""
         known = self._first.get(tuple(monsters))
-        if known is not None:
+        same = all(self._looks_as_before(m) for m in monsters if m != NOBODY)
+        if known is not None and same:
             return known
-        for first, layout in self._first.items():
+        for first, layout in self._first.items() if same else ():
             # A battle of the original game with some of its monsters taken away.
             if all(a in (b, NOBODY) for a, b in zip(monsters, first, strict=True)):
                 return layout
         order = (now, *(i for i in _ORDER if i != now))
         return next((i for i in order if i < len(_LAYOUTS) and self._fits(monsters, i)), None)
+
+    def _looks_as_before(self, monster: int) -> bool:
+        """Whether a monster has the size and the kind of picture of the original game."""
+        if is_new(monster):
+            return False
+        return self.size_of(monster) == self.size_of(monster, original=True)
+
+    def size_of(self, monster: int, *, original: bool = False) -> tuple[Looks, BossPlace | None]:
+        """Everything about a picture that matters for the places in a battle."""
+        looks = self.pictures.looks(monster, original=original)
+        if looks.boss is None:
+            return looks, None
+        place = self.pictures.boss_place(looks.boss, original=original)
+        # Other bosses can look the same, only in other colours.
+        return replace(looks, boss=0), place
+
+    def _inside(self, record: bytes, places: bytes) -> bytes:
+        """The places, but nobody outside of their side."""
+        result = bytearray(places)
+        for one in self._of(record, places):
+            if not one.fixed:
+                column, row = self.limits(one.monster)
+                result[one.slot] = (min(one.column, column) - FIRST_COLUMN) << 4 | min(one.row, row)
+        return bytes(result)
+
+    def untouched(self, battles: Iterable[int]) -> dict[int, bool]:
+        """Whether the user left the places in each battle alone. Ask before a picture changes."""
+        result = {}
+        for battle in battles:
+            record, first = self._record(battle), self._session.original(TABLE)[battle]
+            home = self._places.original(first[_PLACES])
+            result[battle] = record[_MONSTERS:_PLACES] == first[_MONSTERS:_PLACES] and (
+                self._places.value(record[_PLACES]) in (home, self._inside(record, home))
+            )
+        return result
+
+    def refit(self, battles: dict[int, bool]) -> None:
+        """Arrange battles again after one of their monsters got another picture."""
+        for battle, untouched in battles.items():
+            record = self._record(battle)
+            monsters = record[_MONSTERS:_COUNTS]
+            layout = self.layout(monsters, record[_FLAGS] & _LAYOUT)
+            if layout is None:
+                raise DataError(
+                    f"This picture does not fit into the memory with the others of battle {battle}"
+                )
+            record = self._with_kind(record, monsters, layout)
+            places = self._places.value(record[_PLACES])
+            if untouched:
+                places = self._places.original(self._session.original(TABLE)[battle][_PLACES])
+            if not self._as_original(battle, record, places):
+                places = self._inside(record, places)
+            self._put(battle, record, places)
+
+    def _with_kind(self, record: bytes, monsters: Sequence[int], layout: int) -> bytes:
+        """A record with how the memory is shared, and whether characters are needed."""
+        new = bytearray(record)
+        new[_FLAGS] = record[_FLAGS] & ~_LAYOUT | layout
+        people = any(self.pictures.looks(m).character is not None for m in monsters if m != NOBODY)
+        new[_MORE] = record[_MORE] & ~_CHARACTER_FLAG | (_CHARACTER_FLAG if people else 0)
+        return bytes(new)
 
     def _fits(self, monsters: Sequence[int], layout: int) -> bool:
         places = _LAYOUTS[layout]
@@ -218,13 +294,10 @@ class Formations:
         layout = self.layout(monsters, record[_FLAGS] & _LAYOUT)
         if layout is None:
             raise DataError(TOO_BIG)
-        new = bytearray(record)
-        new[_FLAGS] = record[_FLAGS] & ~_LAYOUT | layout
+        new = bytearray(self._with_kind(record, monsters, layout))
         new[_MONSTERS:_COUNTS] = bytes(monsters)
         packed = sum(count << (6 - 2 * kind) for kind, count in enumerate(counts))
         new[_COUNTS] = packed | record[_COUNTS] & 3
-        people = any(self.pictures.looks(m).character is not None for m in monsters if m != NOBODY)
-        new[_MORE] = record[_MORE] & ~_CHARACTER_FLAG | (_CHARACTER_FLAG if people else 0)
         before = {kind: [one.slot for one in old if one.kind == kind] for kind in range(KINDS)}
         order = [
             before[one.kind].pop(0) if before[one.kind] else None

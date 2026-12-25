@@ -10,7 +10,7 @@ that is on both kinds of maps has two lists of steps for a number.
 """
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ff4workshop.errors import DataError
 from ff4workshop.project.session import Session
@@ -59,6 +59,8 @@ class MonsterScripts:
         """The monsters that use each script."""
         self._lists = lists
         """Which tables of steps a monster uses."""
+        self._first_new = len(session.entries(_SCRIPTS)) // 2
+        """The scripts and steps of new monsters are in the second half."""
         self._when = SharedSets(session, _WHEN, self._when_numbers, fixed=1)
         self._conditions = SharedSets(session, _CONDITIONS, self._condition_numbers, fixed=1)
         self._amounts = SharedSets(session, _AMOUNTS, self._amount_numbers)
@@ -76,8 +78,12 @@ class MonsterScripts:
         return result
 
     def _pairs(self, script: int, source=None) -> list[tuple[int, int]]:
-        data = (source or self._session.entries)(_SCRIPTS)[script]
-        return [(data[i], data[i + 1]) for i in range(0, len(data) - 1, 2)]
+        data, first = (source or self._session.entries)(_SCRIPTS)[script], self._first(script)
+        return [(data[i], first + data[i + 1]) for i in range(0, len(data) - 1, 2)]
+
+    def _first(self, script: int) -> int:
+        """Where the numbers of steps in a script begin to count."""
+        return self._first_new if script >= self._first_new else 0
 
     @staticmethod
     def _condition(number: int, source) -> Condition:
@@ -130,14 +136,31 @@ class MonsterScripts:
 
     # Writing
 
-    def free_script(self) -> int:
-        used = set(self._users())
-        count = len(self._session.entries(_SCRIPTS))
+    def free_script(self, *, new: bool = False) -> int:
+        """A script that nothing uses. New monsters have some for themselves."""
+        used, first = set(self._users()), self._first_new if new else 0
         # Number 0 means that a monster has no script for when it is attacked.
-        free = next((i for i in range(1, count) if i not in used), None)
+        numbers = range(first + 1, first + self._first_new)
+        free = next((i for i in numbers if i not in used), None)
         if free is None:
-            raise DataError(_FULL.format(count, "scripts"))
+            raise DataError(_FULL.format(self._first_new, "scripts"))
         return free
+
+    def do_the_same(self, script: int, other: int) -> None:
+        """Let a script do what one does that new monsters or old ones cannot share."""
+        before, needed = self.needed(other), self.needed(script)
+        known = min(before or needed)
+        cases = [replace(c, number=None, when=None) for c in self.cases(other, known)]
+        steps = [
+            {
+                moon: self._session.entries(ACTIONS[moon if moon in before else known])[number]
+                for moon in needed
+            }
+            for _, number in self._pairs(other)
+        ]
+        self._write(script, [])
+        self._store(script, cases, steps)
+        self._check_room()
 
     def copy(self, script: int | None, to: int) -> None:
         """Let a script do the same as another one, with the same numbers. None is no case."""
@@ -202,13 +225,15 @@ class MonsterScripts:
         # number that is still needed is given away.
         old, done = self._pairs(script), []
         for case, wanted in zip(cases, steps, strict=True):
-            done.append((self._choose_when(case, back), self._choose_steps(wanted, case, back)))
+            when = self._choose_when(case, back)
+            done.append((when, self._choose_steps(script, wanted, case, back)))
             self._write(script, [*done, *old])
         self._write(script, done)
         self.tidy()
 
     def _write(self, script: int, pairs: list[tuple[int, int]]) -> None:
-        data = b"".join(map(bytes, pairs)) + bytes((END,))
+        first = self._first(script)
+        data = b"".join(bytes((when, number - first)) for when, number in pairs) + bytes((END,))
         if data != self._session.entries(_SCRIPTS)[script]:
             self._session.set_entry(_SCRIPTS, script, data)
 
@@ -245,7 +270,7 @@ class MonsterScripts:
             data = data[:3] + bytes((self._amounts.choose(amount, wanted, its_home),))
         return self._conditions.choose(now, data, home)
 
-    def _choose_steps(self, wanted: dict[bool, bytes], case: Case, back: bool) -> int:
+    def _choose_steps(self, script: int, wanted: dict[bool, bytes], case: Case, back: bool) -> int:
         """A number that has the wanted steps in every table, or can get them."""
         used, now = self._step_numbers(), case.number
         tables = {moon: self._session.entries(ACTIONS[moon]) for moon in wanted}
@@ -259,7 +284,8 @@ class MonsterScripts:
                 for moon, steps in wanted.items()
             )
 
-        numbers = range(len(self._session.entries(ACTIONS[False])))
+        first = self._first(script)
+        numbers = range(first, first + self._first_new)
         found = [number for number in numbers if ready(number)]
         if now is not None and (ready(now) or free(now, 0 if back else 1)):
             number = now

@@ -9702,6 +9702,77 @@
     "type": "data"
    }
   },
+  "worldBattleBackgrounds": {
+   "name": "Battle Backgrounds Of World Tiles",
+   "kind": "array",
+   "offset": "0x000A91",
+   "length": 6,
+   "count": 6,
+   "item_length": 1,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "background": {
+      "type": "property",
+      "name": "Background",
+      "begin": 0,
+      "mask": 255
+     }
+    }
+   }
+  },
+  "innPrices": {
+   "name": "Prices Of Inns",
+   "kind": "array",
+   "offset": "0x006A83",
+   "length": 18,
+   "count": 9,
+   "item_length": 2,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "price": {
+      "type": "property",
+      "name": "Price",
+      "begin": 0,
+      "mask": 65535
+     }
+    }
+   }
+  },
+  "walkingMasks": {
+   "name": "Rest Of A Step",
+   "kind": "array",
+   "offset": "0x002AF0",
+   "length": 4,
+   "count": 4,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "walkingSteps": {
+   "name": "Pixels Of A Step",
+   "kind": "array",
+   "offset": "0x002AF4",
+   "length": 4,
+   "count": 4,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "sceneMasks": {
+   "name": "Rest Of A Step In Scenes",
+   "kind": "array",
+   "offset": "0x0062C7",
+   "length": 4,
+   "count": 4,
+   "item_length": 1,
+   "layout": {
+    "type": "data"
+   }
+  },
   "autoBattleScript": {
    "name": "Scripts Of Battles That Run By Themselves",
    "kind": "array",

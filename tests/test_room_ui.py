@@ -7,8 +7,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtWidgets import QDialog, QFileDialog, QLabel, QMessageBox, QProgressBar
 
-from ff4workshop.rom.space import EXPANDED_POOLS, EXPANDED_SIZE, POOLS
-from ff4workshop.services.export import fits
+from ff4workshop.rom.space import EXPANDED_SIZE, POOLS
+from ff4workshop.services.export import fits, space_report
 from ff4workshop.services.painting import LAYER2
 from ff4workshop.ui import room as room_module
 from ff4workshop.ui import tester as tester_module
@@ -68,7 +68,8 @@ def test_the_dialog_shows_every_part_and_changes_the_size(window):
     assert len(dialog._meters.findChildren(QProgressBar)) == len(POOLS)
     dialog.expanded.click()
     assert window.session.expanded and window.session.is_dirty
-    assert len(dialog._meters.findChildren(QProgressBar)) == len(EXPANDED_POOLS)
+    bars = dialog._meters.findChildren(QProgressBar)
+    assert len(bars) == len(space_report(window.session, True))
     dialog.original.click()
     assert not window.session.expanded
 

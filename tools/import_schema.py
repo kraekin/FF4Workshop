@@ -108,6 +108,14 @@ ADDED = {
     "worldSongs": ("Music Of The Worlds", 0x00B71, 1, 3, None),
     "vehicleSongs": ("Music Of Vehicles", 0x00B74, 1, 7, None),
     "battleSongs": ("Music Of Battles", 0x9FF0C, 1, 3, None),
+    # Read right after the battle background in GetWorldBattle, by the tile's lowest three bits.
+    "worldBattleBackgrounds": ("Battle Backgrounds Of World Tiles", 0x00A91, 1, 6, None),
+    "innPrices": ("Prices Of Inns", 0x06A83, 2, 9, None),
+    # Pixels for each frame, and the pixels of a tile that are left to go, by speed. The scenes
+    # have their own copy of the second list.
+    "walkingMasks": ("Rest Of A Step", 0x02AF0, 1, 4, None),
+    "walkingSteps": ("Pixels Of A Step", 0x02AF4, 1, 4, None),
+    "sceneMasks": ("Rest Of A Step In Scenes", 0x062C7, 1, 4, None),
 }
 
 
@@ -117,6 +125,8 @@ def field(name: str, begin: int, mask: int, **more) -> dict:
 
 # How the entries of the tables above are laid out, where that matters.
 LAYOUTS = {
+    "innPrices": {"price": field("Price", 0, 0xFFFF)},
+    "worldBattleBackgrounds": {"background": field("Background", 0, 0xFF)},
     "shopTypes": {
         "type": field("Type", 0, 0xFF, stringTable={"0": "Weapons", "1": "Armor", "2": "Items"})
     },

@@ -23,10 +23,15 @@
 ; $35   Map names                           none      $8000
 ; $36   Event scripts 256 and up            $24:8200  $8000
 ; $37   Event trigger scripts               $8000     $8200
+; $38   What monsters do                    none      $8000, conditions first
 ; $39   Battle animations: scripts            $8000     $8900
 ;       their pictures                      $8100     after the scripts
 ; $3A   Songs, four banks                   $8000     $8340
 ;       settings of instruments             $8100     $8200, $8300
+; $3E   Monsters                            $8000     $8200
+;       their names, GP and experience      none      $A000, $A800, $AA00
+;       what they leave, and their speed    none      $AC00, $AE00
+; $18   Monsters' own pictures, also in $19 and at $3E:B000
 ; $3F   Kept free for the test start
 ;
 ; The same places are listed in rom/space.py. The tests compare them.
@@ -211,6 +216,46 @@ CopyLayout:
 org $00FC34
         jsl     FindLayout
         bra     CopyLayout
+
+; Monsters. The original has 224, and here there can be 255. The new ones, from !NewMonster on,
+; count from the end of the original's lists for scripts, steps, items and speed, because
+; those are nearly full.
+!NewMonster = $E0
+!Conditions = $8000             ; the list in bank $38 that all monsters share
+
+org $02A7E2 : lda.l $3EA000,x   ; name
+org $038863 : lda.l $3EA800,x   ; GP
+org $03886A : lda.l $3EA801,x
+org $03ECC7 : lda.l $3EA800,x
+org $03ECD1 : lda.l $3EA801,x
+org $03EC9B : lda.l $3EAA00,x   ; experience
+org $03ECA5 : lda.l $3EAA01,x
+org $038FEA : lda.l $3E8000,x   ; values. The pointers count from $8000.
+org $038FEE : sbc.w #$0000
+org $038FF7 : lda.l $3E8000,x
+
+org $039062                     ; speed
+        jsl     FindSpeed
+        nop #3
+org $039069 : lda.l $3EAE01,x
+org $03906F : lda.l $3EAE00,x
+
+org $03E24D                     ; what can be stolen
+        jsl     FindStolen
+        nop #5
+org $03E256 : lda.l $3EAC00,x
+org $03ED0A                     ; what a monster leaves
+        jsl     FindLeft
+        nop #3
+org $03ED15 : lda.l $3EAC00,x
+
+org $038443                     ; find a script, or a list of steps or conditions
+        jsl     FindScript
+        rts
+
+org $029016                     ; the bank of a monster's picture
+        jsl     PictureBank
+        nop #3
 
 org $208000
 
@@ -462,4 +507,115 @@ CharacterEvent:
         rol     $3E
         lda     #$01
 .nothing
+        rtl
+
+; Takes the kind of a record in $28A2, and the monster in $BB. Returns the place in X.
+FindSpeed:
+        lda     $BB
+        cmp     #!NewMonster
+        lda     $28A2
+        and     #$3F
+        bcc     .old
+        ora     #$40
+.old
+        asl
+        tax
+        rtl
+
+; The same for the items of the target, whose place among all fighters is in $CF.
+FindStolen:
+        lda     $CF
+        sec
+        sbc     #$05
+        tax
+        lda     $29B5,x
+        tax
+        lda     $29AD,x
+        cmp     #!NewMonster
+        lda     $2773
+        bra     ItemPlace
+
+; The same for a monster that was defeated. $B7 says which of the three kinds it is.
+FindLeft:
+        ldx     $B7
+        lda     $358B,x
+        cmp     #!NewMonster
+        lda     $B3
+
+; Takes the number of a set of items, with carry for a new monster.
+ItemPlace:
+        and     #$3F
+        bcc     .old
+        ora     #$40
+.old
+        rep     #$20
+        and.w   #$007F
+        asl
+        asl
+        tax
+        tdc
+        sep     #$20
+        rtl
+
+; Takes a list in A (bank) and Y, and a number in $E5. Returns the place in Y, as the original
+; routine does. While a battle is loaded, the monster is in $BB. A new monster's scripts and
+; steps come after the 255 that the original can have.
+FindScript:
+        sta     $82
+        sty     $80
+        cmp     #$38
+        bne     .old
+        cpy.w   #!Conditions
+        beq     .old
+        lda     $BB
+        cmp     #!NewMonster
+        bcc     .old
+        lda     $E5
+        pha
+        lda     #$FF
+        sta     $E5
+        tdc
+        tay
+        jsr     SkipLists
+        pla
+        sta     $E5
+        jsr     SkipLists
+        rtl
+.old
+        tdc
+        tay
+        jsr     SkipLists
+        rtl
+
+SkipLists:
+        lda     $E5
+        beq     .done
+.next
+        lda     [$80],y
+        iny
+        cmp     #$FF
+        bne     .next
+        dec     $E5
+        bne     .next
+.done
+        rts
+
+; Takes the last byte of a monster's record in A, without its lower half.
+PictureBank:
+        lsr
+        lsr
+        lsr
+        lsr
+        cmp     #$07
+        beq     .last
+        cmp     #$05
+        bcs     .own
+        adc     #$09
+        rtl
+.own
+        clc
+        adc     #$13
+        rtl
+.last
+        lda     #$3E
         rtl

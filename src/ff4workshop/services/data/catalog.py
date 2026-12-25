@@ -7,6 +7,7 @@ from ff4workshop.project.session import Session
 from ff4workshop.services.data.forms import Choices
 from ff4workshop.services.data.item_rules import FIRST_SHIELD, LAST_GEAR, NO_ARMOR, ItemRules
 from ff4workshop.services.labels import Labels
+from ff4workshop.services.monster_numbers import monster_numbers
 
 NOTHING, NO_ITEM, NO_COMMAND = 0, 0xFF, 0xFF
 FIRST_USABLE, LAST_USABLE = 0xB0, 0xDF
@@ -110,6 +111,7 @@ class Catalog:
         if entries is not self._names_from:
             self._names_from = entries
             names = [self.labels.of("monsterName", i) for i in range(len(entries))]
+            # The names of those that are not there are empty.
             self._monsters = [
                 f"{name or 'Dummy'} ({i})" if names.count(name) > 1 or not name else name
                 for i, name in enumerate(names)
@@ -118,8 +120,7 @@ class Catalog:
 
     def monsters(self, first: str | None = None) -> Choices:
         start = ((NO_MONSTER, first),) if first else ()
-        count = len(self.session.entries("monsterProperties"))
-        return (*start, *((i, self.monster(i)) for i in range(count)))
+        return (*start, *((i, self.monster(i)) for i in monster_numbers(self.session)))
 
     # Commands and members
 

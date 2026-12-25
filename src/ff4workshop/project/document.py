@@ -34,7 +34,15 @@ class Project:
             raise ProjectError(f"Project files must end in {SUFFIX}")
         if is_same_file(target, self.rom_path):
             raise ProjectError("The project cannot replace the ROM")
-        document = {
+        text = json.dumps(self.document(target), indent=1, ensure_ascii=False) + "\n"
+        if target.exists():
+            write_atomic(target.with_name(target.name + ".bak"), target.read_bytes())
+        write_atomic(target, text.encode("utf-8"))
+        self.path = target.resolve()
+
+    def document(self, target: Path) -> dict[str, Any]:
+        """What is written to a file at this place."""
+        return {
             "format": FORMAT,
             "editor": __version__,
             "name": self.name,
@@ -43,11 +51,6 @@ class Project:
             "expanded": self.expanded,
             "edits": self.edits,
         }
-        text = json.dumps(document, indent=1, ensure_ascii=False) + "\n"
-        if target.exists():
-            write_atomic(target.with_name(target.name + ".bak"), target.read_bytes())
-        write_atomic(target, text.encode("utf-8"))
-        self.path = target.resolve()
 
     @classmethod
     def load(cls, path: Path | str) -> "Project":

@@ -10,14 +10,17 @@ from ff4workshop.model.data_refs import (
     COMMAND,
     ITEM,
     MEMBER,
+    MONSTER,
     RULE,
     SHOP,
     SOLO,
+    SPEED,
     SPELL,
+    TERRAIN,
     DataRef,
 )
 from ff4workshop.services.animations.links import animation_of
-from ff4workshop.services.data import battle_books
+from ff4workshop.services.data import battle_books, game_values
 from ff4workshop.services.data import item_rules as rules
 from ff4workshop.services.data.battle_books import BattleBooks
 from ff4workshop.services.data.catalog import (
@@ -29,6 +32,7 @@ from ff4workshop.services.data.catalog import (
 )  # fmt: skip
 from ff4workshop.services.data.effects import Effects
 from ff4workshop.services.data.forms import CHOICE, Entry, Forms, Records, Section
+from ff4workshop.services.data.game_values import GameValues
 from ff4workshop.services.data.items import Items
 from ff4workshop.services.data.magic import MagicLists
 from ff4workshop.services.data.members import MEMBERS, Members
@@ -65,6 +69,7 @@ class DataBooks:
         self.shops = Shops(self.catalog, self.items)
         self.magic = MagicLists(self.catalog)
         self.members = Members(self.catalog, self.magic)
+        self.values = GameValues(self.catalog)
         self.fights = BattleBooks(events, self.catalog, self.items, effects)
         self._links = PictureLinks(events.maps)
         self._uses = DataUses(
@@ -90,7 +95,8 @@ class DataBooks:
         }  # fmt: skip
         return [
             row for kind in kinds for row in (
-                self._fight_rows(kind) if kind in battle_books.KINDS else lists[kind]()
+                self._fight_rows(kind) if kind in battle_books.KINDS
+                else self._value_rows(kind) if kind in game_values.KINDS else lists[kind]()
             )
         ]  # fmt: skip
 
@@ -105,6 +111,9 @@ class DataBooks:
             Row(ref, name, group, self.fights.is_changed(ref))
             for ref, name, group in self.fights.listed(kind)
         ]
+
+    def _value_rows(self, kind: str) -> list[Row]:
+        return [self._row(kind, *line) for line in self.values.listed(kind)]
 
     def _row(self, kind: str, index: int, name: str, group: str) -> Row:
         ref = DataRef(kind, index)
@@ -153,6 +162,8 @@ class DataBooks:
     def sections(self, ref: DataRef) -> list[Section]:
         if ref.kind in battle_books.KINDS:
             return self.fights.sections(ref)
+        if ref.kind in game_values.KINDS:
+            return self.values.sections(ref)
         if ref.kind == ITEM:
             return self.items.sections(ref.index)
         if ref.kind == RULE:
@@ -169,9 +180,11 @@ class DataBooks:
     @staticmethod
     def has_uses(ref: DataRef) -> bool:
         """Rules are not found anywhere."""
-        return ref.kind != RULE
+        return ref.kind not in (RULE, TERRAIN, SPEED)
 
     def records(self, ref: DataRef) -> Records:
+        if ref.kind in game_values.KINDS:
+            return self.values.records(ref)
         if ref.kind == ITEM:
             return self.items.records(ref.index)
         if ref.kind == RULE:
@@ -186,7 +199,7 @@ class DataBooks:
     def technical(self, ref: DataRef) -> list[tuple[str, str]]:
         if ref.kind in battle_books.KINDS:
             return self.fights.technical(ref)
-        number = [] if ref.kind == RULE else [("Number", f"{ref.index} (${ref.index:02X})")]
+        number = [] if not self.has_uses(ref) else [("Number", f"{ref.index} (${ref.index:02X})")]
         return number + self.records(ref).described()
 
     def is_changed(self, ref: DataRef) -> bool:
@@ -199,6 +212,30 @@ class DataBooks:
             self.fights.restore(ref)
         else:
             self.records(ref).restore()
+
+    # New ones
+
+    @staticmethod
+    def can_add(kinds: tuple[str, ...]) -> bool:
+        """Only monsters can be added to the game."""
+        return MONSTER in kinds
+
+    def why_not_add(self) -> str:
+        return self.fights.new.why_not_add()
+
+    def add(self, like: DataRef) -> DataRef:
+        return DataRef(MONSTER, self.fights.new.add(like.index))
+
+    def why_not_remove(self, ref: DataRef) -> str:
+        return self.fights.new.why_not_remove(ref.index)
+
+    def remove(self, ref: DataRef) -> None:
+        self.fights.new.remove(ref.index)
+
+    def why_not_restore(self, ref: DataRef) -> str:
+        if not self.fights.is_original(ref):
+            return "The original game does not have this one"
+        return "" if self.is_changed(ref) else "Nothing on this page is changed"
 
     # Rules
 

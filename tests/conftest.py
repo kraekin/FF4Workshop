@@ -60,15 +60,16 @@ def qt_app():
 
 
 @pytest.fixture
-def app(qt_app, tmp_path):
+def app(qt_app, tmp_path, monkeypatch):
     """The application with fresh settings, away from the user's own. Removes all windows."""
     from PySide6.QtCore import QEvent, QSettings
 
     from ff4workshop.services.sound.player import Player
-    from ff4workshop.ui import listening
+    from ff4workshop.ui import autosave, listening
 
     folder = str(tmp_path / "settings")
     QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, folder)
+    monkeypatch.setattr(autosave, "folder", lambda: tmp_path / "autosave")
     listening.use_player(Player(SilentOutput))
     yield qt_app
     listening.listener().stop()

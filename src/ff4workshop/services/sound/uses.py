@@ -18,8 +18,8 @@ from ff4workshop.model.maps import Npc
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.animations.links import has_look
 from ff4workshop.services.data.books import DataBooks
-from ff4workshop.services.data.monsters import COUNTERS, TURN
 from ff4workshop.services.data.uses import Found
+from ff4workshop.services.monster_numbers import monster_numbers, step_lists
 from ff4workshop.services.sound.memory import song_slots
 from ff4workshop.services.sound.places import Places
 from ff4workshop.services.text_layout import SONG as SONG_CODE
@@ -117,8 +117,7 @@ class SoundUses:
                         self._add(SONG, song, _TEXTS, use)
 
     def _add_monsters(self) -> None:
-        monsters, places = self._books.fights.monsters, self._books.fights.places
-        scripts = self._session.entries("monsterScript")
+        places = self._books.fights.places
         codec = ScriptCodec(self._session.schema, "monsterAction")
         songs: list[dict[int, list[int]]] = []
         for table in ("monsterAction", "monsterActionMoon"):
@@ -131,18 +130,12 @@ class SoundUses:
                 if played := [c.data[1] for c in commands if c.key == "song"]:
                     found[index] = played
             songs.append(found)
-        for monster in range(len(self._session.entries("monsterProperties"))):
-            use = None
-            for what in (TURN, COUNTERS):
-                script = monsters.script(monster, what)
-                if script is None or script >= len(scripts):
-                    continue
-                for number in scripts[script][1:-1:2]:
-                    for moon in places.lists(monster):
-                        for song in songs[moon].get(number, ()):
-                            name = self._books.catalog.monster(monster)
-                            use = use or Use(name, data=DataRef(MONSTER, monster))
-                            self._add(SONG, song, _MONSTERS, use)
+        for monster in monster_numbers(self._session):
+            use = Use(self._books.catalog.monster(monster), data=DataRef(MONSTER, monster))
+            for number in step_lists(self._session, monster):
+                for moon in places.lists(monster):
+                    for song in songs[moon].get(number, ()):
+                        self._add(SONG, song, _MONSTERS, use)
 
 
 def _songs_in(data: bytes) -> Iterator[tuple[int, int]]:

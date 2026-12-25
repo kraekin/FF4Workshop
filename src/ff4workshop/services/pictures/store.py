@@ -5,7 +5,10 @@ from dataclasses import dataclass
 
 from ff4workshop.errors import DataError
 from ff4workshop.model.entries import read_pointers
+from ff4workshop.model.own_pictures import COUNT as OWN_COUNT
+from ff4workshop.model.own_pictures import TABLE as OWN_TABLE
 from ff4workshop.project.session import Session
+from ff4workshop.rom.space import ORIGINAL_SIZE, OWN_PICTURE
 from ff4workshop.schema.tables import Table
 
 GRAPHICS = (
@@ -26,6 +29,10 @@ PALETTES = (
     "towerBlueShift", "undergroundLights", "sylvanLights", "lavaColours",
 )  # fmt: skip
 TABLES = GRAPHICS + PALETTES
+OWN_START = ORIGINAL_SIZE
+"""Where the store shows monsters' own pictures, one after the other. In the finished ROM they
+have other places."""
+_OWN_END = OWN_START + OWN_COUNT * OWN_PICTURE
 MAP_TABLES = (
     *(key for key in GRAPHICS if key.startswith("map") or key.startswith("world")),
     "portraitGraphics", "mapPalettes", "worldPalettes", "npcPalettes", "windowPalette",
@@ -52,6 +59,9 @@ def _spans(session: Session) -> list[_Span]:
         starts = _starts(session, table)
         for index, start in enumerate(starts):
             result.append(_Span(start, start + len(entries[index]), table.key, index))
+    for index in range(OWN_COUNT):
+        start = OWN_START + index * OWN_PICTURE
+        result.append(_Span(start, start + OWN_PICTURE, OWN_TABLE, index))
     return sorted(result, key=lambda span: span.start)
 
 
@@ -74,7 +84,7 @@ class Store:
     @property
     def state(self) -> tuple:
         """Differs once any graphics or colours have changed."""
-        return tuple(map(self.session.entries, TABLES))
+        return tuple(map(self.session.entries, (*TABLES, OWN_TABLE)))
 
     @property
     def image(self) -> bytes:
@@ -86,8 +96,11 @@ class Store:
         if len(state) != len(self._made_from) or any(
             a is not b for a, b in zip(state, self._made_from, strict=True)
         ):
-            image = bytearray(self.session.rom.data)
-            for key, entries in zip(TABLES, state, strict=True):
+            image = bytearray(self.session.rom.data).ljust(_OWN_END, b"\0")
+            for index, data in enumerate(state[-1]):
+                start = OWN_START + index * OWN_PICTURE
+                image[start : start + len(data)] = data
+            for key, entries in zip(TABLES, state, strict=False):
                 if entries is not self.session.original(key):
                     data = entries.lead + b"".join(entries.blocks)
                     start = self.session.table(key).offset
@@ -158,4 +171,6 @@ class Store:
         return result
 
     def original(self, start: int, length: int) -> bytes:
+        if start >= OWN_START:
+            return self.read(start, length)  # The original game has no such picture.
         return self.session.rom.data[start : start + length].ljust(length, b"\0")

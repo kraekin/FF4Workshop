@@ -19,7 +19,8 @@ window. All other game data has its own windows.
 | ROM size | 1 MB by default. Each project can opt in to 2 MB. |
 | Editing model | Projects hold the edits. The source ROM is never written. |
 | Playtesting | The user does all gameplay testing. The editor must make every test quick to reach. |
-| Music, battle animations, gameplay patches | In scope, late milestones. |
+| Music, battle animations | In scope, late milestones. |
+| Gameplay patches | Out of scope. Maybe a project of their own later. The finds are in docs/GAME_BUGS.md. |
 | Versions | 0.1 while in development. No release until every feature is done: the first one is 1.0, in M17. |
 | GitHub | Repo name `FF4Workshop`. Created and pushed only when the user says so. |
 
@@ -251,8 +252,15 @@ A window for all music and sound. Agreed with the user after the study of the fo
 The player is written in Python and compared with the game's own sound program in the tests. No
 new dependency. The window shows how full a song is, and refuses one that does not fit.
 
-### M16. Gameplay patches
-- Optional tested patches, such as bug fixes and higher engine limits, with conflict checks.
+### M16. Gaps and new enemies
+Agreed with the user after comparing the editor with everything in the ROM. Gameplay patches are dropped.
+- **Monster looks:** give a monster the picture and colours of another one, or its own copy, with its own size.
+- **Travel and inns:** inn prices, the speed of walking and vehicles, the battle backgrounds of the world maps.
+- **Summon items:** which monster each of the four items teaches Rydia to call.
+- **Autosave**, and an offer to go on from it after a crash.
+- **New enemies:** up to 31 in the 2 MB ROM, each with its own values, items, script, picture and colours.
+
+**Done when:** a new enemy with its own picture fights in the game, and every other change works there too.
 
 ### M17. First release: 1.0
 - Bug fixing, full test pass, complete user guide, performance check.

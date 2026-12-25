@@ -20,6 +20,7 @@ from ff4workshop.services.data.forms import (
     names_in,
 )  # fmt: skip
 from ff4workshop.services.data.items import Items
+from ff4workshop.services.monster_numbers import is_new, monster_numbers, own_part
 
 TABLE = "monsterProperties"
 MONSTERS = 224
@@ -35,6 +36,7 @@ TURN, COUNTERS = "turn", "counters"
 _GROUPS = ((0x80, 10, 13), (0x40, 13, 16), (0x20, 16, 17), (0x10, 17, 18), (0x08, 18, 19))
 """The flags for values that a record can leave out, and where those are."""
 _BOSS, _SIX_BITS, _MORE, _HEALS = 0x80, 0x3F, 0x80, 0x40
+_SCRIPTS = "monsterScript"
 _STATS, _AGILITY, _DROPS = "monsterAttackDefense", "monsterAgility", "monsterItems"
 _STAT_STEPS = range(0xE9, 0xEC)
 _CHANCES = ((0, "Never"), (1, "5%"), (2, "25%"), (3, "Always"))
@@ -60,8 +62,8 @@ class Monsters:
         self._types = bits(names_in(tables["creatureType"].labels, 8))
         self._sets = {
             _STATS: SharedSets(self._session, _STATS, self._stat_numbers),
-            _AGILITY: SharedSets(self._session, _AGILITY, lambda: self._numbers(_SPEED)),
-            _DROPS: SharedSets(self._session, _DROPS, lambda: self._numbers(_ITEMS)),
+            _AGILITY: SharedSets(self._session, _AGILITY, lambda: self._numbers(_AGILITY, _SPEED)),
+            _DROPS: SharedSets(self._session, _DROPS, lambda: self._numbers(_DROPS, _ITEMS)),
         }
 
     # Records
@@ -72,7 +74,8 @@ class Monsters:
 
     def write(self, monster: int, record: bytes) -> None:
         """Store a record. What is not needed is left out, unless the original has it."""
-        first = self._session.original(TABLE)[monster][_FLAGS]
+        before = self._session.original(TABLE)[monster]
+        first = 0 if is_new(monster) else before[_FLAGS]
         flags = record[_FLAGS]
         for flag, start, end in _GROUPS:
             wanted = any(record[start:end]) or first & flag
@@ -92,17 +95,21 @@ class Monsters:
     def script(self, monster: int, what: str, *, original: bool = False) -> int | None:
         """The number of a script. Not every monster has one for when it is attacked."""
         entries = self._session.original(TABLE) if original else self._session.entries(TABLE)
-        record = unpack_monster(entries[monster])
+        record, first = unpack_monster(entries[monster]), self._first(_SCRIPTS, monster)
         if what == TURN:
-            return record[_SCRIPT]
-        return record[_COUNTER] if record[_FLAGS] & _HAS_COUNTER else None
+            return first + record[_SCRIPT]
+        return first + record[_COUNTER] if record[_FLAGS] & _HAS_COUNTER else None
+
+    def _first(self, table: str, monster: int) -> int:
+        """Where the numbers in a monster's record begin to count."""
+        return own_part(self._session, table, monster).start
 
     def with_script(self) -> dict[int, list[int]]:
         """The monsters with each script. A monster is there twice if it has one two times."""
         entries = self._session.entries(TABLE)
         if entries is not self._read_from:
             self._read_from, self._users = entries, {}
-            for monster in range(MONSTERS):
+            for monster in monster_numbers(self._session):
                 for what in (TURN, COUNTERS):
                     if (number := self.script(monster, what)) is not None:
                         self._users.setdefault(number, []).append(monster)
@@ -110,19 +117,25 @@ class Monsters:
 
     def set_script(self, monster: int, what: str, number: int | None) -> None:
         record = bytearray(self.record(monster))
+        stored = 0 if number is None else number - self._first(_SCRIPTS, monster)
         if what == TURN:
-            record[_SCRIPT] = number
+            record[_SCRIPT] = stored
         else:
-            record[_COUNTER] = number or 0
-            record[_FLAGS] = record[_FLAGS] & ~_HAS_COUNTER | (_HAS_COUNTER if number else 0)
+            record[_COUNTER] = stored
+            record[_FLAGS] = record[_FLAGS] & ~_HAS_COUNTER | (_HAS_COUNTER if stored else 0)
         self.write(monster, bytes(record))
 
-    def _numbers(self, place: int) -> list[int]:
-        return [data[place] & _SIX_BITS for data in self._records()]
+    def _numbers(self, table: str, place: int) -> list[int]:
+        """The records of a table that monsters use."""
+        entries = self._session.entries(TABLE)
+        return [
+            self._first(table, monster) + (entries[monster][place] & _SIX_BITS)
+            for monster in monster_numbers(self._session)
+        ]
 
     def _records(self) -> list[bytes]:
         entries = self._session.entries(TABLE)
-        return [entries[i] for i in range(len(entries))]
+        return [entries[i] for i in monster_numbers(self._session)]
 
     def _stat_numbers(self) -> list[int]:
         used = [number for data in self._records() for number in data[_ATTACK:_SPEED]]
@@ -215,10 +228,9 @@ class Monsters:
         self, name, forms, monster, table, place, byte, *, most=255, suffix="", tip="", check=None
     ) -> Entry:  # fmt: skip
         """One byte of a record that other monsters may have too. They keep theirs."""
-        sets, mask = self._sets[table], 0xFF if table == _STATS else _SIX_BITS
 
         def value() -> bytes:
-            return sets.value(self.record(monster)[place] & mask)
+            return self.shared(monster, table, place)
 
         def change(new: int) -> None:
             wanted = bytearray(value())
@@ -226,12 +238,41 @@ class Monsters:
             if check:
                 check(wanted)
             with forms.step(name):
-                record = bytearray(self.record(monster))
-                number = sets.choose(record[place] & mask, bytes(wanted))
-                record[place] = record[place] & ~mask | number
-                self.write(monster, bytes(record))
+                self.set_shared(monster, table, place, bytes(wanted))
 
         return Entry(name, NUMBER, lambda: value()[byte], change, most=most, suffix=suffix, tip=tip)
+
+    def shared(self, monster: int, table: str, place: int) -> bytes:
+        """What is in the record of another table that a monster has the number of."""
+        mask = 0xFF if table == _STATS else _SIX_BITS
+        return self._sets[table].value(
+            self._first(table, monster) + (self.record(monster)[place] & mask)
+        )
+
+    def set_shared(self, monster: int, table: str, place: int, wanted: bytes) -> None:
+        mask = 0xFF if table == _STATS else _SIX_BITS
+        record, within = bytearray(self.record(monster)), own_part(self._session, table, monster)
+        now = within.start + (record[place] & mask)
+        number = self._sets[table].choose(now, wanted, within=within) - within.start
+        record[place] = record[place] & ~mask | number
+        self.write(monster, bytes(record))
+
+    def copy(self, monster: int, to: int) -> None:
+        """Give a new monster the values of another one. Its scripts are not copied."""
+        record = bytearray(self.record(monster))
+        for place in (_SPEED, _ITEMS):
+            record[place] &= ~_SIX_BITS
+        record[_SCRIPT] = 0
+        record[_FLAGS] &= ~_HAS_COUNTER
+        self._session.set_entry(TABLE, to, pack_monster(bytes(record[:UNPACKED_SIZE])))
+        for table, place in ((_AGILITY, _SPEED), (_DROPS, _ITEMS)):
+            self.set_shared(to, table, place, self.shared(monster, table, place))
+
+    def clear(self, monster: int) -> None:
+        """Remove a new monster, and what only it had."""
+        self._session.set_entry(TABLE, monster, b"")
+        for sets in self._sets.values():
+            sets.tidy()
 
     def _stat(self, forms, monster, place, name, chance, tip="") -> list[Entry]:
         times = "Hits" if place == _ATTACK else f"{name} tries"
@@ -284,7 +325,7 @@ class Monsters:
         source = self._session.original if original else self._session.entries
         record = bytearray(unpack_monster(source(TABLE)[monster]))
         shared = [
-            source(table)[record[place] & mask]
+            source(table)[self._first(table, monster) + (record[place] & mask)]
             for table, place, mask in (
                 (_STATS, _ATTACK, 0xFF), (_STATS, _DEFENSE, 0xFF), (_STATS, _MAGIC_DEFENSE, 0xFF),
                 (_AGILITY, _SPEED, _SIX_BITS), (_DROPS, _ITEMS, _SIX_BITS),
@@ -299,6 +340,8 @@ class Monsters:
         return bytes(record), shared, single
 
     def is_changed(self, monster: int) -> bool:
+        if is_new(monster):
+            return True
         session = self._session
         tables = (TABLE, _STATS, _AGILITY, _DROPS, "monsterName", "monsterGP", "monsterExperience")
         if all(session.entries(table) is session.original(table) for table in tables):
@@ -314,7 +357,8 @@ class Monsters:
             (_AGILITY, _SPEED, _SIX_BITS), (_DROPS, _ITEMS, _SIX_BITS),
         ):  # fmt: skip
             home, sets = before[place] & mask, self._sets[table]
-            number = sets.choose(now[place] & mask, sets.original(home), home)
+            within = own_part(self._session, table, monster)
+            number = sets.choose(now[place] & mask, sets.original(home), home, within)
             before[place] = before[place] & ~mask | number
             now = bytearray(now)
             now[place] = now[place] & ~mask | number

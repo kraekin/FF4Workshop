@@ -131,6 +131,10 @@ class Acts:
                     )
         return ""
 
+    def pictures(self, steps: bytes) -> set[int]:
+        """The pictures of bosses that steps let a monster change into."""
+        return {step[1] & 0x3F for step in self.split(steps) if self.kind(step) == PICTURE}
+
     def says(self, line: int) -> str:
         text = re.sub(
             r"\{char(\d+)\}",

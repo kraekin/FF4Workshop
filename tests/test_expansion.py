@@ -21,6 +21,9 @@ from ff4workshop.rom.space import (
     EXPANDED_SIZE,
     IN_CODE,
     MOVED,
+    MOVED_TABLES,
+    OWN_PICTURE,
+    PICTURE_BANKS,
     SOUND_BASE,
     TEST_BANK,
     WAYS_BACK,
@@ -62,6 +65,8 @@ def old_areas(session: Session) -> list[range]:
         for key in pool.tables:
             if pointers := session.table(key).pointers:
                 areas.append(range(pointers.offset, pointers.offset + pointers.length))
+    for table in map(session.table, MOVED_TABLES):
+        areas.append(range(table.offset, table.end))
     return areas
 
 
@@ -125,6 +130,11 @@ def test_nothing_overlaps_and_the_test_bank_is_free(built):
                 if p.pointers
             ]
     places.append(WAYS_BACK)
+    for bank in PICTURE_BANKS:
+        start = bank.bank * 0x8000 + bank.first - 0x8000
+        places.append(range(start, start + bank.count * OWN_PICTURE))
+        assert bank.first - 0x8000 + bank.count * OWN_PICTURE <= 0x8000
+        assert set(built[places[-1].start : places[-1].stop]) == {0xFF}
     places.sort(key=lambda place: place.start)
     for first, second in zip(places, places[1:], strict=False):
         assert first.stop <= second.start

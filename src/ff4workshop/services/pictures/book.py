@@ -18,7 +18,8 @@ from ff4workshop.services.pictures.store import Store
 _SOURCES = (
     "mapProperties", "mapTilesets", "mapAnimationSets", "worldTilesets",
     "worldPaletteAssignments", "npcProperties", "npcGraphicsProperties", "playerPaletteNumbers",
-    "monsterProperties", "monsterName", "monsterGraphicsProperties", "monsterBossProperties",
+    "monsterProperties", "monsterOwnGraphics", "monsterName", "monsterGraphicsProperties",
+    "monsterBossProperties",
     "monsterBossMap", "monsterSize", "spellNames", "itemNames", "summonGraphicsMap",
     "summonPalettes", "battleBackgroundProperties", "battleBackgroundLayoutUpper",
     "battleBackgroundLayoutLower", "battleBackgroundOtherPalettes", "attackGraphicsProperties",

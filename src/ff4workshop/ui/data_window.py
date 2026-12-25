@@ -25,6 +25,7 @@ from ff4workshop.model.data_refs import DataRef
 from ff4workshop.services.data.books import DataBooks
 from ff4workshop.ui.data_form import DataForm
 from ff4workshop.ui.kit import ACCENT, XL, L, M, WindowState, set_margins
+from ff4workshop.ui.room import make_room
 from ff4workshop.ui.use_tree import UseTree
 
 _DATA = Qt.ItemDataRole.UserRole
@@ -71,7 +72,8 @@ class DataWindow(QDialog):
         self.animation = QPushButton("Edit animation", autoDefault=False)
         self.animation.setToolTip("Play it in the window for battle animations")
         self.restore = QPushButton("Restore original", autoDefault=False)
-        self.restore.setToolTip("Give everything on this page the value of the original game")
+        self.add = QPushButton("New monster", autoDefault=False)
+        self.remove = QPushButton("Remove", autoDefault=False)
         self._build()
         self._connect()
         self._state.restore(self, [self.split, self.parts])
@@ -83,8 +85,12 @@ class DataWindow(QDialog):
         column.addWidget(self.search)
         column.addWidget(self.group)
         column.addWidget(self.list, 1)
-        groups = dict.fromkeys(row.group for row in self._books.rows(self._kind.kinds))
-        self.group.addItems([_ALL, *(groups if len(groups) > 1 else ()), _CHANGED])
+        if self._books.can_add(self._kind.kinds):
+            row = set_margins(QHBoxLayout(), 0, M)
+            row.addWidget(self.add)
+            row.addWidget(self.remove)
+            row.addStretch(1)
+            column.addLayout(row)
         self.group.setToolTip("Which ones to list")
         self.parts = QSplitter(Qt.Orientation.Vertical, childrenCollapsible=False)
         self.parts.addWidget(self.form)
@@ -124,6 +130,8 @@ class DataWindow(QDialog):
         self.animation.clicked.connect(
             lambda: self.show_animation.emit(self._books.animation(self.ref))
         )
+        self.add.clicked.connect(self._add)
+        self.remove.clicked.connect(self._remove)
         self.restore.clicked.connect(self._restore)
         self.form.wanted.connect(self._do)
 
@@ -146,11 +154,13 @@ class DataWindow(QDialog):
 
     def _fill(self, chosen: DataRef | None = None) -> None:
         """List what fits the search, and choose one of them."""
+        rows = self._books.rows(self._kind.kinds)
+        self._show_groups(list(dict.fromkeys(row.group for row in rows)))
         words, group = self.search.text().casefold().split(), self.group.currentText()
         with QSignalBlocker(self.list):
             place = self.list.verticalScrollBar().value()
             self.list.clear()
-            for row in self._books.rows(self._kind.kinds):
+            for row in rows:
                 fits = all(word in row.name.casefold() for word in words)
                 in_group = group in (_ALL, row.group) or (group == _CHANGED and row.changed)
                 # The chosen one stays, or its page would close while it is edited.
@@ -170,10 +180,18 @@ class DataWindow(QDialog):
             self.list.scrollToItem(self.list.currentItem())
         self._show()
 
+    def _show_groups(self, groups: list[str]) -> None:
+        names = [_ALL, *(groups if len(groups) > 1 else ()), _CHANGED]
+        if names != [self.group.itemText(i) for i in range(self.group.count())]:
+            now = self.group.currentText()
+            self.group.clear()
+            self.group.addItems(names)
+            self.group.setCurrentIndex(max(0, self.group.findText(now)))
+
     def _show(self) -> None:
         ref = self.ref
         self.parts.setVisible(ref is not None)
-        self.restore.setEnabled(ref is not None and self._books.is_changed(ref))
+        self._show_buttons(ref)
         self.test.setVisible(ref is not None and self._books.battle(ref) is not None)
         self.picture.setVisible(ref is not None and self._books.picture(ref) is not None)
         self.animation.setVisible(ref is not None and self._books.animation(ref) is not None)
@@ -185,6 +203,25 @@ class DataWindow(QDialog):
         self.uses.setVisible(self._books.has_uses(ref))
         self.go.setVisible(self._books.has_uses(ref))
 
+    def _show_buttons(self, ref: DataRef | None) -> None:
+        """Those that cannot be used now say why."""
+        problem = self._books.why_not_restore(ref) if ref else "Nothing is chosen"
+        self.restore.setEnabled(not problem)
+        self.restore.setToolTip(
+            problem or "Give everything on this page the value of the original game"
+        )
+        if not self._books.can_add(self._kind.kinds):
+            return
+        problem = self._books.why_not_add() if ref else "Choose one to begin with"
+        self.add.setEnabled(not problem)
+        self.add.setToolTip(
+            problem
+            or "Add a monster that begins as a copy of the chosen one. It needs the 2 MB ROM"
+        )
+        problem = self._books.why_not_remove(ref) if ref else "Nothing is chosen"
+        self.remove.setEnabled(not problem)
+        self.remove.setToolTip(problem or "Take this new monster out of the game")
+
     def _test(self) -> None:
         self.finish_typing()
         self.test_battle.emit(self._books.battle(self.ref))
@@ -195,6 +232,18 @@ class DataWindow(QDialog):
         """Take over a name that is still being typed."""
         if isinstance(self.focusWidget(), QLineEdit) and self.focusWidget() is not self.search:
             self.setFocus()
+
+    def _add(self) -> None:
+        self.finish_typing()
+        added = []
+        self._do(lambda: added.append(self._books.add(self.ref)))
+        if added:
+            self.show_one(added[0])
+            make_room(self, self._books.session)
+            self.edited.emit()
+
+    def _remove(self) -> None:
+        self._do(lambda: self._books.remove(self.ref))
 
     def _restore(self) -> None:
         self._do(lambda: self._books.restore(self.ref))

@@ -8,7 +8,8 @@ paint maps and world maps, make new rooms, edit chests, doors, event triggers an
 characters, change all dialogue, names and battle texts with a preview in the game's own
 font, expand the ROM to 2 MB to make room for more, and start the game in your emulator
 on any tile. It edits event scripts and what they depend on, shows on the map where people
-walk, and lists where every story switch is used.
+walk, and lists where every story switch is used. Items, spells, shops, characters, monsters,
+battles, graphics, battle animations and music can all be edited, and new monsters can be added.
 
 Nothing is released yet. The first release will be 1.0, when every feature is done.
 See [PLAN.md](PLAN.md) for the roadmap.

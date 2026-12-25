@@ -2,13 +2,13 @@
 
 from operator import is_
 
-from ff4workshop.codecs.monster import unpack_monster
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import GameMap, Npc, world_of
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.battle_places import LISTS, BattlePlaces
 from ff4workshop.services.events import Events, Script
+from ff4workshop.services.monster_numbers import monster_numbers, step_lists
 from ff4workshop.services.use import Use
 
 _HALF = 256
@@ -140,16 +140,11 @@ class TextUses:
                 except DataError:
                     continue
                 speech[table, index] = [c.data[1] for c in commands if c.key == "dialog"]
-        scripts = self._session.entries("monsterScript")
-        for monster in range(len(self._session.entries("monsterProperties"))):
-            record = unpack_monster(self._session.entries("monsterProperties")[monster])
+        for monster in monster_numbers(self._session):
             use = Use(self._events.labels.of("monsterName", monster))
             fights = self._places.battles_of(monster)
             for moon in self._places.lists(monster) if fights else ():
                 table = "monsterActionMoon" if moon else "monsterAction"
-                for script in {record[8], record[19]}:
-                    if script < len(scripts):
-                        # Pairs of a condition and an action.
-                        for number in scripts[script][1:-1:2]:
-                            for line in speech.get((table, number), ()):
-                                self._add("battleDialog", line, use)
+                for number in step_lists(self._session, monster):
+                    for line in speech.get((table, number), ()):
+                        self._add("battleDialog", line, use)

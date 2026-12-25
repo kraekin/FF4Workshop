@@ -10,6 +10,7 @@ from pathlib import Path
 
 from ff4workshop.errors import DataError, ExportError
 from ff4workshop.model.entries import Entries, join, part_of, read_pointers, split, without_gaps
+from ff4workshop.model.own_pictures import picture_place
 from ff4workshop.patches import load_patch
 from ff4workshop.project.files import is_same_file, write_atomic
 from ff4workshop.project.session import Session
@@ -25,6 +26,8 @@ from ff4workshop.rom.space import (
     EXPANDED_SIZE,
     IN_CODE,
     MOVED,
+    MOVED_TABLES,
+    OWN_PICTURE,
     WAYS_BACK,
     Part,
     Pool,
@@ -34,6 +37,7 @@ from ff4workshop.rom.space import (
 from ff4workshop.schema.tables import Table
 from ff4workshop.services.bps import apply_patch, create_patch
 from ff4workshop.services.data.item_rules import rule_changes
+from ff4workshop.services.data.summons import summon_changes
 from ff4workshop.services.sound.placing import sound_changes
 from ff4workshop.services.ways_out import remembered_table
 
@@ -80,7 +84,9 @@ def pool_use(session: Session, pool: Pool) -> PoolUse:
 def space_report(session: Session, expanded: bool | None = None) -> list[PoolUse]:
     """The room in each pool, now or if the ROM were the other size."""
     expanded = session.expanded if expanded is None else expanded
-    report = [pool_use(session, pool) for pool in pools(expanded)]
+    report = [
+        pool_use(session, pool) for pool in pools(expanded) if pool.tables[0] not in MOVED_TABLES
+    ]
     return report if expanded else [*report, *_only_expanded(session)]
 
 
@@ -89,6 +95,7 @@ _MORE = {
     "moreAnimationScripts": "Animations from 79 on",
     "moreAnimationFrames": "Pictures of animations from 361 on",
     "moreSamples": "Instruments from 23 on",
+    "monsterOwnGraphics": "Monsters' own pictures",
 }
 """Tables that only the expanded ROM has room for."""
 
@@ -101,7 +108,13 @@ def _only_expanded(session: Session) -> list[PoolUse]:
         size = sum(len(block) for block in session.entries(key).blocks if block != blank)
         if size:
             result.append(PoolUse(name, size, 0))
-    return result
+    more = 0
+    for key, table in session.schema.tables.items():
+        if table.more:
+            entries = session.entries(key)
+            new = map(entries.__getitem__, range(len(entries) - table.more.count, len(entries)))
+            more += sum(len(data) for data in new if data != table.more.blank)
+    return [*result, PoolUse("New monsters", more, 0)] if more else result
 
 
 def room_for(session: Session, key: str, index: int = 0) -> PoolUse:
@@ -121,7 +134,7 @@ def _start(session: Session, pool: Pool) -> int:
 
 
 def _entries(session: Session, part: Part) -> Entries:
-    entries = session.entries(part.table)
+    entries = _stored(session, session.table(part.table))
     if part.pointers:
         # Where these point does not exist any more, so they get an empty entry.
         for index, _ in entries.outside:
@@ -131,9 +144,31 @@ def _entries(session: Session, part: Part) -> Entries:
     return part_of(entries, part.first, part.count)
 
 
+def _stored(session: Session, table: Table) -> Entries:
+    """The entries of a table that a ROM of this size has."""
+    entries, more = session.entries(table.key), table.more
+    if more is None:
+        return entries
+    first = len(entries) - more.count
+    if not session.expanded:
+        return part_of(entries, 0, first)
+    if more.filler is not None:
+        for index in range(first, len(entries)):
+            if entries[index] == more.blank:
+                entries = entries.with_data(index, more.filler)
+    return entries
+
+
+def _with_more(session: Session, table: Table) -> Table:
+    if table.more is None or not session.expanded:
+        return table
+    most = None if table.most is None else table.most + table.more.count
+    return replace(table, count=table.count + table.more.count, most=most, more=None)
+
+
 def _table(session: Session, part: Part) -> Table:
     """The table as it is described where the part is stored."""
-    table = session.table(part.table)
+    table = _with_more(session, session.table(part.table))
     if part.pointers is None:
         return table
     return replace(table, pointers=part.pointers, count=part.pointers.count)
@@ -155,10 +190,15 @@ def build_rom(session: Session) -> bytes:
     for key in changed:
         if key not in movable and session.table(key).blank is None:
             placed.append(_write_fixed(session, writer, session.table(key)))
-    for offset, before, after, name in sound_changes(session):
+    for offset, before, after, name in (*sound_changes(session), *summon_changes(session)):
         if session.rom.data[offset : offset + len(before)] != before:
             raise ExportError(f"{name}: the ROM is not as expected at 0x{offset:X}")
         writer.write(offset, after, name)
+    for index, data in enumerate(session.entries("monsterOwnGraphics")):
+        if data:
+            if len(data) != OWN_PICTURE:
+                raise ExportError(f"The monster's own picture {index} has a wrong size")
+            writer.write(picture_place(index).offset, data, f"Own picture {index}")
     for change in rule_changes(session):
         writer.write(change.offset, bytes((change.after,)), change.name)
     for table, _ in placed:
@@ -188,7 +228,10 @@ def _expand(session: Session, writer: _Writer) -> None:
                 blank = bytes([_FILLER]) * pointers.length
                 writer.write(pointers.offset, blank, f"Old {pool.name} pointers")
         start = _start(session, pool)
-        writer.write(start, bytes([_FILLER]) * (pool.end - start), f"Old {pool.name}")
+        # Not written, because other things have a place there.
+        writer.data[start : pool.end] = bytes([_FILLER]) * (pool.end - start)
+    for table in map(session.table, MOVED_TABLES):
+        writer.write(table.offset, bytes([_FILLER]) * table.length, f"Old {table.name}")
 
 
 def _write_pool(session: Session, writer: _Writer, pool: Pool) -> list[tuple[Table, Entries]]:
@@ -233,7 +276,7 @@ def _write_address(session: Session, writer: _Writer, table: Table) -> None:
 
 
 def _write_fixed(session: Session, writer: _Writer, table: Table) -> tuple[Table, Entries]:
-    entries = session.entries(table.key)
+    entries = _stored(session, table)
     data, pointers = join(table, entries)
     if len(data) > table.length:
         extra = len(data) - table.length

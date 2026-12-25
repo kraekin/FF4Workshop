@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 
 from ff4workshop.codecs.graphics import to_rgb, unpack_palette, unpack_tiles
+from ff4workshop.model.own_pictures import TABLE as OWN_TABLE
+from ff4workshop.model.own_pictures import own_picture
 from ff4workshop.project.session import Session
 
 TILE = 8
@@ -10,7 +12,7 @@ _GRAPHICS = tuple(f"monsterGraphics{i}" for i in range(1, 6))
 _PROPERTIES = "monsterGraphicsProperties"
 _SOURCES = (
     *_GRAPHICS, _PROPERTIES, "monsterSize", "monsterPalette", "monsterBossProperties",
-    "monsterBossMap", "characterGraphics", "characterPalette",
+    "monsterBossMap", "characterGraphics", "characterPalette", OWN_TABLE,
 )  # fmt: skip
 _BOSS, _CHARACTER, _NUMBER = 0x80, 0x40, 0x3F
 _FEW_COLOURS = 0x80
@@ -61,30 +63,31 @@ class MonsterPictures:
 
     # What the game knows about a picture
 
-    def looks(self, monster: int) -> Looks:
-        entries = self._session.entries
+    def looks(self, monster: int, *, original: bool = False) -> Looks:
+        entries = self._session.original if original else self._session.entries
         first = entries(_PROPERTIES)[monster][0]
         number = first & _NUMBER
         if first & _BOSS:
             columns, rows = entries("monsterSize")[entries("monsterBossProperties")[number][1] & 63]
-            used = [tile for tile in self.boss_tiles(number, columns * rows) if tile is not None]
+            order = self.boss_tiles(number, columns * rows, original=original)
+            used = [tile for tile in order if tile is not None]
             return Looks(columns, rows, max(used, default=0) + 1, boss=number)
         if first & _CHARACTER:
             return Looks(2, 3, CHARACTER_TILES, character=number)
         columns, rows = entries("monsterSize")[number]
         return Looks(columns, rows, columns * rows)
 
-    def boss_place(self, number: int) -> BossPlace:
-        place, size, _, more, _ = self._session.entries("monsterBossProperties")[number]
+    def boss_place(self, number: int, *, original: bool = False) -> BossPlace:
+        entries = self._session.original if original else self._session.entries
+        place, size, _, more, _ = entries("monsterBossProperties")[number]
         return BossPlace(
             place >> 4, place & 15, bool(size & 0x40), more >> 4 & 3, bool(size & 0x80)
         )
 
-    def boss_tiles(self, number: int, count: int) -> list[int | None]:
+    def boss_tiles(self, number: int, count: int, *, original: bool = False) -> list[int | None]:
         """The tiles of a boss, row by row. None is an empty one."""
-        data = self._session.entries("monsterBossMap")[
-            self._session.entries("monsterBossProperties")[number][4]
-        ]
+        entries = self._session.original if original else self._session.entries
+        data = entries("monsterBossMap")[entries("monsterBossProperties")[number][4]]
         result: list[int | None] = []
         at = 0
         while len(result) < count and at < len(data):
@@ -109,7 +112,7 @@ class MonsterPictures:
 
     def _draw(self, monster: int) -> Picture:
         entries, looks = self._session.entries, self.looks(monster)
-        _, palette, low, high = entries(_PROPERTIES)[monster]
+        _, palette, _, high = entries(_PROPERTIES)[monster]
         count = looks.columns * looks.rows
         if looks.character is not None:
             tiles = unpack_tiles(entries("characterGraphics")[looks.character], 4)
@@ -117,9 +120,7 @@ class MonsterPictures:
             order: list[int | None] = list(range(count))
         else:
             depth = 3 if high & _FEW_COLOURS else 4
-            start = (low | (high & 0x0F) << 8) * 8
-            size = looks.tiles * depth * 8
-            tiles = unpack_tiles(self._bank(high >> 4 & 7)[start : start + size], depth)
+            tiles = unpack_tiles(self.tiles(monster), depth)
             order = list(range(count))
             if looks.boss is not None:
                 order = self.boss_tiles(looks.boss, count)
@@ -140,6 +141,15 @@ class MonsterPictures:
                 at = (top + row) * width + left
                 pixels[at : at + TILE] = line
         return Picture(width, height, bytes(pixels), tuple(rgb))
+
+    def tiles(self, monster: int) -> bytes:
+        """The pieces of a monster's picture, as they are stored."""
+        record, looks = self._session.entries(_PROPERTIES)[monster], self.looks(monster)
+        size = looks.tiles * (3 if record[3] & _FEW_COLOURS else 4) * 8
+        if (own := own_picture(record)) is not None:
+            return self._session.entries(OWN_TABLE)[own][:size]
+        start = (record[2] | (record[3] & 0x0F) << 8) * 8
+        return self._bank(record[3] >> 4 & 7)[start : start + size]
 
     def _bank(self, number: int) -> bytes:
         """The graphics in one bank, with filler where they do not begin at its start."""

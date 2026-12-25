@@ -14,10 +14,13 @@ from ff4workshop.model.data_refs import (
     WEAPON_PICTURE,
     DataRef,
 )
+from ff4workshop.model.own_pictures import own_picture
 from ff4workshop.model.pictures import Cell, Colours, Form, Picture, View
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_offset
+from ff4workshop.rom.space import OWN_PICTURE
 from ff4workshop.services.data.catalog import Catalog
+from ff4workshop.services.monster_numbers import monster_numbers
 from ff4workshop.services.monster_pictures import MonsterPictures
 from ff4workshop.services.pictures.pages import (
     IN_GAME,
@@ -31,6 +34,7 @@ from ff4workshop.services.pictures.pages import (
     numbered,
     some_names,
 )
+from ff4workshop.services.pictures.store import OWN_START
 
 PORTRAITS, PARTY, MONSTERS, BOSSES, CALLED, BACKDROPS, EFFECTS = (
     "Portraits", "Party in battle", "Monsters", "Bosses", "Called monsters",
@@ -110,7 +114,7 @@ class BattlePages:
         count = len(self._session.entries("monsterPalette"))
         users: dict[int, list[str]] = defaultdict(list)
         ways = []
-        for i in range(len(self._session.entries("monsterProperties"))):
+        for i in monster_numbers(self._session):
             _, palette, _, high = records[i]
             looks = self._monsters.looks(i)
             if looks.boss is not None:
@@ -128,7 +132,10 @@ class BattlePages:
 
     def _place(self, monster: int) -> tuple[int, int]:
         """Where a monster's graphics begin, and the end of the table they are in."""
-        _, _, low, high = self._session.entries("monsterGraphicsProperties")[monster]
+        record = self._session.entries("monsterGraphicsProperties")[monster]
+        if (own := own_picture(record)) is not None:
+            return OWN_START + own * OWN_PICTURE, OWN_START + (own + 1) * OWN_PICTURE
+        _, _, low, high = record
         bank = high >> 4 & 7
         start = _FIRST_BANK + bank * _BANK + (low | (high & 15) << 8) * 8
         return start, self._session.table(f"monsterGraphics{bank + 1}").end

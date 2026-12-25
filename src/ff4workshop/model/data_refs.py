@@ -10,6 +10,8 @@ BATTLE, GROUP, WORLD_GROUP = "battle", "group", "world group"
 """A battle, and the lists that the random battles are chosen from."""
 AUTO, SOLO = "auto", "solo"
 """Battles that run by themselves, and those with a part of the party."""
+INN, TERRAIN, SPEED = "inn", "terrain", "speed"
+"""The price of a night, the battle backgrounds of the world maps, and how fast the party goes."""
 
 LOOK, SWING, USED = "look", "swing", "used"
 """How an attack looks, a weapon that hits, and an item that is used."""

@@ -12,6 +12,7 @@ from ff4workshop.model.data_refs import (
     BATTLE,
     COMMAND,
     GROUP,
+    INN,
     ITEM,
     MEMBER,
     MONSTER,
@@ -20,7 +21,9 @@ from ff4workshop.model.data_refs import (
     RULE,
     SHOP,
     SOLO,
+    SPEED,
     SPELL,
+    TERRAIN,
     WORLD_GROUP,
     DataRef,
 )
@@ -30,12 +33,13 @@ from ff4workshop.ui.map_view import MapView
 
 ITEMS = Kind("items", "Items", (ITEM, RULE))
 SPELLS = Kind("spells", "Spells and commands", (SPELL, ATTACK, COMMAND))
-SHOPS = Kind("shops", "Shops", (SHOP,))
-CHARACTERS = Kind("characters", "Characters", (MEMBER,))
+SHOPS = Kind("shops", "Shops and inns", (SHOP, INN))
+CHARACTERS = Kind("characters", "Characters", (MEMBER, SPEED))
 MONSTERS = Kind("monsters", "Monsters", (MONSTER,))
-BATTLES = Kind("battles", "Battles", (BATTLE, GROUP, WORLD_GROUP, AUTO, SOLO))
+BATTLES = Kind("battles", "Battles", (BATTLE, GROUP, WORLD_GROUP, AUTO, SOLO, TERRAIN))
 _NAMES = (
-    "itemNames", "spellNames", "monsterName", "battleProperties", "battleGroup", "battleGroupWorld",
+    "itemNames", "spellNames", "monsterName", "battleProperties", "battleGroup",
+    "battleGroupWorld", "innPrices",
 )  # fmt: skip
 KINDS = (ITEMS, SPELLS, SHOPS, CHARACTERS, MONSTERS, BATTLES)
 

@@ -51,6 +51,13 @@ class Entries:
         return replace(self, blocks=(*self.blocks, self[index]), refs=tuple(refs), outside=outside)
 
 
+def with_more(entries: Entries, count: int, blank: bytes) -> Entries:
+    """The entries, followed by some that all hold the same at first."""
+    first = len(entries.blocks)
+    refs = (*entries.refs, *range(first, first + count))
+    return replace(entries, blocks=(*entries.blocks, *(blank,) * count), refs=refs)
+
+
 def part_of(entries: Entries, first: int, count: int) -> Entries:
     """Some of the entries, with only the data they use."""
     refs = entries.refs[first : first + count]

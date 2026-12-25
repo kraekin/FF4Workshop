@@ -326,8 +326,8 @@ def status_names(maps: Maps, bits: int = 0xFF) -> list[str]:
 
 
 def inn_prices(maps: Maps) -> dict[int, str]:
-    layout = maps.session.schema.scripts["event"]["commands"]["inn"]["layout"]["price"]
-    return {int(key): text for key, text in layout["stringTable"]["string"].items()}
+    prices = maps.session.entries("innPrices")
+    return {i: f"{int.from_bytes(prices[i], 'little'):,} GP" for i in range(len(prices))}
 
 
 _TINTS = {0xE0: "darker", 0x20: "blue-green", 0x40: "purple", 0x80: "yellow",

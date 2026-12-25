@@ -22,6 +22,15 @@ class Pointers:
 
 
 @dataclass(frozen=True)
+class More:
+    count: int
+    blank: bytes = b""
+    """What such an entry holds as long as nothing uses it."""
+    filler: bytes | None = None
+    """What to write for it, if not the same."""
+
+
+@dataclass(frozen=True)
 class Table:
     key: str
     name: str
@@ -41,6 +50,8 @@ class Table:
     alias_of: str | None = None
     blank: bytes | None = None
     """What an entry holds at first in a table that the original ROM does not have."""
+    more: "More | None" = None
+    """Entries after those in the ROM, for which only the expanded ROM has room."""
     layout: dict[str, Any] = field(default_factory=dict, hash=False, compare=False)
     labels: Any = field(default=None, hash=False, compare=False)
 
@@ -118,9 +129,13 @@ _ADDED = (
     Table("moreAnimationFrames", "More Animation Frames", "array", None, 0, 663, blank=b"\xff",
           layout={"type": "data"}),
     Table("itemRules", "Item Rules", "array", None, 0, 32, blank=b"", layout={"type": "data"}),
+    Table("summonItems", "What Items Teach", "array", None, 0, 4, blank=b"",
+          layout={"type": "data"}),
+    Table("monsterOwnGraphics", "Own Pictures Of Monsters", "array", None, 0, 36, blank=b"",
+          layout={"type": "data"}),
     Table("eventNames", "Your names of events", "array", None, 0, 512, blank=b"", layout=_NAME),
     Table("switchNames", "Your names of switches", "array", None, 0, 256, blank=b"", layout=_NAME),
-    Table("monsterLists", "Your choice of monsters' attack lists", "array", None, 0, 224,
+    Table("monsterLists", "Your choice of monsters' attack lists", "array", None, 0, 255,
           blank=b"", layout=_NAME),
     Table("npcNames", "Your names of characters", "array", None, 0, 512, blank=b"", layout=_NAME),
     Table("moreSamples", "More Instruments", "array", None, 0, 41, blank=b"\x09\x00\x01" + bytes(8),
@@ -137,7 +152,23 @@ _ADDED = (
 """Events 256 and up, animation scripts 79 and up and their pictures 361 and up, which need the
 2 MB ROM, numbers that are in the program's code (see services/data/item_rules.py), notes that
 stay in the project, instruments 23 and up with their settings, and music that is in the code (see
-services/sound/)."""
+services/sound/), and pictures that belong to one monster (see services/data/looks.py)."""
+
+NEW_MONSTERS = 31
+"""The game has 224 monsters, and 255 stands for none."""
+_MORE = {
+    "monsterProperties": More(NEW_MONSTERS, filler=bytes(10)),
+    "monsterName": More(NEW_MONSTERS, b"\xff" * 8),
+    "monsterGP": More(NEW_MONSTERS, bytes(2)),
+    "monsterExperience": More(NEW_MONSTERS, bytes(2)),
+    # The code in patches/expansion.asm lets new monsters count from the first of these.
+    "monsterItems": More(64, bytes(4)),
+    "monsterAgility": More(64, bytes(2)),
+    "monsterScript": More(255),
+    "monsterAction": More(255),
+    "monsterActionMoon": More(255),
+}
+"""New monsters have their own part of the lists that are nearly full."""
 
 
 @cache
@@ -146,4 +177,5 @@ def load_schema() -> Schema:
     source = json.loads(text)
     tables = {key: _table(key, value) for key, value in source["tables"].items()}
     tables |= {table.key: table for table in _ADDED}
+    tables |= {key: replace(tables[key], more=more) for key, more in _MORE.items()}
     return Schema(_with_aliases(tables), source["characters"], source["text"], source["scripts"])

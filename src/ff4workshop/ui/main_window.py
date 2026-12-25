@@ -19,6 +19,7 @@ from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
 from ff4workshop.ui.animation_tool import AnimationTool
+from ff4workshop.ui.autosave import Autosave
 from ff4workshop.ui.data_tool import DataTool
 from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.main_menus import MainMenus
@@ -42,6 +43,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         super().__init__()
         self.session: Session | None = None
         self.state = WindowState("main")
+        self.autosave = Autosave(self, lambda text: self.statusBar().showMessage(text, 10_000))
         self.view = MapView()
         self.tester = Tester(self)
         self.texts = TextTool(self, self.view, self.tester, self._undo, self._redo)
@@ -326,6 +328,12 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         except WorkshopError as error:
             self._problem("This file cannot be opened.", error)
             return False
+        self.show_session(session, first_map)
+        self.state.set_value("last", str(path.resolve()))
+        return True
+
+    def show_session(self, session: Session, first_map: int | None = None) -> None:
+        """Work on another project from now on."""
         self.view.close_windows()
         self.switches.close()
         self.music.close()
@@ -333,7 +341,9 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.pictures.close()
         self.data.close()
         self.session = session
-        self.state.set_value("last", str(path.resolve()))
+        self.autosave.watch(session)
+        if session.project.path:
+            self.state.set_value("last", str(session.project.path))
         self.view.load(session)
         self.tests.close_windows()
         self.tester.load(self.view.maps, self.view.events)
@@ -342,12 +352,12 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.view.open_map(number if self.view.maps.exists(number) else 0)
         self.view.canvas.setFocus()
         self._update()
-        return True
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
         if not self.texts.close() or not self._may_close():
             event.ignore()
             return
+        self.autosave.stop()
         self.tests.close_windows()
         self.view.close_windows()
         self.switches.close()

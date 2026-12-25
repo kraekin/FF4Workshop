@@ -144,14 +144,18 @@ class SharedSets:
     def value(self, number: int) -> bytes:
         return self._session.entries(self._table)[number]
 
-    def choose(self, now: int | None, wanted: bytes, home: int | None = None) -> int:
+    def choose(
+        self, now: int | None, wanted: bytes, home: int | None = None, within: range | None = None
+    ) -> int:
         """The number of a record with this value, made if it has to be.
 
         Now is the one the thing has, if it has one. Home is the record that the original game
-        uses. It is taken if that is possible.
+        uses. It is taken if that is possible. Within says which records may be taken.
         """
         entries = self._session.entries(self._table)
-        used = list(self._users())
+        within = range(len(entries)) if within is None else within
+        used = [number for number in self._users() if number in within]
+        numbers = within[self._fixed :]
         if home is not None:
             others = used.count(home) - (home == now)
             if entries[home] == wanted or (not others and home >= self._fixed):
@@ -161,16 +165,16 @@ class SharedSets:
         for number in sorted(set(used)):
             if entries[number] == wanted:
                 return self._take(number, wanted, now, used)
-        ready = (i for i in range(self._fixed, len(entries)) if i not in used)
+        ready = (i for i in numbers if i not in used)
         number = next((i for i in ready if entries[i] == wanted), None)
         if number is not None:
             return self._take(number, wanted, now, used)
         alone = now is not None and used.count(now) <= 1 and now >= self._fixed
-        free = (i for i in range(self._fixed, len(entries)) if i not in used)
+        free = (i for i in numbers if i not in used)
         number = now if alone else next(free, None)
         if number is None:
             raise DataError(
-                f"The game has room for {len(entries)} combinations, and all are in use. "
+                f"The game has room for {len(within)} combinations, and all are in use. "
                 "Choose one that something else has"
             )
         self._session.set_entry(self._table, number, wanted)
