@@ -13,6 +13,7 @@ from ff4workshop.rom.address import to_offset
 from ff4workshop.services.animations.screen import Camera, Shot
 from ff4workshop.services.testing import Options, Testing
 from ff4workshop.simulator.cpu import Cpu
+from ff4workshop.simulator.fast import FastCpu
 from ff4workshop.simulator.instructions import M
 
 _BATTLE = 0
@@ -26,6 +27,9 @@ _NEXT_SCREEN = 0x028521
 """Waits until the next screen has been drawn. (WaitVblank)"""
 _DRAWN = 0x1811
 """The game sets this to 0 when a screen has been drawn."""
+_BACK = 0x7FF0
+"""The game never uses this address, so it tells that a routine is over."""
+_PLACES = frozenset((_NEXT_SCREEN, _BACK))
 _SHOW_FRAME, _SCRIPT_ENDS = 0x02F8A7, 0x02F8F0
 """In the routine that follows a script of steps. (ExecAnimScript)"""
 _LOAD_FRAME = 0x02FD28
@@ -47,6 +51,8 @@ _END, _FIGHT, _ITEM, _CALL = 0xFF, 0xC0, 0xC1, 0xC4
 _MONSTERS = 0x80
 _LONGEST = 3000
 """Screens. The longest animation of the game takes about 600."""
+_BETWEEN_LOOKS, _LONGEST_START = 5_000, 30_000_000
+"""Instructions between two looks at whether it should stop, and for starting a battle."""
 _FEW_STEPS = 400_000
 """Instructions between two screens. The game never needs more than 120,000."""
 
@@ -97,12 +103,17 @@ class Scene:
 
 
 class Stage:
-    def __init__(self, testing: Testing) -> None:
-        self._testing = testing
+    def __init__(self, testing: Testing, kind: type[Cpu] = FastCpu) -> None:
+        self._testing, self._kind = testing, kind
         self.session = testing.session
         self._cpu: Cpu | None = None
+        self._half: Cpu | None = None
+        """A battle that had to stop before it had started. It goes on from there."""
         self._kept: dict = {}
         self._made_for: dict = {}
+        self._rom = b""
+        self._rom_of: dict = {}
+        """What was edited in the project when the ROM was built."""
 
     # Getting ready
 
@@ -112,33 +123,40 @@ class Stage:
         Nothing else may change the project meanwhile. The rest can run beside the window.
         """
         session = self.session
-        changed = [key for key in session.changed_tables() if key not in LIVE | _SILENT]
-        now = {key: session.entries(key) for key in changed}
-        now["size"] = session.expanded
+        edited = {key: session.entries(key) for key in session.changed_tables()}
+        edited["size"] = session.expanded
+        now = {key: one for key, one in edited.items() if key not in LIVE | _SILENT}
         again = self._cpu is None or now != self._made_for
         if again:
+            if now != self._made_for:
+                self._half = None
             self._cpu = None
             self._made_for = now
-        points = self._testing.story.points
-        full = [point for point in points if len(self._testing.party_at(point)) == _PARTY]
-        return self._testing.battle(Options(full[-1], strong_party=True), _BATTLE), again
+        if self._rom and edited == self._rom_of:
+            return self._rom, again
+        # Getting to a point takes a while, so only look until the party is full.
+        points = reversed(self._testing.story.points)
+        full = next(p for p in points if len(self._testing.party_at(p)) == _PARTY)
+        self._rom = self._testing.battle(Options(full, strong_party=True), _BATTLE)
+        self._rom_of = edited
+        return self._rom, again
 
     def _start(self, rom: bytes, stop: Callable[[], bool]) -> bool:
-        cpu = Cpu(rom)
-        for address in _SOUND:
-            cpu.hooks[address] = _skip
+        cpu, self._half = self._half, None
+        if cpu is None:
+            cpu = self._kind(rom)
+            cpu.hooks.update(dict.fromkeys(_SOUND, _skip))
+        else:
+            cpu.change_rom(rom)
         for address, code in _CODE.items():
             if bytes(cpu.read(address + i) for i in range(len(code) // 2)) != bytes.fromhex(code):
                 raise SimulationError("The game's code for animations is not what it should be")
-        limit = cpu.count + 30_000_000
-
-        def done(cpu: Cpu) -> bool:
-            there = cpu.pc == _WAITING & 0xFFFF and cpu.pb == _WAITING >> 16
-            return there or cpu.count % 4096 == 0 and stop()
-
-        cpu.run(done, limit)
-        if cpu.where() != f"${_WAITING >> 16:02X}:{_WAITING & 0xFFFF:04X}":
-            return False
+        while not cpu.go(frozenset((_WAITING,)), _BETWEEN_LOOKS):
+            if stop():
+                self._half = cpu
+                return False
+            if cpu.count > _LONGEST_START:
+                raise SimulationError("The battle does not start")
         self._kept = {name: bytes(getattr(cpu, name)) for name in _KEPT}
         self._kept |= {name: getattr(cpu, name) for name in _REGISTERS}
         self._kept["fixed_colour"] = list(cpu.fixed_colour)
@@ -186,21 +204,12 @@ class Stage:
         cpu.hooks[_SHOW_FRAME] = note
         cpu.hooks[_LOAD_FRAME] = lambda cpu: shown.__setitem__(0, wanted[0])
         cpu.hooks[_SCRIPT_ENDS] = lambda cpu: shown.__setitem__(0, None)
-        back = 0x7FF0
         cpu.push(0)
-        cpu.push(back - 1, 2)
+        cpu.push(_BACK - 1, 2)
         cpu.pb, cpu.pc = _GRAPHICS >> 16, _GRAPHICS & 0xFFFF
-        wait_bank, wait_place, ram = _NEXT_SCREEN >> 16, _NEXT_SCREEN & 0xFFFF, cpu.ram
-
-        def pause(cpu: Cpu) -> bool:
-            if cpu.pc == wait_place and cpu.pb == wait_bank and ram[_DRAWN]:
-                return True
-            return cpu.pc == back and cpu.pb == 0
-
         before = None
         for _ in range(_LONGEST):
-            cpu.run(pause, _FEW_STEPS)
-            if cpu.pc == back or stop():
+            if not _finish(cpu, stop) or stop():
                 return
             shot = camera.take(cpu, before)
             yield replace(shot, sounds=tuple(sounds)) if sounds else shot
@@ -232,6 +241,22 @@ class Stage:
                 ram[_HANDS + who * _HAND_SIZE * 2 + hand * _HAND_SIZE] = item
         cpu.a, cpu.x, cpu.y, cpu.d, cpu.db = 5, 0, 0, 0, 0x7E
         cpu.p = M
+
+
+def _finish(cpu: Cpu, stop: Callable[[], bool]) -> bool:
+    """Run until the next screen is ready. False if the animation is over instead."""
+    end = cpu.count + _FEW_STEPS
+    while cpu.count < end:
+        if not cpu.go(_PLACES, _BETWEEN_LOOKS):
+            if stop():
+                return False
+        elif cpu.pc == _BACK:
+            return False
+        elif cpu.ram[_DRAWN]:
+            return True
+        else:
+            cpu.step()
+    raise SimulationError(f"The animation does not go on, at {cpu.where()}")
 
 
 def script_start(rom: bytes, script: int) -> int:

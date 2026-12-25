@@ -82,6 +82,9 @@ class Watched(Cpu):
             self.seen[(address >> 16 & 0x7F) << 15 & len(self.rom) - 1 | address & 0x7FFF] = 1
         return super().read(address)
 
+    def _run_of_bytes(self, bank: int, source: int, size: int) -> None:
+        """Have copies go byte by byte, so that they are seen as well."""
+
 
 def ready(rom: bytes, seen: bytearray | None = None) -> Watched:
     """A processor in the state the map code runs in: 8-bit A, 16-bit X and Y."""

@@ -155,7 +155,8 @@ class Console:
         bank, source = io[at + 4] << 16, io[at + 2] | io[at + 3] << 8
         size = (io[at + 5] | io[at + 6] << 8) or 0x10000
         still = io[at] & 8
-        if not (target == 0x2118 and mode == 1 and self._copy_pictures(bank, source, size, still)):
+        data = None if still else self._run_of_bytes(bank, source, size)
+        if data is None or not self._copy_at_once(target, mode, data):
             for i in range(size):
                 value = self.read(bank | (source if still else source + i & 0xFFFF))
                 self._write_io(target + (i & 1 if mode == 1 else 0), value)
@@ -164,26 +165,48 @@ class Console:
             io[at + 2 : at + 4] = (source + size & 0xFFFF).to_bytes(2, "little")
         io[at + 5 : at + 7] = bytes(2)
 
-    def _copy_pictures(self, bank: int, source: int, size: int, still: int) -> bool:
-        """The usual way to load pictures, all at once. False if it has to go byte by byte."""
-        io = self.io
-        to = (io[0x2116] | io[0x2117] << 8) * 2 % 0x10000
-        if still or io[0x2115] != 0x80 or size & 1:
-            return False
-        if source + size > 0x10000 or to + size > 0x10000:
-            return False
+    def _run_of_bytes(self, bank: int, source: int, size: int) -> bytes | None:
+        """What a copy reads, if all of it is in RAM or in the ROM."""
+        if source + size > 0x10000:
+            return None
         if bank in (0x7E0000, 0x7F0000):
-            start = bank - WORK_RAM + source
-            data = self.ram[start : start + size]
+            memory, start = self.ram, bank - WORK_RAM + source
         elif source >= 0x8000 and bank & 0x7F0000 < 0x7E0000:
-            start = (bank >> 1 & 0x3F8000 | source & 0x7FFF) % len(self.rom)
-            data = self.rom[start : start + size]
+            memory, start = self.rom, (bank >> 1 & 0x3F8000 | source & 0x7FFF) % len(self.rom)
+        elif source + size <= 0x2000 and not bank & 0x400000:
+            memory, start = self.ram, source
+        else:
+            return None
+        data = bytes(memory[start : start + size])
+        return data if len(data) == size else None
+
+    def _copy_at_once(self, target: int, mode: int, data: bytes) -> bool:
+        """The usual ways to load pictures, colours and sprites. False if this is not one."""
+        size = len(data)
+        if target == 0x2118 and mode == 1:
+            return self._copy_pictures(data)
+        if mode == 1:
+            return False
+        if target == 0x2122 and self._colour_at + size <= len(self.colours):
+            self.colours[self._colour_at : self._colour_at + size] = data
+            self._colour_at = (self._colour_at + size) % len(self.colours)
+        elif target == 0x2104 and self._sprite_at + size <= len(self.sprites):
+            self.sprites[self._sprite_at : self._sprite_at + size] = data
+            self._sprite_at += size
         else:
             return False
-        if len(data) != size:
+        self.io[target] = data[-1]
+        return True
+
+    def _copy_pictures(self, data: bytes) -> bool:
+        io, size = self.io, len(data)
+        at = io[0x2116] | io[0x2117] << 8
+        to = at * 2 % 0x10000
+        if io[0x2115] != 0x80 or size & 1 or to + size > 0x10000:
             return False
         self.vram[to : to + size] = data
         self.changed_video.update(range(to >> 11, (to + size - 1 >> 11) + 1))
-        end = (to + size) // 2
+        end = at + size // 2
         io[0x2116], io[0x2117] = end & 0xFF, end >> 8 & 0xFF
+        io[0x2118], io[0x2119] = data[-2:]
         return True

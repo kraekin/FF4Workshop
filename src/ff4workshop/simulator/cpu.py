@@ -14,7 +14,10 @@ from ff4workshop.simulator.opcodes import OPCODES
 
 Stopped = SimulationError
 
-_SIZES = {
+FIRST_LINE, LINES = 225, 262
+"""The line of the picture where a screen is finished, and how many there are."""
+
+SIZES = {
     "-": 0, "acc": 0, "imm8": 1, "rel": 1, "rell": 2, "abs": 2, "absx": 2, "absy": 2,
     "long": 3, "longx": 3, "ind": 2, "indl": 2, "indx": 2, "move": 2,
 }  # fmt: skip
@@ -90,6 +93,18 @@ class Cpu(Instructions, Console):
                 raise Stopped(f"did not get there, now at {self.where()}")
             self.step()
 
+    def go(self, places: frozenset[int], most: int) -> bool:
+        """Run to one of some places. False if it is not there after so many instructions."""
+        end = self.count + most
+        while True:
+            if hook := self.hooks.get(self.pb << 16 | self.pc):
+                hook(self)
+            if self.pb << 16 | self.pc in places:
+                return True
+            if self.count >= end:
+                return False
+            self.step()
+
     def call(self, address: int, far: bool = False) -> None:
         """Run one routine and come back."""
         back = 0x7FF0
@@ -127,7 +142,7 @@ class Cpu(Instructions, Console):
         if mode in ("immm", "immx"):
             size = 1 if flags & (M if mode == "immm" else X) else 2
         else:
-            size = _SIZES.get(mode, 1)
+            size = SIZES.get(mode, 1)
         after = pc + 1 + size & 0xFFFF
         if mode.startswith("imm"):
             operand = at
@@ -142,7 +157,7 @@ class Cpu(Instructions, Console):
 
     def _check_line(self) -> None:
         """Send the interrupt the game asks for when the picture reaches a line."""
-        line = (225 + self._since_nmi * 262 // self.NMI_EVERY) % 262
+        line = (FIRST_LINE + self._since_nmi * LINES // self.NMI_EVERY) % LINES
         wanted = self.io[0x4209] | (self.io[0x420A] & 1) << 8
         if line != wanted:
             self._line_done = False

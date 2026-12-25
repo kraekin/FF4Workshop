@@ -44,12 +44,12 @@ battle animations and music have their own windows. Nothing has been pushed; no 
   paints, `store.py` writes, `exchange.py` has the rules for imported images.
 
 **Battle animations:** `services/animations/book.py` is the way in, `library.py` writes.
-  `stage.py` plays a battle in `simulator/` and `screen.py` draws it. `links.py` finds pages.
+  `stage.py` plays a battle in `simulator/`, `screen.py` draws it, `links.py` finds pages.
+  `simulator/fast.py` makes Python functions of busy game code. It must match the plain `cpu.py`.
 **Music and sound:** `services/sound/book.py` is the way in. `ui/music_tool.py` opens the window.
 - `codecs/song.py` and `song_packing.py` write scripts, `tune.py` is one song or sound, `score.py`
   changes its notes. `arrange.py` turns MIDI into a song. `sequencer.py` and `mixer.py` play it.
 - `ui/listening.py` has the one player that all windows share. Tests give it a silent output.
-
 **Events:** `model/scripts.py` has events as parts, blocks and commands. `step_*.py` change and
 explain them. `event_editing.py` makes the undo steps.
 

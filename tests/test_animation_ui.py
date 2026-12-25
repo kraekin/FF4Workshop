@@ -205,3 +205,70 @@ def test_an_error_is_told(window, monkeypatch):  # noqa: F811
 
     animations._do(work)
     assert told == ["There is no room."] and animations.ref == FIRE
+
+
+def broken(player, monkeypatch, after):
+    """Let recordings fail after some screens."""
+    real = player._stage.play
+
+    def play(*args):
+        for number, shot in enumerate(real(*args)):
+            if number == after:
+                raise WorkshopError("The animation does not end")
+            yield shot
+
+    monkeypatch.setattr(player._stage, "play", play)
+
+
+def test_playing_on_after_a_pause(app, window):  # noqa: F811
+    player = recorded(app, shown(window, FIRE))
+    player.play.click()
+    wait(app, lambda: not player._timer.isActive(), 5)
+    at = player.at
+    player.play.click()
+    wait(app, lambda: player.at not in (at, at + 1), 5)
+
+
+def test_nothing_plays_when_nothing_is_found(app, window):  # noqa: F811
+    animations = shown(window, FIRE)
+    player = recorded(app, animations)
+    animations.list.search.setText("no such animation")
+    assert animations.ref is None and not player._timer.isActive()
+    animations.list.search.clear()
+    wait(app, lambda: player.at > 2, 5)
+
+
+def test_a_failure_stays_on_the_screen(app, window, monkeypatch):  # noqa: F811
+    animations = shown(window, FIRE)
+    player = recorded(app, animations)
+    broken(player, monkeypatch, 60)
+    animations.show_one(ICE)
+    wait(app, lambda: "does not end" in player.view.text)
+    wait(app, lambda: not player.recording)
+    for _ in range(20):
+        app.processEvents()
+        time.sleep(0.005)
+    assert "does not end" in player.view.text and not player.shots
+    # It is not kept, but others can still be shown.
+    monkeypatch.undo()
+    animations.show_one(FIRE)
+    assert len(recorded(app, animations).shots) > 60 and not player.view.text
+
+
+def test_an_animation_is_recorded_once(app, window):  # noqa: F811
+    animations = shown(window, FIRE)
+    player = recorded(app, animations)
+    first = player.shots
+    animations.show_one(ICE)
+    wait(app, lambda: player.shots is not first)
+    recorded(app, animations)
+    animations.show_one(FIRE)
+    wait(app, lambda: player.shots is first, 5)
+    assert not player.recording and player._begun == 0  # It starts from the first screen.
+    # An edit makes it look different, so it is recorded again.
+    with window.session.step("Edit", None):
+        looks = window.session.entries("attackGraphicsProperties")
+        window.session.set_entry("attackGraphicsProperties", 28, bytes((25, *looks[28][1:])))
+    animations.refresh()
+    wait(app, lambda: player.shots is not first)
+    assert recorded(app, animations).shots != first

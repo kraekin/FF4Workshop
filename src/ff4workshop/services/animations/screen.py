@@ -103,12 +103,17 @@ def _by_line(cpu: Cpu, channel: int, size: int) -> bytes:
 # Pieces
 
 
+@lru_cache
+def _of_row(first: int) -> bytes:
+    """Turns the colours of a piece into places among all colours."""
+    return bytes((0, *(first + value & 0xFF for value in range(1, 256))))
+
+
 @lru_cache(8192)
 def piece(data: bytes, depth: int, row: int, flips: int) -> tuple[bytes, ...]:
     """The 8 lines of a piece. Pixels are places among all colours, and 0 is clear."""
     first = row << depth
-    pixels = unpack_tiles(data, depth)
-    pixels = bytes(first + value if value else 0 for value in pixels)
+    pixels = bytes(unpack_tiles(data, depth)).translate(_of_row(first))
     lines = [pixels[i : i + 8] for i in range(0, 64, 8)]
     if flips & 1:
         lines = [line[::-1] for line in lines]
@@ -123,42 +128,59 @@ class Sheet:
     empty: bool
 
 
+_ROW = 64
+"""Bytes for the 32 pieces next to each other."""
+Rows = tuple[bytes, bytes]
+
+
+@lru_cache(8192)
+def _blocks_of(words: bytes, depth: int) -> tuple[int, ...]:
+    """The blocks of graphics that a row uses."""
+    shift = 6 if depth == 4 else 7
+    numbers = {words[at] | (words[at + 1] & 3) << 8 for at in range(0, _ROW, 2)}
+    return tuple(sorted({number >> shift for number in numbers}))
+
+
+@lru_cache(4096)
+def _row(words: bytes, depth: int, places: tuple[int, ...], used: tuple[bytes, ...]) -> Rows:
+    """The pixels of a row, behind and in front of the sprites."""
+    blocks, size, nothing = dict(zip(places, used, strict=True)), depth * 8, (bytes(8),) * 8
+    layers: tuple[list, list] = ([], [])
+    for at in range(0, _ROW, 2):
+        low, high = words[at], words[at + 1]
+        block, place = divmod((low | (high & 3) << 8) * size, BLOCK)
+        front = high >> 5 & 1
+        data = blocks[block][place : place + size]
+        layers[front].append(piece(data, depth, high >> 2 & 7, high >> 6))
+        layers[1 - front].append(nothing)
+    return tuple(
+        b"".join([one[line] for line in range(8) for one in layer]) for layer in layers
+    )  # fmt: skip
+
+
 class Screens:
     """Draws backgrounds, and remembers them, because they rarely change."""
 
     def __init__(self) -> None:
-        self._known: dict[tuple, tuple] = {}
+        self._known: dict[tuple[Rows, ...], tuple[Sheet, Sheet]] = {}
 
     def sheets(self, shot: Shot, place: int, pieces: int, depth: int) -> tuple[Sheet, Sheet]:
         """The pieces behind and in front of the sprites. Places are counted in blocks."""
-        used = tuple(shot.video[(pieces + i) % 32] for i in range(8 if depth == 2 else 16))
-        words = shot.video[place % 32]
-        key = (id(words), depth, *map(id, used))
+        video, all_words = shot.video, shot.video[place % 32]
+        rows = []
+        for start in range(0, BLOCK, _ROW):
+            words = all_words[start : start + _ROW]
+            places = _blocks_of(words, depth)
+            used = tuple([video[(pieces + i) % 32] for i in places])
+            rows.append(_row(words, depth, places, used))
+        key = tuple(rows)
         found = self._known.get(key)
         if found is None:
             if len(self._known) > 64:
                 self._known.clear()
-            found = self._draw(words, b"".join(used), depth)
-            self._known[key] = (*found, words, used)  # The blocks stay, and so do their ids.
-        return found[:2]
-
-    @staticmethod
-    def _draw(words: bytes, graphics: bytes, depth: int) -> tuple[Sheet, Sheet]:
-        size, nothing = depth * 8, (bytes(8),) * 8
-        layers = ([], [])
-        for start in range(0, BLOCK, 64):
-            rows = ([], [])
-            for at in range(start, start + 64, 2):
-                low, high = words[at], words[at + 1]
-                number = (low | (high & 3) << 8) * size
-                front = high >> 5 & 1
-                data = graphics[number : number + size]
-                rows[front].append(piece(data, depth, high >> 2 & 7, high >> 6))
-                rows[1 - front].append(nothing)
-            for layer, row in zip(layers, rows, strict=True):
-                layer += (b"".join(one[line] for one in row) for line in range(8))
-        done = [b"".join(layer) for layer in layers]
-        return tuple(Sheet(pixels, not any(pixels)) for pixels in done)
+            both = (b"".join(layer) for layer in zip(*rows, strict=True))
+            found = self._known[key] = tuple(Sheet(pixels, not any(pixels)) for pixels in both)
+        return found
 
 
 # Layers

@@ -219,3 +219,37 @@ def test_ready_made_edits(rom, name):
         assert len(shots) > 20
         same = [(a.sprites, a.colours) for a in shots] == [(b.sprites, b.colours) for b in original]
         assert same == (scene == Scene.attack(32) and name == "large")
+
+
+def test_a_battle_goes_on_starting(rom):
+    """Choosing another animation meanwhile does not begin again."""
+    show = Show(Session.new(rom, "Test"))
+    stage, scene = show.stage, Scene.attack(29)
+    data, _ = stage.build()
+    looks = [0]
+
+    def soon() -> bool:
+        looks[0] += 1
+        return looks[0] % 100 == 0
+
+    assert list(stage.play(data, scene, soon)) == [] and stage._cpu is None
+    count = stage._half.count
+    assert count >= 400_000 and stage.build() == (data, True)
+    assert list(stage.play(data, scene, soon)) == [] and stage._half.count > count + 400_000
+    shots = list(stage.play(data, scene))
+    assert shots == list(show.stage.play(data, scene)) and stage._half is None
+    assert shots == show.play(DataRef(LOOK, 29), scene)
+    other = Show(Session.new(rom, "Test"))
+    assert shots == other.play(DataRef(LOOK, 29), scene)
+
+
+def test_the_rom_is_built_again_after_an_edit(rom):
+    show = Show(Session.new(rom, "Test"))
+    session, stage = show.stage.session, show.stage
+    data, _ = stage.build()
+    assert stage.build()[0] is data
+    looks = session.entries("attackGraphicsProperties")
+    session.set_entry("attackGraphicsProperties", 28, bytes((25, *looks[28][1:])))
+    assert stage.build()[0] != data
+    session.undo()
+    assert stage.build()[0] == data

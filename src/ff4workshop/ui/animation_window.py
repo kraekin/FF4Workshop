@@ -154,6 +154,7 @@ class AnimationWindow(QDialog):
             widget.setVisible(ref is not None)
         if ref is None:
             self.page = None
+            self.player.stop()
             for button in (self.graphics, self.home, self.own, self.restore):
                 button.setVisible(False)
             return
