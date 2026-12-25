@@ -3,6 +3,8 @@ import pytest
 from ff4workshop.codecs.effects import START, join_effects, moved, read_effect, split_effects
 from ff4workshop.codecs.song import (
     AGAIN,
+    LONGEST,
+    PAN,
     VOLUME,
     Change,
     Channel,
@@ -80,7 +82,7 @@ def test_where_a_channel_repeats():
     channel = Channel(scale(8), (Change(96, AGAIN),), 192)
     assert channel.again == 96
     trip(channel)
-    with pytest.raises(DataError, match="repeat nothing"):
+    with pytest.raises(DataError, match="too short"):
         write_channel(Channel(scale(2), (Change(48, AGAIN),), 48), 0x2010)
 
 
@@ -97,6 +99,49 @@ def test_a_repeat_stays_where_it_was_put():
     for at in (0, 48, 96, 144, 192):
         channel = Channel(notes, (Change(at, AGAIN),), 288)
         assert read_channel(write_channel(channel, 0x2010), 0x2010, 0x2010) == channel
+
+
+def test_a_repeat_before_a_long_note():
+    """The first note is written in pieces, and the second time another note comes before it."""
+    for length in (120, 312, 500, 1000):
+        notes = (Note(0, 48, 50), Note(48, length, 60), Note(48 + length, 96, 62))
+        for again in (0, 48):
+            trip(Channel(notes, (Change(again, AGAIN),), length + 144))
+        middle = Change(48 + 96, VOLUME, bytes((0, 0, 9)))
+        trip(Channel(notes, (Change(48, AGAIN), middle), length + 144))
+
+
+def test_a_repeat_in_the_middle_of_a_note():
+    held = Note(48, 96, 60)
+    trip(Channel((Note(0, 48, 62), held), (Change(96, AGAIN),), 144))
+    trip(Channel((Note(0, 48, 62), held), (Change(96, AGAIN), Change(96, PAN, bytes(3))), 144))
+    # The last note goes on in the repeated part, so that it is the same note.
+    script = bytes((0xDA, 5, 5, 0xC3 + 5, 10, 5, 0xF4, 0x13, 0x20))
+    channel = read_channel(script, 0x2010, 0x2010)
+    assert channel == Channel((Note(0, 96, 60), Note(96, 48, 60)), (Change(0, AGAIN),), 144) or (
+        read_channel(write_channel(channel, 0x2010), 0x2010, 0x2010) == channel
+    )
+
+
+def test_commands_in_a_long_note_are_not_a_part_of_their_own():
+    """The game would let the note go too early at the end of such a part."""
+    loud, side = Change(96, VOLUME, bytes((0, 0, 9))), Change(96, PAN, bytes((0, 0, 9)))
+    data = trip(Channel((Note(0, 192, 60),), (loud,) * 6 + (side,) * 6, 192))
+    assert 0xE0 not in data
+    data = trip(Channel((Note(0, 96, 60),), (loud,) * 6 + (side,) * 6, 192))
+    assert 0xE0 in data
+
+
+def test_the_longest_channel():
+    assert trip(Channel((Note(0, 48, 60),), (), LONGEST))
+    assert trip(Channel((Note(0, 48, 60),), (Change(0, AGAIN),), LONGEST))
+    late = Change(LONGEST - 192, AGAIN)
+    assert trip(Channel((Note(LONGEST - 48, 48, 60),), (late,), LONGEST))
+    long = Channel((Note(0, 48, 60),), (), LONGEST + 48)
+    with pytest.raises(DataError, match="800,000 ticks"):
+        write_song(Song((long, *(None,) * 7)))
+    with pytest.raises(DataError, match="800,000 ticks"):
+        join_effects([b""], [long])
 
 
 def test_too_long_a_song():

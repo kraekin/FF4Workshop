@@ -10,7 +10,13 @@ from ff4workshop.services.data.behaviours import Behaviours
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.data.looks import MonsterLooks
 from ff4workshop.services.data.monsters import TURN, Monsters
-from ff4workshop.services.monster_numbers import FIRST_NEW, LAST, is_new, monster_numbers
+from ff4workshop.services.monster_numbers import (
+    FIRST_NEW,
+    LAST,
+    PROPERTIES,
+    is_new,
+    monster_numbers,
+)
 
 _SIMPLE = ("monsterName", "monsterGP", "monsterExperience")
 FULL = f"The game has room for {NEW_MONSTERS} new monsters, and all are in use"
@@ -73,3 +79,5 @@ class NewMonsters:
                 session.set_entry(LISTS, monster, BY_MAPS)
             self._monsters.clear(monster)
             self._behaviours.scripts.tidy()
+            self._behaviours.take_back()
+            session.join(PROPERTIES)

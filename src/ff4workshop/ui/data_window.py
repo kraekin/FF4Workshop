@@ -24,6 +24,7 @@ from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.services.data.books import DataBooks
 from ff4workshop.ui.data_form import DataForm
+from ff4workshop.ui.fields import finish_typing
 from ff4workshop.ui.kit import ACCENT, XL, L, M, WindowState, set_margins
 from ff4workshop.ui.room import make_room
 from ff4workshop.ui.use_tree import UseTree
@@ -223,18 +224,13 @@ class DataWindow(QDialog):
         self.remove.setToolTip(problem or "Take this new monster out of the game")
 
     def _test(self) -> None:
-        self.finish_typing()
+        finish_typing()
         self.test_battle.emit(self._books.battle(self.ref))
 
     # Changing
 
-    def finish_typing(self) -> None:
-        """Take over a name that is still being typed."""
-        if isinstance(self.focusWidget(), QLineEdit) and self.focusWidget() is not self.search:
-            self.setFocus()
-
     def _add(self) -> None:
-        self.finish_typing()
+        finish_typing()
         added = []
         self._do(lambda: added.append(self._books.add(self.ref)))
         if added:
@@ -261,7 +257,7 @@ class DataWindow(QDialog):
         self.edited.emit()
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        self.finish_typing()
+        finish_typing()
         self._state.save(self, [self.split, self.parts])
         event.accept()
 

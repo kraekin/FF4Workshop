@@ -268,7 +268,11 @@ class MusicWindow(QDialog):
             return self.book.piece(self.ref)
         cursor, silent = self.roll.state.cursor, self.editor.silent
         start = cursor if cursor < self.page.tune.length else 0
-        return self.page.tune.piece(start, silent)
+        try:
+            return self.page.tune.piece(start, silent)
+        except WorkshopError as error:
+            self.warn(error)
+            return None
 
     def _from_start(self) -> None:
         self.roll.horizontalScrollBar().setValue(0)

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from ff4workshop.services.data.battle_books import BattleBooks
 from ff4workshop.services.data.formation import KINDS, NOBODY
-from ff4workshop.services.data.scripts import Case, Condition
+from ff4workshop.services.data.script_cases import Case, Condition
 
 
 class BattleEdits:

@@ -35,8 +35,11 @@ AGAIN = 0x100
 
 CHANNELS, SONG_START, SONG_ROOM = 8, 0x2000, 0x1000
 _DEEPEST = 4
-_MOST = 60_000
-"""Ticks. A channel that is longer than this never ends."""
+LONGEST = 800_000
+"""Ticks that a channel can have. The longest notes that a song has room for take less."""
+_MOST = 4 * LONGEST
+"""Reading goes on until the script is again where it was, which can take longer than the
+channel. After this many ticks it never ends."""
 
 
 def size_of(code: int) -> int:
@@ -182,7 +185,7 @@ def _from_first(channel: Channel, begin: tuple[int, int]) -> Channel:
     start, end = channel.again, channel.length
     place = next(i for i, change in enumerate(channel.changes) if change.code == AGAIN)
     items = sorted(
-        [(note.at, 1, 0, note) for note in channel.notes]
+        [(note.at, 1, 0, note) for note in _held_over(channel, start)]
         + [(change.at, 0, i, change) for i, change in enumerate(channel.changes)],
         key=lambda item: item[:3],
     )
@@ -216,12 +219,28 @@ def _from_first(channel: Channel, begin: tuple[int, int]) -> Channel:
         )  # fmt: skip
     if target == start and not back:
         return channel
-    kept = (first + second)[: len(items) - 1 - back]
+    kept, length = (first + second)[: len(items) - 1 - back], target + shift
     changes = [item for item in kept if isinstance(item, Change)]
     changes.insert(sum(isinstance(item, Change) for item in before), Change(target, AGAIN))
+    notes = (item for item in kept if isinstance(item, Note))
     return Channel(
-        tuple(item for item in kept if isinstance(item, Note)), tuple(changes), target + shift
-    )
+        tuple(replace(note, length=min(note.length, length - note.at)) for note in notes),
+        tuple(changes), length,
+    )  # fmt: skip
+
+
+def _held_over(channel: Channel, start: int) -> tuple[Note, ...]:
+    """The notes of a channel that repeats from the middle of a note, as they are heard.
+
+    Its last note goes on after the end for as long as that note does.
+    """
+    held = next((note for note in channel.notes if note.at < start < note.end), None)
+    if held is None:
+        return channel.notes
+    *others, last = channel.notes
+    if last is held or last.end != channel.length:
+        return channel.notes
+    return *others, replace(last, length=last.length + held.end - start)
 
 
 def _end(item: Note | Change) -> int:
@@ -242,9 +261,16 @@ def read_song(data: bytes) -> Song:
     return Song(tuple(read_channel(script, SONG_START, at) if at else None for at in starts))
 
 
+def check_length(channel: Channel) -> None:
+    if channel.length > LONGEST:
+        raise DataError(f"A channel can have {LONGEST:,} ticks, and this would be longer")
+
+
 def write_song(song: Song) -> bytes:
     """Pack a song. Raises an error if it is too large for the sound chip."""
     table, body = bytearray(), bytearray()
+    for channel in filter(None, song.channels):
+        check_length(channel)
     for channel in song.channels:
         at = SONG_START + 2 * CHANNELS + len(body)
         table += (at if channel else 0).to_bytes(2, "little")

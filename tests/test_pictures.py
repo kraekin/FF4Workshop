@@ -137,6 +137,16 @@ def test_an_unchanged_image_changes_nothing():
     assert result.is_empty and not result.unknown
 
 
+def test_the_unused_bit_of_a_colour_does_not_count():
+    """The game has it set in some colours, and a file cannot have it."""
+    colours, values = _colours()
+    values[5] = values[4]
+    marked = [value | 0x8000 if number % 3 else value for number, value in enumerate(values)]
+    drawing = _drawing()
+    result = import_image(drawing, colours, marked, _image(drawing, marked), adapt=False)
+    assert result.is_empty and not result.unknown
+
+
 def test_an_image_of_the_wrong_size():
     colours, values = _colours()
     with pytest.raises(WorkshopError, match="16 by 8 pixels, but it is 8 by 8"):

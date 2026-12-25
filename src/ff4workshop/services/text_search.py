@@ -1,7 +1,8 @@
 """Finding and replacing words in many texts at once."""
 
 import re
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from ff4workshop.errors import DataError
 from ff4workshop.model.texts import TextRef
@@ -50,6 +51,8 @@ class Replaced:
     count: int
     failed: list[tuple[TextRef, str]]
     """Texts that stay as they were, with the reason."""
+    drafts: dict[TextRef, str] = field(default_factory=dict)
+    """Texts with a mistake where something was replaced. They still have a mistake."""
 
 
 def replace_in(text: str, query: Query, new: str) -> tuple[str, int]:
@@ -59,12 +62,21 @@ def replace_in(text: str, query: Query, new: str) -> tuple[str, int]:
     return text, len(places)
 
 
-def replace_all(texts: Texts, refs: list[TextRef], query: Query, new: str) -> Replaced:
-    """Replace in every text as one undo step. Rows that become too long are broken again."""
-    result = Replaced([], 0, [])
+def replace_all(
+    texts: Texts,
+    refs: list[TextRef],
+    query: Query,
+    new: str,
+    drafts: Mapping[TextRef, str] | None = None,
+) -> Replaced:
+    """Replace in every text as one undo step. Rows that become too long are broken again.
+
+    Drafts are what the user has typed where the project cannot have it yet.
+    """
+    result, drafts = Replaced([], 0, []), drafts or {}
     with texts.session.step("Replace in texts", refs[0] if refs else None):
         for ref in refs:
-            old = texts.get(ref)
+            old = drafts.get(ref, texts.get(ref))
             text, count = replace_in(old, query, new)
             if text == old:
                 continue
@@ -73,8 +85,11 @@ def replace_all(texts: Texts, refs: list[TextRef], query: Query, new: str) -> Re
             try:
                 texts.set(ref, text)
             except DataError as error:
-                result.failed.append((ref, str(error)))
-                continue
-            result.changed.append(ref)
+                if ref not in drafts:
+                    result.failed.append((ref, str(error)))
+                    continue
+                result.drafts[ref] = text
+            else:
+                result.changed.append(ref)
             result.count += count
     return result

@@ -288,11 +288,11 @@ class StepText:
         """The map's own dialogue, which its characters can say. World maps have none."""
         if world_of(number) is not None:
             return []
-        data = self._session.entries("mapDialog")[number]
+        source = self._session.entries("mapDialog")[number], self._session.entries("characterNames")
         known = self._map_lines.get(number)
-        if known is None or known[0] != data:
-            lines = split_strings(self.labels.dialogue_codec, data)
-            known = self._map_lines[number] = data, [self.clean(line) for line in lines]
+        if known is None or known[0] != source:
+            lines = split_strings(self.labels.dialogue_codec, source[0])
+            known = self._map_lines[number] = source, [self.clean(line) for line in lines]
         return known[1]
 
     def map_text(self, number: int, line: int) -> str:

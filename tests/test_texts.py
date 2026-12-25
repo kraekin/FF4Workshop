@@ -282,6 +282,15 @@ def test_page_break(texts):
 # Searching
 
 
+@pytest.mark.parametrize("start", ["Kain:", " ", "  ", "", "Kain: Hey "])
+@pytest.mark.parametrize("gap", [20, 26, 27, 30, 255])
+def test_a_long_gap_can_be_wrapped(texts, start, gap):
+    text = f"{start}{{spaces:{gap}}}Hey, what is this about then?\nNext"
+    rows = texts.codes.wrap(text)
+    assert "".join(rows.split()) == "".join(text.split())
+    assert all(texts.codes.width(row) <= COLUMNS or "{spaces" in row for row in rows.split("\n"))
+
+
 def test_search():
     text = "The Dark\nKnight, {Cecil}! dark knights"
     assert Query("dark knight").finds(text) and not Query("DARK Knight", True).finds(text)
@@ -302,6 +311,15 @@ def test_replace_all(texts, session):
             assert not any(page.split for page in texts.layout(ref).pages), texts.get(ref)
     session.undo()
     assert not session.changed_tables() and session.undo_name is None
+
+
+def test_replacing_in_what_is_not_saved_yet(texts, session):
+    right, wrong = TextRef("eventDialog1", 54), TextRef("eventDialog1", 55)
+    drafts = {right: "The {Ced} of Baron", wrong: "{Ced} left Baron, {Nobody}"}
+    result = replace_all(texts, list(drafts), Query("{Ced}"), "{Cecil}", drafts)
+    assert texts.get(right) == "The {Cecil} of Baron" and result.changed == [right]
+    assert result.drafts == {wrong: "{Cecil} left Baron, {Nobody}"} and result.count == 2
+    assert texts.get(wrong) == texts.original(wrong) and not result.failed
 
 
 # Uses

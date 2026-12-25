@@ -326,6 +326,18 @@ def _is_npc(item: MapObject) -> bool:
     return isinstance(item, Npc)
 
 
+def counterpart(
+    item: MapObject, before: tuple[MapObject, ...], after: tuple[MapObject, ...]
+) -> MapObject | None:
+    """What a thing on a map is after a change, or None if it is gone."""
+    old, new = ([o for o in all_ if _is_npc(o) == _is_npc(item)] for all_ in (before, after))
+    if len(old) == len(new):
+        # Nothing was added or removed, so it is still in the same place in the list.
+        same = new[item.index]
+        return same if type(same) is type(item) else None
+    return next((o for o in new if type(o) is type(item) and o.raw == item.raw), None)
+
+
 def guard_battle(guard: int, high: bool) -> int:
     """The battle that a chest's guard number means."""
     return _FIRST_GUARD + guard + (records.GUARDS if high else 0)

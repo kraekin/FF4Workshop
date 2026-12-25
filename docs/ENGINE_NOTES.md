@@ -406,6 +406,9 @@ two amounts, who, the item found, the spell learned and the condition.
 **Monsters** run pairs of a condition and an action from `monsterScript`. The actions come
 from `monsterActionMoon` when bit 7 of `$1801` is set. `$00:8757` sets it on maps `$15A`-`$15C`
 and `$167`-`$17E` only. Actions `F1 nn` and `F2 nn` show battle dialogue nn.
+Where no monster with a script is on such a map, the entry of `monsterActionMoon` belongs to others
+or is empty, so it is not what that script does there.
+(All scripts of the original game compared with the maps of their battles)
 
 **Item descriptions** have 19 letters and are found by counting. `itemDescriptionIndex` has
 one for each item from `$CE` on, and items can share one.
@@ -602,6 +605,8 @@ battle, turns, stealing, winning, names and pictures (`tests/test_new_monsters.p
 - Own pictures use the three numbers of banks that the original does not have: 5, 6 and 7 are banks
   `$18`, `$19` and `$3E` (`$02:9016`). There is room for 36, each up to 72 tiles with 15 colours.
 - The colours of a boss come from `monsterBossProperties`, not from the record of its picture.
+- Scripts change a boss into another picture by its number there. Of the 64, only 44, 49 and 50 are used by
+  neither a monster nor a script. (All records and all scripts that a monster can run)
 
 ## Battles
 - `0x70000`, 512 records of 8. Byte 0: `$E0` in eggs, `$10` dies like a boss, `$08` attack from
@@ -686,8 +691,9 @@ with the pictures the editor shows, and runs every effect it offers from both si
 - **Picture:** width by height blocks of 16 by 16 pixels. `$1F` block of the attack's picture (`$1F` itself is empty),
   `$20` flipped across, `$40` upside down. `$80` and up is followed by a number: repeat it that often.
   `$FF` ends it early.
-- A step is on the screen after `$02:FD28` has made its sprites. The very last picture is taken away
-  before the screen shows it.
+- Steps are counted in one byte (`$F27E` in ExecAnimScript), so a script has 255 bytes at most.
+- A step is on the screen after `$02:FD28` has made its sprites. At 1 screen for each picture and one run, the
+  very last picture is taken away before the screen shows it. At the other speeds it is seen.
 - There is room for 128 scripts and 8 groups of 128 pictures. The 1 MB ROM has 215 bytes free
   for scripts and 321 for pictures. In the 2 MB ROM both are in bank `$39`, with 20 KB free.
 - **Effects** are program code. `$03, $06, $0A, $0E, $0F, $13, $15, $16, $20, $22, $24, $26, $2F` and `$FF` never
@@ -736,7 +742,13 @@ next to the player of the editor, which gives the same registers and sound (`tes
 - **Tempo:** ticks in a second are tempo / 256 / 0.0045, so beats in a minute are about tempo x 1.085. Sound
   effects always run at tempo `$78`.
 - **Loops:** a count of 0 or 255 repeats for ever. To know when to let a note go, the program looks ahead for
-  the next one, and does not follow a jump out of a loop (`$F5`) when it does.
+  the next one, and does not follow a jump out of a loop (`$F5`) when it does. So a loop must not begin or end
+  inside a held note.
+- **A note that never ends:** that look ahead (`$0C90` and `$0A02` in the sound chip) follows the jump at the
+  end of a channel. If it only ever finds the same held note, the sound program hangs. An endless loop (`$E0 00`)
+  around the held note plays the same and does not hang.
+- **Highest notes:** the pitch register has 14 bits. A note that needs more than 4 times the speed of its
+  sample wraps around and sounds much too low.
 - **Sustain:** 100 sounds for 39 % of a note, and more than 100 for all of it.
 - **Sound effects:** starting one forgets all that run. A channel is unused when its pointer is the same as the
   next one. 124 filler bytes follow the last script.

@@ -36,7 +36,8 @@ _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",
     "triggerScript", "eventScript", "moreEvents", "mapLayouts1", "mapLayouts2", "worldTriggers",
     "eventNames", "npcNames", "itemNames", "spellNames", "attackNames", "monsterName",
-    "battleCommandNames",
+    "battleCommandNames", "npcGraphicsProperties", "mapTitle", "characterNames",
+    "autoBattleScript",
     "shopProperties", "CharInitEquip", "characterBattleCommands", "CharProp", "monsterItems",
     "monsterProperties", "monsterScript", "monsterAction", "monsterActionMoon",
     "weaponArmorProperties", "spellListInitial", "spellListLearned", "classSpellLists",
@@ -54,14 +55,15 @@ _SHOPS, _CHESTS, _EVENTS, _START, _MONSTERS, _ASKS = (
 _LEARNS, _TAUGHT, _CASTS, _USED_BY = "Learned by", "Taught by", "Cast by", "Used by monsters"
 _HAS, _OPENS, _JOINS = "Commands of", "Opened by", "Joins in"
 _ASLEEP = "Nights at this price"
+_BY_ITSELF = "In battles that run by themselves"
 _BATTLES, _RANDOM, _STORY, _SPECIAL, _MAPS = (
     "In these battles", "Random battles", "In events and chests", "Special rules", "On these maps",
 )  # fmt: skip
 _GROUPS = {
-    ITEM: (_SHOPS, _CHESTS, _EVENTS, _MONSTERS, _START, _ASKS),
-    SPELL: (_LEARNS, _TAUGHT, _CASTS, _USED_BY),
-    ATTACK: (_CASTS, _USED_BY),
-    COMMAND: (_HAS,),
+    ITEM: (_SHOPS, _CHESTS, _EVENTS, _MONSTERS, _START, _ASKS, _BY_ITSELF),
+    SPELL: (_LEARNS, _TAUGHT, _CASTS, _USED_BY, _BY_ITSELF),
+    ATTACK: (_CASTS, _USED_BY, _BY_ITSELF),
+    COMMAND: (_HAS, _BY_ITSELF),
     SHOP: (_OPENS,),
     MEMBER: (_JOINS,),
     INN: (_ASLEEP,),
@@ -176,6 +178,9 @@ class DataUses:
             for ref, name, _ in self._fights.listed(kind):
                 battle = self._fights.encounters.special(ref)
                 self._add(BATTLE, battle, _SPECIAL, Use(name, data=ref))
+        for ref, name, _ in self._fights.listed(AUTO):
+            for thing in self._fights.encounters.used_by_itself(ref.index):
+                self._add(thing.kind, thing.index, _BY_ITSELF, Use(name, data=ref))
 
     def _battle_use(self, battle: int) -> Use:
         """A battle, with the first place where it happens."""

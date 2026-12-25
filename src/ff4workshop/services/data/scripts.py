@@ -10,41 +10,30 @@ that is on both kinds of maps has two lists of steps for a number.
 """
 
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, replace
+from dataclasses import replace
+from functools import cache, lru_cache
+from typing import Any
 
 from ff4workshop.errors import DataError
 from ff4workshop.project.session import Session
 from ff4workshop.services.data.forms import SharedSets
+from ff4workshop.services.data.script_cases import (
+    END,
+    KIND_HP,
+    Attacks,
+    Case,
+    Condition,
+    check,
+)
 from ff4workshop.services.export import room_for
 
-_SCRIPTS, _WHEN, _CONDITIONS, _AMOUNTS = (
+SCRIPTS, _WHEN, _CONDITIONS, _AMOUNTS = (
     "monsterScript", "monsterConditionScript", "monsterCondition", "monsterConditionHP",
 )  # fmt: skip
 ACTIONS = {False: "monsterAction", True: "monsterActionMoon"}
-END, _ALWAYS = 0xFF, 0
-MOST_CASES, MOST_CONDITIONS, MOST_BYTES = 9, 4, 60
-"""What the game has memory for. (InitMonster)"""
-KIND_HP, IS_HURT = 1, 0xFFFF
+_TABLES = (SCRIPTS, _WHEN, _CONDITIONS, _AMOUNTS, *ACTIONS.values())
+_ALWAYS = 0
 _FULL = "The game has room for {} different {}, and all are in use"
-
-
-@dataclass(frozen=True)
-class Condition:
-    data: bytes
-    """Kind, target and two values. For HP the last is not used."""
-    hp: int = 0
-
-
-@dataclass(frozen=True)
-class Case:
-    """If all conditions hold, the steps are done. Without conditions it is the usual case."""
-
-    conditions: tuple[Condition, ...]
-    steps: bytes
-    number: int | None = None
-    """The number of the steps that this case has now."""
-    when: int | None = None
-    """The number of its list of conditions."""
 
 
 class MonsterScripts:
@@ -53,14 +42,19 @@ class MonsterScripts:
         session: Session,
         users: Callable[[], dict[int, list[int]]],
         lists: Callable[[int], set[bool]],
+        first: Callable[[], dict[int, set[bool]]],
     ) -> None:
         self._session = session
         self._users = users
         """The monsters that use each script."""
         self._lists = lists
         """Which tables of steps a monster uses."""
-        self._first_new = len(session.entries(_SCRIPTS)) // 2
+        self._first_needed = cache(first)
+        """Which ones each script needs in the original game."""
+        self._first_new = len(session.entries(SCRIPTS)) // 2
         """The scripts and steps of new monsters are in the second half."""
+        self._found: dict[str, Any] = {}
+        self._found_at: int | None = None
         self._when = SharedSets(session, _WHEN, self._when_numbers, fixed=1)
         self._conditions = SharedSets(session, _CONDITIONS, self._condition_numbers, fixed=1)
         self._amounts = SharedSets(session, _AMOUNTS, self._amount_numbers)
@@ -69,6 +63,8 @@ class MonsterScripts:
 
     def cases(self, script: int, moon: bool, *, original: bool = False) -> list[Case]:
         source = self._session.original if original else self._session.entries
+        if original:
+            moon = self._first_table(script, moon)
         result = []
         for when, number in self._pairs(script, source):
             numbers = source(_WHEN)[when][:-1] if when != _ALWAYS else b""
@@ -77,9 +73,26 @@ class MonsterScripts:
             result.append(Case(conditions, steps, number, when or None))
         return result
 
+    def _first_table(self, script: int, moon: bool) -> bool:
+        """Where the original game has what a script does on these maps.
+
+        If its monsters are not there in the original, the table has something of others there.
+        """
+        needed = self._first_needed().get(script)
+        return moon if not needed or moon in needed else min(needed)
+
+    def first_steps(self) -> list[bytes]:
+        """All steps that any monster can do in the original game."""
+        source = self._session.original
+        return [
+            source(ACTIONS[moon])[number]
+            for script, needed in self._first_needed().items()
+            for _, number in self._pairs(script, source) for moon in needed
+        ]  # fmt: skip
+
     def _pairs(self, script: int, source=None) -> list[tuple[int, int]]:
-        data, first = (source or self._session.entries)(_SCRIPTS)[script], self._first(script)
-        return [(data[i], first + data[i + 1]) for i in range(0, len(data) - 1, 2)]
+        data = (source or self._session.entries)(SCRIPTS)[script]
+        return list(_pairs_in(data, self._first(script)))
 
     def _first(self, script: int) -> int:
         """Where the numbers of steps in a script begin to count."""
@@ -107,15 +120,27 @@ class MonsterScripts:
     # Numbers in use
 
     def _scripts(self) -> list[int]:
-        count = len(self._session.entries(_SCRIPTS))
+        count = len(self._session.entries(SCRIPTS))
         return [script for script in self._users() if script < count]
 
+    def _once(self, what: str, find: Callable[[], Any]) -> Any:
+        """Look only once as long as nothing changes. These are needed again and again."""
+        if self._found_at != self._session.version:
+            self._found_at, self._found = self._session.version, {}
+        if what not in self._found:
+            self._found[what] = find()
+        return self._found[what]
+
     def _when_numbers(self) -> list[int]:
-        return [when for script in self._scripts() for when, _ in self._pairs(script)]
+        return self._once("when", lambda: [
+            when for script in self._scripts() for when, _ in self._pairs(script)
+        ])  # fmt: skip
 
     def _condition_numbers(self) -> list[int]:
         when = self._session.entries(_WHEN)
-        return [i for number in set(self._when_numbers()) for i in when[number][:-1]]
+        return self._once("conditions", lambda: [
+            i for number in set(self._when_numbers()) for i in when[number][:-1]
+        ])  # fmt: skip
 
     def _amount_numbers(self) -> list[int]:
         conditions = [self._conditions.value(i) for i in set(self._condition_numbers())]
@@ -123,6 +148,9 @@ class MonsterScripts:
 
     def _step_numbers(self) -> dict[bool, list[int]]:
         """The steps in use, in each table."""
+        return self._once("steps", self._find_steps)
+
+    def _find_steps(self) -> dict[bool, list[int]]:
         result, users = {False: [], True: []}, self._users()
         for script in self._scripts():
             numbers = [number for _, number in self._pairs(script)]
@@ -130,9 +158,19 @@ class MonsterScripts:
                 result[moon] += numbers
         return result
 
-    def _is_changed(self, moon: bool, number: int) -> bool:
-        now, before = self._session.entries(ACTIONS[moon]), self._session.original(ACTIONS[moon])
-        return now is not before and now[number] != before[number]
+    def is_changed(self) -> bool:
+        """Whether anything is not where the original game has it."""
+        session = self._session
+        return any(session.entries(table) is not session.original(table) for table in _TABLES)
+
+    def put_back(self) -> None:
+        """Store everything as in the original game."""
+        for table in _TABLES:
+            now = self._session.entries(table)
+            for number, data in enumerate(self._session.original(table)):
+                if now[number] != data:
+                    self._session.set_entry(table, number, data)
+            self._session.join(table)
 
     # Writing
 
@@ -180,31 +218,42 @@ class MonsterScripts:
         self._store(script, cases, steps)
         self._check_room()
 
-    def fill(self, script: int, before: set[bool]) -> None:
+    def attacks(self, script: int) -> Attacks:
+        """Ask before a change, and give it to fill afterwards."""
+        needed = self.needed(script)
+        steps = {moon: self.stored(script, moon) for moon in needed}
+        return Attacks(self.cases(script, min(needed, default=False)), steps)
+
+    def stored(self, script: int, moon: bool) -> list[bytes]:
+        """The steps of its cases in one of the tables, even if nobody needs them there."""
+        table = self._session.entries(ACTIONS[moon])
+        return [table[number] for _, number in self._pairs(script)]
+
+    def fill(self, script: int, before: Attacks) -> None:
         """Give a script steps in a table that its monsters did not use before."""
         needed = self.needed(script)
-        if not needed - before or not before:
+        if not needed - before.steps.keys() or not before.steps:
             return
-        known, cases = min(before), self.cases(script, min(before))
+        known, there = before.steps[min(before.steps)], before.left | before.steps
         steps = [
-            {
-                moon: self._session.entries(ACTIONS[moon if moon in before else known])[case.number]
-                for moon in needed
-            }
-            for case in cases
+            {moon: there.get(moon, known)[place] for moon in needed}
+            for place in range(len(before.cases))
         ]
-        self._store(script, cases, steps)
+        self._store(script, before.cases, steps)
         self._check_room()
 
     def has_other_numbers(self, script: int) -> bool:
         session = self._session
-        return session.entries(_SCRIPTS)[script] != session.original(_SCRIPTS)[script]
+        return session.entries(SCRIPTS)[script] != session.original(SCRIPTS)[script]
 
     def is_original(self, script: int, first: int, moon: bool) -> bool:
         """Whether a script does what another number does in the original game."""
         session = self._session
-        tables = (_SCRIPTS, _WHEN, _CONDITIONS, _AMOUNTS, ACTIONS[moon])
-        if script == first and all(session.entries(t) is session.original(t) for t in tables):
+        tables = (SCRIPTS, _WHEN, _CONDITIONS, _AMOUNTS, ACTIONS[moon])
+        if (
+            script == first and moon == self._first_table(first, moon)
+            and all(session.entries(t) is session.original(t) for t in tables)
+        ):  # fmt: skip
             return True
         now, before = self.cases(script, moon), self.cases(first, moon, original=True)
         return [(c.conditions, c.steps) for c in now] == [(c.conditions, c.steps) for c in before]
@@ -212,7 +261,10 @@ class MonsterScripts:
     def restore(self, script: int, first: int) -> None:
         """Let a script do everything that another number does in the original game."""
         cases = self.cases(first, False, original=True)
-        tables = {moon: self._session.original(ACTIONS[moon]) for moon in self.needed(script)}
+        tables = {
+            moon: self._session.original(ACTIONS[self._first_table(first, moon)])
+            for moon in self.needed(script)
+        }
         steps = [{moon: table[case.number] for moon, table in tables.items()} for case in cases]
         self._write(script, [])
         self.tidy()
@@ -234,8 +286,8 @@ class MonsterScripts:
     def _write(self, script: int, pairs: list[tuple[int, int]]) -> None:
         first = self._first(script)
         data = b"".join(bytes((when, number - first)) for when, number in pairs) + bytes((END,))
-        if data != self._session.entries(_SCRIPTS)[script]:
-            self._session.set_entry(_SCRIPTS, script, data)
+        if data != self._session.entries(SCRIPTS)[script]:
+            self._session.set_entry(SCRIPTS, script, data)
 
     def _choose_when(self, case: Case, back: bool) -> int:
         """The number of a list with these conditions. Back means the numbers of the original."""
@@ -300,40 +352,27 @@ class MonsterScripts:
 
     def tidy(self) -> None:
         """Give everything that nothing needs any more its old value."""
-        users, scripts = self._users(), self._session.original(_SCRIPTS)
+        users, scripts = self._users(), self._session.original(SCRIPTS)
         for script in range(len(scripts)):
-            if script not in users and self._session.entries(_SCRIPTS)[script] != scripts[script]:
-                self._session.set_entry(_SCRIPTS, script, scripts[script])
+            if script not in users and self._session.entries(SCRIPTS)[script] != scripts[script]:
+                self._session.set_entry(SCRIPTS, script, scripts[script])
         for sets in (self._when, self._conditions, self._amounts):
             sets.tidy()
         used = self._step_numbers()
         for moon, table in ACTIONS.items():
-            before = self._session.original(table)
+            now, before = self._session.entries(table), self._session.original(table)
             for number in set(range(len(before))) - set(used[moon]):
-                if self._is_changed(moon, number):
+                if now[number] != before[number]:
                     self._session.set_entry(table, number, before[number])
 
     def _check_room(self) -> None:
-        for table in (_SCRIPTS, *ACTIONS.values()):
+        for table in (SCRIPTS, *ACTIONS.values()):
             if (more := -room_for(self._session, table).free) > 0:
                 bigger = "" if self._session.expanded else ". The 2 MB ROM has more"
                 raise DataError(f"This needs {more} bytes more than there is room for{bigger}")
 
 
-def check(cases: list[Case], counter: bool) -> None:
-    """Refuse what the game has no memory for, or what would never end."""
-    if len(cases) > MOST_CASES:
-        raise DataError(f"A script can have {MOST_CASES} cases")
-    for place, case in enumerate(cases):
-        if len(case.conditions) > MOST_CONDITIONS:
-            raise DataError(f"A case can have {MOST_CONDITIONS} conditions")
-        if len(case.steps) >= MOST_BYTES:
-            raise DataError("The steps of this case are too many. Move some to another case")
-        if END in case.steps:
-            raise DataError("The game takes the value 255 for the end of the steps")
-        if not case.conditions and counter:
-            raise DataError("What a monster does when attacked needs a condition")
-        if bool(case.conditions) != (place < len(cases) - 1) and not counter:
-            raise DataError("Only the last case can be without conditions, and it has to be")
-    if not cases and not counter:
-        raise DataError("A monster needs something to do")
+@lru_cache(maxsize=4096)
+def _pairs_in(data: bytes, first: int) -> tuple[tuple[int, int], ...]:
+    """The list of conditions and the steps of each case. First is added to their numbers."""
+    return tuple((data[i], first + data[i + 1]) for i in range(0, len(data) - 1, 2))

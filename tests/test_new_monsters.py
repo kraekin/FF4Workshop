@@ -12,7 +12,7 @@ from ff4workshop.project.session import Session
 from ff4workshop.rom.space import OWN_PICTURE
 from ff4workshop.services.data.books import DataBooks
 from ff4workshop.services.data.monsters import COUNTERS, TURN
-from ff4workshop.services.data.scripts import Case, Condition
+from ff4workshop.services.data.script_cases import Case, Condition
 from ff4workshop.services.events import Events
 from ff4workshop.services.export import build_rom, fits, space_report
 from ff4workshop.services.maps import Maps

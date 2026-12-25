@@ -10,7 +10,7 @@ from ff4workshop.services.data import acts as steps_of
 from ff4workshop.services.data.acts import choice
 from ff4workshop.services.data.forms import Entry
 from ff4workshop.services.data.monsters import COUNTERS, TURN
-from ff4workshop.services.data.scripts import MOST_CASES, MOST_CONDITIONS, Case, Condition
+from ff4workshop.services.data.script_cases import MOST_CASES, MOST_CONDITIONS, Case, Condition
 from ff4workshop.services.data.when import HIT_BY, HP, KINDS
 
 if TYPE_CHECKING:

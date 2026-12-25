@@ -15,13 +15,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.codecs.song import AGAIN, INSTRUMENT, Change, Channel
+from ff4workshop.codecs.song import AGAIN, INSTRUMENT, LONGEST, Change, Channel
 from ff4workshop.services.data.forms import CHECK, NUMBER, Entry
 from ff4workshop.services.sound.changes import Kind, Words, clock_text, kinds
 from ff4workshop.services.sound.score import (
     SHORTEST,
     add_change,
+    latest_again,
+    move_again,
     put_change,
+    real_time,
     remove_change,
     set_again,
     set_length,
@@ -30,7 +33,6 @@ from ff4workshop.ui.entry_fields import EntryForm
 from ff4workshop.ui.kit import COLORS, M, mark, set_margins
 
 _LABELS = 90
-_LONGEST = 60_000
 _TICKS = " ticks"
 _TIP = "48 ticks are a quarter note"
 
@@ -49,6 +51,8 @@ class ChannelPanel(QWidget):
         self._beats = 4
         self._cursor = 0
         self._next: int | None = None
+        self._turn = 0
+        """Another one for each time that a command is chosen, so that undo tells them apart."""
         self._song = True
         self.title = mark(QLabel(), role="heading")
         self.form = EntryForm(_LABELS)
@@ -128,6 +132,7 @@ class ChannelPanel(QWidget):
         self._cursor = tick
 
     def choose(self, place: int | None) -> None:
+        self._turn += 1
         with QSignalBlocker(self.list):
             self.list.setCurrentRow(-1 if place is None else place)
         if place is not None:
@@ -135,6 +140,7 @@ class ChannelPanel(QWidget):
         self._show()
 
     def _choose(self, row: int) -> None:
+        self._turn += 1
         self._show()
         self.chosen.emit(self.at)
 
@@ -157,15 +163,15 @@ class ChannelPanel(QWidget):
         entries = [
             Entry("Length", NUMBER, lambda: channel.length,
                   lambda ticks: put(set_length(channel, ticks), "Change the length"), (),
-                  SHORTEST, _LONGEST, _TICKS, f"Notes after it are cut off. {_TIP}", step=48),
+                  SHORTEST, LONGEST, _TICKS, f"Notes after it are cut off. {_TIP}", step=48),
             Entry("Repeats for ever", CHECK, lambda: int(channel.again is not None),
                   lambda on: put(set_again(channel, 0 if on else None), "Change the repeat")),
         ]  # fmt: skip
         if channel.again is not None:
             entries.append(
                 Entry("Repeats from", NUMBER, lambda: channel.again,
-                      lambda ticks: put(set_again(channel, ticks), "Change the repeat"), (),
-                      0, channel.length - SHORTEST, _TICKS, _TIP, step=48)
+                      lambda ticks: put(move_again(channel, ticks), "Change the repeat"), (),
+                      0, latest_again(channel), _TICKS, _TIP, step=48)
             )  # fmt: skip
         return entries
 
@@ -177,7 +183,7 @@ class ChannelPanel(QWidget):
             return []
 
         def put(new: Change, name: str) -> None:
-            self._put(place, new, (place, change.code, name))
+            self._put(place, new, (place, change.code, name, self._turn))
 
         when = Entry("At", NUMBER, lambda: change.at,
                      lambda ticks: self.move(place, ticks), (), 0, self._channel.length, _TICKS,
@@ -190,16 +196,17 @@ class ChannelPanel(QWidget):
 
     def move(self, place: int, at: int) -> None:
         change = self._channel.changes[place]
-        self._put(place, replace(change, at=at), ("move", change.code))
+        self._put(place, replace(change, at=at), ("move", change.code, self._turn))
 
     def add_kind(self, kind: Kind) -> None:
         values = kind.new
+        at = real_time(self._channel, self._cursor)
+        at = self._channel.length if at is None else at
         if kind.code == INSTRUMENT:
             # The one that plays there already, or the first one.
-            found = [c for c in self._channel.changes
-                     if c.code == INSTRUMENT and c.at <= self._cursor]  # fmt: skip
+            found = [c for c in self._channel.changes if c.code == INSTRUMENT and c.at <= at]
             values = found[-1].values if found else kind.new if self._song else bytes(1)
-        new = Change(min(self._cursor, self._channel.length), kind.code, values)
+        new = Change(at, kind.code, values)
         channel, self._next = add_change(self._channel, new)
         self.edited.emit(channel, "Add a command", None)
 

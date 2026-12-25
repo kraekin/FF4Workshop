@@ -20,7 +20,7 @@ def save_piece(
     ticks: int | None = None,
     progress: Callable[[int], bool] = lambda percent: True,
 ) -> bool:
-    """Save a piece. One that never ends fades out after the given ticks.
+    """Save a piece. One that never ends fades out after the given ticks, or after its time.
 
     The progress gets a percentage, and returns whether to go on. Without that nothing is saved.
     """
@@ -28,10 +28,11 @@ def save_piece(
     data: list[bytes] = []
     left_over = None
     fade = _FADE * RATE // STEP
+    most = int((piece.longest - _FADE if piece.longest else _LONGEST) * RATE / STEP)
     for number, (tick, left, right) in enumerate(machine.steps()):
         volume = 1.0
         if left_over is None:
-            if (ticks is not None and tick > ticks) or number * STEP > _LONGEST * RATE:
+            if (ticks is not None and tick > ticks) or number > most:
                 left_over = fade
         if left_over is not None:
             volume = left_over / fade
@@ -39,7 +40,8 @@ def save_piece(
             if left_over < 0:
                 break
         data.append(frames(left, right, volume))
-        if number % 200 == 0 and not progress(min(99, 100 * tick // max(1, ticks or 1))):
+        done = tick / max(1, ticks) if ticks is not None else number / most
+        if number % 200 == 0 and not progress(min(99, int(100 * done))):
             return False
     with wave.open(str(path), "wb") as file:
         file.setnchannels(2)

@@ -1,6 +1,6 @@
 # Handoff
 
-Written after M16, 2026-12-24. Rewrite this file after every milestone.
+Written after M16 and its bug hunt, 2026-12-25.
 ## Where things stand
 The editor paints all 383 field maps and the three world maps, changes map properties, tile
 properties and how tiles look, edits chests, doors, triggers and characters, makes new rooms,
@@ -31,9 +31,10 @@ battle animations and music have their own windows. Nothing has been pushed; no 
 **Items, spells, shops and characters:** `services/data/` makes pages of named values for
 `ui/data_window.py`. `books.py` is the way in, `uses.py` finds users. A `DataRef` names a thing.
 **Monsters and battles:** `services/data/battle_books.py` is the way in.
-- `scripts.py` has the shared tables of scripts, `behaviours.py` the scripts of one monster.
+- `scripts.py` has the shared tables of scripts, `script_cases.py` what a script is made of,
+  `behaviours.py` the scripts of one monster.
 - `battles.py` is the page, `formation.py` the places, `encounters.py` the lists and rules.
-- Wrap any change that moves monsters to other maps in `behaviours.following`.
+- `attack_lists.py` runs after every step and gives monsters on other maps their attacks there.
 - New monsters are 224 to 254. Always loop over `monster_numbers(session)`, never `range(224)`.
   `new_monsters.py` adds and removes them, `looks.py` changes pictures, sizes and colours.
 - `game_values.py` has inns, speeds and world battles. `summons.py` patches the program.
@@ -58,7 +59,6 @@ explain them. `event_editing.py` makes the undo steps.
   (`EXPANDED_POOLS`). A big table can be split into parts with pointers of their own.
 - `patches/expansion.asm` makes the game read the new places. After a change, run
   `uv run python tools/assemble_patches.py`, which needs asar. The app reads only the JSON.
-
 **Testing the game** (all in `services/` unless noted):
 - `game_state.py` is the 2 KB saved game. `story.py` replays events to get to a story point.
 - `test_rom.py` builds the temporary 2 MB ROM. `testing.py` has one method for each kind of
@@ -67,11 +67,11 @@ explain them. `event_editing.py` makes the undo steps.
 ## What has been proven
 - All stored tables rebuild exactly. In the simulator (`simulator/`), the expanded ROM
   gives the original results for every layout, object, script and line.
-- Every graphics byte but one texture is on a page. Edits are seen on the simulated screen.
+- More than 70 bugs of the editor are fixed. `test_regressions.py` and other tests keep them away.
 - Tests of objects, worlds, texts, events, growth, battles and sound run the game's code. The user
-  played every sheet up to M15. Only m12/script failed. It is fixed, but not played again.
+  played every sheet up to M16, and all checks pass.
 
-## Next: the user plays the M16 sheet. Then M17, the release 1.0, when they say so.
+## Next: M17, the release 1.0, when the user says so.
 
 ## Watch out for
 - In the 1 MB ROM, layout 255 of the first half and 127 of the second must stay unused.

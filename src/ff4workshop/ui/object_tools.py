@@ -214,12 +214,26 @@ class ObjectTools(QObject):
             self.hint.emit("Click the tile to paste to first")
             return
         (item, source), (x, y) = self.clipboard, self._view.last_cell
-        cells = self.tiles.placing(self._view.scene.map, type(item), x, y)
+        game_map, before = self._view.scene.map, self.selected
+        cells = self.tiles.placing(game_map, type(item), x, y)
         self._do(
             f"Paste {NAMES[type(item)]}",
             lambda: self.editor.paste(self.number, item, source, x, y),
-            cells, people=isinstance(item, Npc),
+            cells, people=isinstance(item, Npc) and game_map.world is None,
         )  # fmt: skip
+        if isinstance(item, Chest):
+            self._tell_guard(item, before)
+
+    def _tell_guard(self, copied: Chest, before: MapObject | None) -> None:
+        """Chests have the number of a guard, which is another battle on the other side."""
+        chest = self.selected
+        if chest == before or not isinstance(chest, Chest) or chest.battle == copied.battle:
+            return
+        labels = self.editor.maps.labels
+        self.hint.emit(
+            f"On this map the chest is guarded by {labels.battle(chest.battle)}, "
+            f"not by {labels.battle(copied.battle)}. You can choose another guard"
+        )
 
     def chest_picture(self, chest: Chest) -> tuple[bool, bool]:
         """Whether a chest has a chest tile, and whether the tileset has one."""

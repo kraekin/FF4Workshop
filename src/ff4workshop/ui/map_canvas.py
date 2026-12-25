@@ -50,6 +50,8 @@ class MapCanvas(ZoomArea):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.picture: MapPicture | WorldPicture | None = None
         self.message = ""
+        self._options: dict[str, bool] = {}
+        """Which parts of the picture are shown. A new picture gets the same ones."""
         self.show_markers = False
         self.show_grid = False
         self.selected_object: MapObject | None = None
@@ -69,7 +71,7 @@ class MapCanvas(ZoomArea):
         self._walking: QImage | None = None
         self._show_walking = False
         self.vehicle = Vehicle.FOOT
-        """Whose way the walking colours show."""
+        """Whose way the walking colours show on a world map."""
         self._drag: tuple[QPoint, QPoint] | None = None
         self._timer = QTimer(self, interval=_TICK_MS)
         self._timer.timeout.connect(self._tick)
@@ -77,16 +79,14 @@ class MapCanvas(ZoomArea):
     # Content
 
     def set_scene(self, scene: Scene | WorldScene | None, message: str = "") -> None:
-        old = self.picture
         self.message = message
         self.picture = None
         if scene:
             world = scene.map.world is not None
             self.picture = WorldPicture(scene) if world else MapPicture(scene)
             self.use_zooms(world)
-        if old and self.picture:
-            for name in ("show_layer1", "show_layer2", "show_characters", "show_hidden"):
-                setattr(self.picture, name, getattr(old, name))
+            for name, on in self._options.items():
+                setattr(self.picture, name, on)
         self.selected_object = self.selected_cell = None
         self._walking = None
         self._areas, self._chosen_area, self._places, self._walks = [], None, [], []
@@ -174,6 +174,7 @@ class MapCanvas(ZoomArea):
         self.viewport().update()
 
     def set_option(self, name: str, on: bool) -> None:
+        self._options[name] = on
         if self.picture:
             setattr(self.picture, name, on)
             self.refresh()
@@ -281,6 +282,8 @@ class MapCanvas(ZoomArea):
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:  # noqa: N802
         if cell := self.cell_at(event.pos()):
+            # The menu takes the release of the left button, if it is still down.
+            self._pressed = None
             self.menu_wanted.emit(*cell, event.globalPos())
 
     def leaveEvent(self, event) -> None:  # noqa: N802
@@ -302,7 +305,9 @@ class MapCanvas(ZoomArea):
         self.picture.render(painter, target.topLeft(), self.zoom, event.rect())
         if self._show_walking:
             if self._walking is None:
-                self._walking = walking_image(self.picture.scene, self.vehicle)
+                world = self.picture.scene.map.world is not None
+                vehicle = self.vehicle if world else Vehicle.FOOT
+                self._walking = walking_image(self.picture.scene, vehicle)
             painter.drawImage(target, self._walking)
         if self.show_grid and self.zoom > 1:
             marks.paint_grid(painter, target, self.cell_size, event.rect())

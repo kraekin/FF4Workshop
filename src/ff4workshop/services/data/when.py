@@ -9,7 +9,7 @@ from collections.abc import Callable
 from ff4workshop.services.data.acts import choice
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.data.forms import CHECK, FLAGS, NUMBER, Entry, bits, names_in
-from ff4workshop.services.data.scripts import IS_HURT, Condition
+from ff4workshop.services.data.script_cases import IS_HURT, Condition
 
 HP, STATUS, HIT_BY, HIT, DAMAGE, VARIABLE, THERE, MONSTER, ALONE, ONLY_KIND, RAN, BATTLE = (
     1, 0, 7, 8, 10, 2, 3, 4, 11, 6, 9, 5,

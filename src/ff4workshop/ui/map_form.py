@@ -195,7 +195,6 @@ class MapForm(QScrollArea):
         )
         form.addRow("", self.open_group)
         self.fill = QPushButton()
-        self.fill.setToolTip("The tile around the map. Click to use the tile you paint with.")
         self.fill.clicked.connect(self._set_fill)
         form.addRow("Outside", self.fill)
         layout.addLayout(form)
@@ -219,7 +218,7 @@ class MapForm(QScrollArea):
         self.technical = Technical()
         layout.addWidget(self.technical)
         self.setWidget(body)
-        self.brush_tile: int | None = None
+        self.set_brush_tile(None)
 
     def _music(self) -> Piece | None:
         number = self.combos["song"].currentIndex()
@@ -307,9 +306,18 @@ class MapForm(QScrollArea):
     def _set_motion(self, index: int) -> None:
         self._apply(lambda: self._editor.set_motion(self._map.number, MOTIONS[index][1]))
 
+    def set_brush_tile(self, tile: int | None) -> None:
+        """The tile to paint with. None if there are several."""
+        self._brush_tile = tile
+        self.fill.setEnabled(tile is not None)
+        self.fill.setToolTip(
+            "The tile around the map. "
+            + ("Click to use the tile you paint with." if tile is not None
+               else "To change it, choose a single tile to paint with first.")
+        )  # fmt: skip
+
     def _set_fill(self) -> None:
-        if self.brush_tile is not None:
-            self._set("fill", self.brush_tile)
+        self._set("fill", self._brush_tile)
 
     def _set_check(self, place: int, on: bool) -> None:
         key, bit, _, inverted = _CHECKS[place]

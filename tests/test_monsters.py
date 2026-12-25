@@ -8,8 +8,8 @@ from test_data import entry
 from ff4workshop.errors import DataError, WorkshopError
 from ff4workshop.model.data_refs import ATTACK, ITEM, MONSTER, DataRef
 from ff4workshop.services.data.books import DataBooks
+from ff4workshop.services.data.script_cases import Case, Condition
 from ff4workshop.services.data.script_lines import CASE, STEP, WHEN, Spot
-from ff4workshop.services.data.scripts import Case, Condition
 from ff4workshop.services.events import Events
 from ff4workshop.services.export import build_rom
 from ff4workshop.services.maps import Maps

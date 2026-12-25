@@ -11,11 +11,12 @@ from dataclasses import dataclass
 from ff4workshop.errors import DataError, ExportError
 from ff4workshop.model.maps import is_high
 from ff4workshop.model.scripts import HALF
+from ff4workshop.project.document import Project
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_cpu, to_offset
 from ff4workshop.rom.checksum import CHECKSUM, SIZE_2MB, SIZE_BYTE, checksum_bytes
 from ff4workshop.rom.space import EXPANDED_SIZE, TEST_BANK
-from ff4workshop.services.export import build_rom, find_entry
+from ff4workshop.services.export import build_rom
 from ff4workshop.services.game_state import SIZE, GameState
 
 _CODE = TEST_BANK << 16 | 0x8000
@@ -103,6 +104,9 @@ def _event_code(event: int) -> bytes:
 
 
 def build_test_rom(session: Session, start: TestStart) -> bytes:
+    event = start.event
+    if start.battle is not None:
+        session, event = _with_battle(session, start), _BATTLE_EVENT
     rom = bytearray(build_rom(session))
     for address, expected in (_TITLE, _LOAD_MENU, _MAIN_LOOP, _RUN_EVENT, _FAR_RETURN):
         at = to_offset(address)
@@ -112,9 +116,6 @@ def build_test_rom(session: Session, start: TestStart) -> bytes:
         for key in ("mapBattleProbability", "worldBattleProbability"):
             table = session.table(key)
             rom[table.offset : table.end] = bytes(table.end - table.offset)
-    event = start.event
-    if start.battle is not None:
-        event = _place_battle(session, rom, start)
     state = bytearray(start.state.data)
     boot = _boot_code(start.state)
     rom += bytes([_END]) * (EXPANDED_SIZE - len(rom))
@@ -132,14 +133,25 @@ def build_test_rom(session: Session, start: TestStart) -> bytes:
     return bytes(rom)
 
 
-def _place_battle(session: Session, rom: bytearray, start: TestStart) -> int:
-    """Replace the opening scene with a single battle."""
+def _with_battle(session: Session, start: TestStart) -> Session:
+    """A copy of the project where a single battle replaces the opening scene."""
     high = is_high(start.state.map or 0)
     if high != (start.battle >= 256):
         raise DataError("Battles 256 and up only work on underground and moon maps")
-    at = find_entry(session, bytes(rom), "eventScript", _BATTLE_EVENT)
-    rom[at : at + 3] = bytes((_BATTLE, start.battle & 0xFF, _END))
-    return _BATTLE_EVENT
+    copy = copy_of(session)
+    replace_event(copy, _BATTLE_EVENT, bytes((_BATTLE, start.battle & 0xFF, _END)))
+    return copy
+
+
+def copy_of(session: Session) -> Session:
+    """The same edits in a session that is only for a test."""
+    path = session.rom.path or session.project.rom_path
+    return Session(session.rom, Project("Test", path, session.edits(), expanded=session.expanded))
+
+
+def replace_event(session: Session, event: int, data: bytes) -> None:
+    session.separate("eventScript", event)
+    session.set_entry("eventScript", event, data)
 
 
 def _put(rom: bytearray, address: int, data: bytes) -> None:

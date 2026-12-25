@@ -8,6 +8,7 @@ monster's battles happen, and the user can correct it.
 from operator import is_
 
 from ff4workshop.model.data_refs import BATTLE, GROUP, WORLD_GROUP, DataRef
+from ff4workshop.model.entries import Entries
 from ff4workshop.model.maps import FIRST_WORLD_MAP, Chest, GameMap, is_high
 from ff4workshop.project.session import Session
 from ff4workshop.services.events import Events
@@ -25,12 +26,16 @@ _CHOSEN = {NORMAL: {False}, MOON: {True}, BOTH: {False, True}}
 NOBODY = 0xFF
 _TITAN_SCENE, _TITAN = 0x04, 0xEC
 """A scene that starts a battle by itself. (Special_04 in special.asm)"""
-_SOURCES = (
+_WHO = "battleProperties"
+_PLACES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",
     "triggerScript", "eventScript", "moreEvents", "mapLayouts1", "mapLayouts2",
-    "worldTriggers", "eventNames", "npcNames", "battleGroup", "battleGroupWorld", "mapBattle",
-    "mapBattleProbability", "worldBattle", "worldBattleProbability", "battleProperties",
+    "worldTriggers", "battleGroup", "battleGroupWorld", "mapBattle",
+    "mapBattleProbability", "worldBattle", "worldBattleProbability",
 )  # fmt: skip
+SOURCES = (*_PLACES, _WHO)
+"""What decides where battles happen, and who is in them."""
+_NAMES = ("eventNames", "npcNames", "npcGraphicsProperties", "mapTitle")
 
 
 class BattlePlaces:
@@ -40,7 +45,11 @@ class BattlePlaces:
         self._session = events.maps.session
         self._worlds = WorldBattles(events.maps)
         self._read_from: tuple = ()
+        self._battles_from: Entries | None = None
+        self._read_at: int | None = None
         self._first: BattlePlaces | None = None
+        self._lists: dict[int, set[bool]] = {}
+        self._lists_from: Entries | None = None
 
     def of_battle(self, battle: int) -> list[Use]:
         """The maps, chests, events and lists of random battles that have a battle."""
@@ -81,10 +90,14 @@ class BattlePlaces:
         first = self._original()
         return {False} if first is self else first.found_lists(monster)
 
+    def first_lists(self, monster: int) -> set[bool]:
+        """The lists that a monster uses in the original game."""
+        return self._original().found_lists(monster)
+
     def _original(self) -> "BattlePlaces":
         """The same for the game without any change."""
         session = self._session
-        if all(session.entries(key) is session.original(key) for key in _SOURCES):
+        if all(session.entries(key) is session.original(key) for key in SOURCES):
             return self
         if self._first is None:
             self._first = BattlePlaces(Events(Maps(Session.new(session.rom, "Original"))))
@@ -92,31 +105,43 @@ class BattlePlaces:
 
     def lists(self, monster: int) -> set[bool]:
         """The same, unless the user knows better."""
-        chosen = self._session.entries(LISTS)[monster]
-        return _CHOSEN.get(chosen) or self.found_lists(monster)
+        self._refresh()
+        chosen = self._session.entries(LISTS)
+        if chosen is not self._lists_from:
+            self._lists_from, self._lists = chosen, {}
+        if monster not in self._lists:
+            self._lists[monster] = _CHOSEN.get(chosen[monster]) or self.found_lists(monster)
+        return set(self._lists[monster])
 
     # Looking
 
     def _refresh(self) -> None:
-        source = tuple(self._session.entries(key) for key in _SOURCES)
+        if self._read_at == self._session.version:
+            return
+        if (battles := self._session.entries(_WHO)) is not self._battles_from:
+            self._look_at_battles(battles)
+            self._battles_from, self._lists = battles, {}
+        source = tuple(self._session.entries(key) for key in (*_PLACES, *_NAMES))
         if not self._read_from or not all(map(is_, source, self._read_from)):
             self._look()
-            self._read_from = source
+            self._read_from, self._lists = source, {}
+        self._read_at = self._session.version
 
     def _add(self, ref: DataRef, use: Use) -> None:
         self._uses.setdefault(ref, {})[use] = None
+
+    def _look_at_battles(self, entries: Entries) -> None:
+        self._battles: dict[int, list[int]] = {}
+        for battle in range(len(entries)):
+            for monster in dict.fromkeys(entries[battle][1:4]):
+                if monster != NOBODY:
+                    self._battles.setdefault(monster, []).append(battle)
 
     def _look(self) -> None:
         self._uses: dict[DataRef, dict[Use, None]] = {}
         self._halves: dict[DataRef, set[bool]] = {}
         self._fights: dict[int, set[bool]] = {}
         self._found_on: dict[int, dict[int, None]] = {}
-        self._battles: dict[int, list[int]] = {}
-        entries = self._session.entries("battleProperties")
-        for battle in range(len(entries)):
-            for monster in dict.fromkeys(entries[battle][1:4]):
-                if monster != NOBODY:
-                    self._battles.setdefault(monster, []).append(battle)
         ran: set[int] = set()
         for number in self._maps.numbers:
             if self._maps.is_used(number):

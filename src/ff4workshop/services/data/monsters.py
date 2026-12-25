@@ -139,7 +139,7 @@ class Monsters:
 
     def _stat_numbers(self) -> list[int]:
         used = [number for data in self._records() for number in data[_ATTACK:_SPEED]]
-        return used + [step[1] for step in self._steps() if step[0] in _STAT_STEPS]
+        return used + [step[1] for step in self._steps() if step[0] in _STAT_STEPS and step[1:]]
 
     def name(self, monster: int) -> str:
         return self._catalog.monster(monster)

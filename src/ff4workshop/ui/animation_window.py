@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.codecs.animation import SHOW
+from ff4workshop.codecs.animation import SHOW, SPEEDS
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.services.animations.book import AnimationBook, AnimationPage
@@ -229,7 +229,7 @@ class AnimationWindow(QDialog):
         times = sum(step.kind == SHOW and step.a == self._picture for step in animation.steps)
         hint = f"{times} steps show this picture." if times > 1 else ""
         last = not any(step.kind == SHOW for step in animation.steps[self.steps.at + 1 :])
-        if last and animation.repeat == 1:
+        if last and animation.repeat == 1 and SPEEDS[animation.speed] == 1:
             hint = "The game takes the last picture away before the screen shows it."
         self.blocks.hint.setText(hint)
 

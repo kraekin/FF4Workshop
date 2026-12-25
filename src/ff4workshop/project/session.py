@@ -1,6 +1,6 @@
 """An open project: the current state of every table, with undo and redo."""
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -38,9 +38,13 @@ class Session:
         self._undo: list[Step] = []
         self._redo: list[Step] = []
         self._open: Step | None = None
+        self.watcher: Callable[[Step], None] | None = None
+        """Called at the end of each step, when it can still change more or refuse it."""
         self._apply(project.edits)
         self.expanded = project.expanded
         """True if the ROM will have 2 MB. Change it with set_expanded."""
+        self.version = 0
+        """Goes up whenever anything in the tables can have changed."""
         self._saved: tuple | None = self._state()
 
     @classmethod
@@ -95,8 +99,10 @@ class Session:
         step = self._open = Step(name, place, merge=merge)
         try:
             yield
+            if self.watcher:
+                self.watcher(step)
         except BaseException:
-            self._current.update(step.before)
+            self._put(step.before)
             self.expanded ^= step.size_changed
             raise
         finally:
@@ -110,6 +116,16 @@ class Session:
             else:
                 self._undo.append(step)
             self._redo.clear()
+
+    @contextmanager
+    def earlier(self, step: Step) -> Iterator[None]:
+        """Read everything as it was before the step that is not finished yet."""
+        now = dict(self._current)
+        self._put(step.before)
+        try:
+            yield
+        finally:
+            self._put(now)
 
     def end_merge(self) -> None:
         """Make the next change a step of its own."""
@@ -138,7 +154,11 @@ class Session:
             raise DataError(f"{table.name} has no entry {index}")
         with self.step(f"Change {table.name}"):
             self._open.before.setdefault(table.key, entries)
-            self._current[table.key] = change(entries)
+            self._put({table.key: change(entries)})
+
+    def _put(self, tables: dict[str, Entries]) -> None:
+        self._current.update(tables)
+        self.version += 1
 
     def set_expanded(self, on: bool) -> None:
         """Choose between the original ROM size and 2 MB."""
@@ -162,7 +182,7 @@ class Session:
         if not self._undo:
             return None
         step = self._undo.pop()
-        self._current.update(step.before)
+        self._put(step.before)
         self.expanded ^= step.size_changed
         self._redo.append(step)
         return step.place
@@ -171,7 +191,7 @@ class Session:
         if not self._redo:
             return None
         step = self._redo.pop()
-        self._current.update(step.after)
+        self._put(step.after)
         self.expanded ^= step.size_changed
         self._undo.append(step)
         return step.place

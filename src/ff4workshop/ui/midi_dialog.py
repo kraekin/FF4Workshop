@@ -57,7 +57,10 @@ class _Row:
         self.instrument.set_names([instruments.name(n) for n in numbers], numbers)
         self.instrument.show_value(choice.instrument)
         self.octaves = QSpinBox(minimum=-_OCTAVES, maximum=_OCTAVES)
-        self.octaves.setToolTip("Play the part this many octaves higher or lower")
+        self.octaves.setToolTip(
+            "Play the part this many octaves higher or lower. Notes that are too high for the "
+            "sound chip are played an octave lower"
+        )
         self.drums = mark(QLabel("Each drum has its own"), role="hint")
         self.drums.setVisible(part.is_drums)
         self.instrument.setVisible(not part.is_drums)
@@ -85,7 +88,8 @@ class MidiDialog(QDialog):
         self.setWindowTitle("Import a MIDI file")
         self._instruments, self._midi = instruments, midi
         self._worker: Worker | None = None
-        self._made: tuple[Plan, Result] | None = None
+        self._made: tuple[Plan, Result, str] | None = None
+        """What came out, and why the game cannot have it."""
         self.result_song: Result | None = None
         self.name = QLineEdit(name)
         self.rows = [
@@ -221,7 +225,7 @@ class MidiDialog(QDialog):
 
         def done(made: tuple[Result, str]) -> None:
             self._worker = None
-            self._made = plan, made[0]
+            self._made = plan, *made
             self._say(*made)
             self._make()
 
@@ -255,7 +259,7 @@ class MidiDialog(QDialog):
     def _show(self) -> None:
         self.problem.setVisible(bool(self.problem.text()))
         self.again.setEnabled(self.repeat.isChecked())
-        ready, why = self.is_ready and not self.problem.text(), listener().why_not
+        ready, why = self.is_ready and not self._made[2], listener().why_not
         on = listener().is_playing(self)
         self.listen.setText("Stop" if on else "Listen")
         self.listen.setIcon(self._icons[on])
@@ -278,12 +282,11 @@ class MidiDialog(QDialog):
                     replace(one, used=i == number) for i, one in enumerate(plan.choices)
                 )  # fmt: skip
                 result = arrange(self._midi, replace(plan, choices=only), self._instruments)
+            # Something can be wrong with a part alone. The song can still be used.
             problem = result.problem(self._instruments.session)
-            if problem:
-                self.problem.setText(problem)
-                self._show()
-                return None
-            return result.piece(self._instruments.session)
+            self.problem.setText(problem or (self._made[2] if self.is_ready else ""))
+            self._show()
+            return None if problem else result.piece(self._instruments.session)
 
         listener().toggle(piece, owner)
 

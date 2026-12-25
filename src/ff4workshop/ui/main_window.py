@@ -42,6 +42,8 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.session: Session | None = None
+        self._expanded = False
+        """The ROM size that the map view was last drawn for."""
         self.state = WindowState("main")
         self.autosave = Autosave(self, lambda text: self.statusBar().showMessage(text, 10_000))
         self.view = MapView()
@@ -249,6 +251,10 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
             name = f"{self.session.project.name}[*] - {name}"
             self.testing_as.setText(f"Tests start at: {self.tester.point.name}")
             self.space.show_room(self.session, self.view.map_room())
+            if self.session.expanded != self._expanded:
+                # Some problems on the map depend on the size.
+                self._expanded = self.session.expanded
+                self.view.reload()
         self.paint_bar.set_active(ready and self.view.mode == TILES)
         self.object_bar.set_active(ready and self.view.mode == OBJECTS)
         self.setWindowTitle(name)
@@ -293,6 +299,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
 
     def _text_edited(self) -> None:
         self.data.refresh()
+        self.switches.refresh()
         self._update()
 
     def _data_edited(self) -> None:
@@ -340,7 +347,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.animations.close()
         self.pictures.close()
         self.data.close()
-        self.session = session
+        self.session, self._expanded = session, session.expanded
         self.autosave.watch(session)
         if session.project.path:
             self.state.set_value("last", str(session.project.path))

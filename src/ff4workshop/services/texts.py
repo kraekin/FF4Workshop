@@ -1,5 +1,6 @@
 """Every text of the game: reading, changing and checking it."""
 
+import re
 from dataclasses import dataclass
 
 from ff4workshop.codecs.text import TextCodec
@@ -31,6 +32,7 @@ _MOST_LINES = 255
 _ENDS_WITH_NUMBER = (3, 4)
 """When the game looks for a line, it takes a zero after one of these for a number."""
 _ZERO_BREAKS = ("{wait:0}", "{spaces:0}")
+_BYTES = re.compile(r"\{x[0-9A-Fa-f]{2}\}")
 _BATTLE_CODES = ("{amount}", "{amount2}", "{who}", "{found}", "{learned}", "{status}")
 _ITEM, _GP = "Potion", "1000"
 
@@ -253,6 +255,16 @@ class Texts:
 
     def encode(self, ref: TextRef, text: str) -> bytes:
         """Turn shown text into bytes that are safe for the game, or say what is wrong."""
+        raw, codec = self._encode(ref, text), self.codec(ref.table)
+        if codec.terminated and not codec.ends(raw):
+            wrong = next((code for code in _BYTES.findall(text) if not codec.is_letter(code)), "")
+            raise DataError(
+                f"{wrong or 'A code'} does not work here. It would end the text too early, or "
+                "take what follows as its number"
+            )
+        return raw
+
+    def _encode(self, ref: TextRef, text: str) -> bytes:
         kind, codec = kind_of(ref), self.codec(ref.table)
         for code in _ZERO_BREAKS:
             if code in text:

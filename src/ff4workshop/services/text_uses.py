@@ -17,7 +17,7 @@ _FIRST_DESCRIBED_ITEM = 0xCE
 _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",
     "triggerScript", "eventScript", "moreEvents", "mapLayouts1", "mapLayouts2",
-    "worldTriggers", "mapTitle",
+    "worldTriggers", "mapTitle", "eventNames", "npcNames", "npcGraphicsProperties",
     "itemDescriptionIndex", "itemNames", "monsterProperties", "monsterScript", "monsterAction",
     "monsterActionMoon", "monsterName", "battleProperties", "battleGroup", "mapBattle",
     "mapBattleProbability", LISTS,

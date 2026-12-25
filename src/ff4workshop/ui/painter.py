@@ -68,7 +68,12 @@ class Painter(QObject):
         same = self._scene is not None and self._scene.map.number == scene.map.number
         self.editor, self._scene = editor, scene
         self._base, self._selecting = None, False
-        self.select(self.selection if same else None)
+        self.select(self.selection if same and self.usable else None)
+
+    @property
+    def usable(self) -> bool:
+        """False for a map number without a map."""
+        return self._scene is not None and self._scene.map.layer1 is not None
 
     @property
     def _grid(self) -> Grid:
@@ -79,13 +84,18 @@ class Painter(QObject):
         return bool(self._scene and self._scene.map.world is not None)
 
     @property
+    def one_layer(self) -> bool:
+        """World maps only have the first layer, and so do a few others."""
+        return self.usable and self._scene.map.layer2 is None
+
+    @property
     def active(self) -> int:
-        """The layer that is painted on. World maps only have the first."""
-        return LAYER1 if self.on_world else self.layer
+        """The layer that is painted on."""
+        return LAYER1 if self.one_layer else self.layer
 
     def _targets(self, pattern: Pattern) -> list[int]:
         targets = pattern.targets(self.active)
-        return sorted(targets & {LAYER1} if self.on_world else targets)
+        return sorted(targets & {LAYER1} if self.one_layer else targets)
 
     def set_tool(self, tool: Tool) -> None:
         self.cancel()
@@ -127,6 +137,7 @@ class Painter(QObject):
 
     def press(self, x: int, y: int) -> None:
         keys = QApplication.keyboardModifiers()
+        self.release()
         self._start = self._last = (x, y)
         if self.tool is Tool.PICK or keys & Qt.KeyboardModifier.AltModifier:
             self._pick(x, y)
@@ -262,7 +273,7 @@ class Painter(QObject):
         return self.tool is Tool.SELECT and self.selection is not None
 
     def paste(self) -> None:
-        if not self.clipboard:
+        if not self.clipboard or not self.usable:
             return
         if self.pastes_in_place:
             self._paste_at(*self.selection[:2])
@@ -303,6 +314,8 @@ class Painter(QObject):
         self.select(None)
 
     def select_all(self) -> None:
+        if not self.usable:
+            return
         self.set_tool(Tool.SELECT)
         self._placing = False
         self.select((0, 0, *self._grid))

@@ -144,7 +144,15 @@ class Battles:
         if monsters[kind] != NOBODY:
             most = min(3, MOST - sum(counts) + count)
             found.append(
-                Entry("How many", NUMBER, lambda: counts[kind], change_count, least=1, most=most)
+                Entry(
+                    "How many",
+                    NUMBER,
+                    lambda: counts[kind],
+                    change_count,
+                    least=min(1, count),
+                    most=most,
+                    tip="" if count else "The original game has none of them here",
+                )
             )
             found.append(
                 self._check(forms, battle, "In eggs", _FIRST, _EGGS[kind],

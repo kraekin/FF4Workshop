@@ -10,7 +10,7 @@ from test_data_ui import opened, window  # noqa: F401
 from test_music import voice
 
 from ff4workshop.codecs.song import INSTRUMENT as USES
-from ff4workshop.codecs.song import SUSTAIN
+from ff4workshop.codecs.song import SUSTAIN, VOLUME
 from ff4workshop.model.data_refs import (
     INSTRUMENT,
     LOOK,
@@ -306,3 +306,131 @@ def test_tools(window):  # noqa: F811
     for key, tool in (("B", DRAW), ("V", SELECT)):
         next(a for a in music.actions() if a.shortcut().toString() == key).trigger()
         assert music.roll.tool == tool
+
+
+def volumes(tune, number=0):
+    return [change.at for change in tune.channels[number].changes if change.code == VOLUME]
+
+
+def test_the_mark_of_a_new_page(window):  # noqa: F811
+    """Commands are added at the mark that is shown."""
+    music = shown(window, THEME)
+    music.roll.set_cursor(1920)
+    music.show_one(DataRef(SONG, 20))
+    assert music.roll.state.cursor == 0
+    before = volumes(music.page.tune)
+    music.panel.add_kind(kind_of(VOLUME))
+    assert volumes(music.page.tune).count(0) == before.count(0) + 1
+
+
+def test_each_moved_command_is_one_undo(window):  # noqa: F811
+    music = shown(window, THEME)
+    roll, tune = music.roll, music.page.tune
+    for at in (480, 960):
+        roll.set_cursor(at)
+        music.panel.add_kind(kind_of(VOLUME))
+    first = volumes(tune)
+    for start, end in ((480, 576), (960, 1056)):
+        drag(roll, QPoint(round(roll.state.x(start)), 30), QPoint(round(roll.state.x(end)), 30))
+    assert volumes(tune) != first and 576 in volumes(tune) and 1056 in volumes(tune)
+    window.undo.trigger()
+    assert 576 in volumes(tune) and 960 in volumes(tune)
+    window.undo.trigger()
+    assert volumes(tune) == first
+    # Steps in the field still belong together.
+    for _ in range(3):
+        entry(music, "At").stepUp()
+    window.undo.trigger()
+    assert volumes(tune) == first
+
+
+def test_the_field_for_the_repeat(window):  # noqa: F811
+    music = shown(window, THEME)
+    field = music.panel.form.field
+    seen = [field("Repeats from").value()]
+    for _ in range(4):
+        field("Repeats from").stepUp()
+        seen.append(field("Repeats from").value())
+    assert seen == sorted(set(seen))
+    for _ in range(4):
+        field("Repeats from").stepDown()
+    assert field("Repeats from").value() < seen[-1]
+
+
+def test_a_paste_in_the_repeated_part(window):  # noqa: F811
+    music = shown(window, THEME)
+    roll, tune = music.roll, music.page.tune
+    channel = tune.channels[0]
+    roll.state.selection = frozenset(channel.notes[:1])
+    roll.copy()
+    roll.set_cursor(channel.length + 96)
+    roll.paste()
+    new = [note for note in tune.channels[0].notes if note not in channel.notes]
+    assert [note.at for note in new if note.pitch == channel.notes[0].pitch] == [
+        channel.again + 96 + channel.notes[0].at % roll.state.snap
+    ]
+    assert roll.state.cursor > channel.length + 96
+
+
+def test_a_part_without_notes_can_be_listened_to(app, window):  # noqa: F811
+    music = shown(window, THEME)
+    tune = track([e for i in range(16) for e in note(i * 480, 400, 60 + i)], "Tune")
+    late = track(note(4 * 1920 - 480, 400, 40, 1), "Late")
+    dialog = MidiDialog(music, music.book.instruments, read_midi(midi_file(tune, late)), "x")
+    dialog.show()
+    wait(app, dialog.accept_button.isEnabled)
+    dialog.last.setValue(2)
+    wait(app, dialog.accept_button.isEnabled)
+    dialog.rows[1].listen.click()
+    assert "no notes" in dialog.problem.text() and dialog.accept_button.isEnabled()
+    dialog.rows[0].listen.click()
+    assert not dialog.problem.isVisible()
+    # A song without notes cannot be imported.
+    dialog.rows[0].used.setChecked(False)
+    wait(app, lambda: dialog.is_ready)
+    assert dialog.problem.isVisible() and not dialog.accept_button.isEnabled()
+    dialog.reject()
+
+
+def test_closing_a_dialog_before_it_plays(app, window):  # noqa: F811
+    music = shown(window, DataRef(INSTRUMENT, 4))
+    dialog = InstrumentDialog(music, window.session, voice(57), "T", add=False)
+    dialog.show()
+    dialog.listen.click()
+    worker = dialog._worker
+    dialog.reject()
+    assert worker is not None
+    end = time.monotonic() + 4
+    while time.monotonic() < end:
+        app.processEvents()
+        assert not listener().player.is_playing
+        time.sleep(0.01)
+
+
+def test_instruments_that_do_not_fit(window, monkeypatch):  # noqa: F811
+    """A song that cannot be played says so."""
+    music = shown(window, THEME)
+    said = []
+    monkeypatch.setattr(music, "warn", lambda error: said.append(str(error)))
+    block = window.session.entries("brrSamples")[0][2:11]
+    for number in music.book.instruments.slots(13)[:2]:
+        data = block * 2500
+        entry_data = len(data).to_bytes(2, "little") + data
+        window.session.set_entry("brrSamples", number - 1, entry_data)
+    music.player.play.click()
+    assert said == ["The instruments do not fit in the sound chip"]
+    assert not listener().player.is_playing
+
+
+def test_a_renamed_map_in_the_uses(window):  # noqa: F811
+    maps = window.view.maps
+    music = shown(window, THEME)
+    number, song = 198, 6
+    music.show_one(DataRef(SONG, song))
+    old = maps.name(number)
+    title = maps.map_fields["title"].read(window.session.entries("mapProperties")[number])
+    entries = window.session.entries("mapTitle")
+    window.session.set_entry("mapTitle", title, entries[title + 1])
+    music.refresh()
+    uses = [use.text for found in music.book.uses(DataRef(SONG, song)).values() for use in found]
+    assert maps.name(number) != old and maps.name(number) in uses and old not in uses

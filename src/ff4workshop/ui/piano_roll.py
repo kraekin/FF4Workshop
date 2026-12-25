@@ -276,14 +276,20 @@ class PianoRoll(RollView):
         return bool(self._copied) and self.state.channel is not None
 
     def paste(self) -> None:
-        """Put the copied notes at the mark, and the mark after them."""
+        """Put the copied notes at the mark, and the mark after them.
+
+        In a part that is heard again they go to the place that it repeats.
+        """
         if not self.can_paste:
             return
         first = self._copied[0].at // self.state.snap * self.state.snap
-        shift = self.state.cursor - first
+        cursor = self.state.cursor
+        real = real_time(self.state.channel, cursor)
+        away = 0 if real is None else cursor - real
+        shift = cursor - away - first
         new = [replace(note, at=note.at + shift) for note in self._copied]
         self._put((), new, "Paste notes")
-        self.set_cursor(self._snapped(max(note.end for note in new)))
+        self.set_cursor(self._snapped(max(note.end for note in new) + away))
 
     def shift_notes(self, ticks: int, pitches: int) -> None:
         notes = self.state.selection

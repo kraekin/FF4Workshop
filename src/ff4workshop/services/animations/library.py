@@ -121,7 +121,12 @@ class Library:
     def change(self, script: int, new: Animation, name: str, place: DataRef, merge=None) -> None:
         table, index = self._script_place(script)
         with self.session.step(name, place, merge):
-            self.session.set_entry(table, index, encode_script(new))
+            self._put(table, index, encode_script(new))
+
+    def _put(self, table: str, index: int, data: bytes) -> None:
+        """Change one script or picture. Some have the same data in the game."""
+        self.session.separate(table, index)
+        self.session.set_entry(table, index, data)
 
     def _free_script(self) -> int:
         """A script that nothing shows. The original ones come first."""
@@ -153,21 +158,23 @@ class Library:
         return [number for number in numbers if not used[number] - {own}]
 
     def _store(self, number: int, blocks: Blocks) -> None:
-        table, index = self._picture_place(number)
-        self.session.separate(table, index)
-        self.session.set_entry(table, index, encode_picture(blocks))
+        self._put(*self._picture_place(number), encode_picture(blocks))
 
-    def _with_room(self, script: int, animation: Animation, needed: int) -> tuple[Animation, list]:
+    def _with_room(
+        self, script: int, animation: Animation, needed: int, kept: Blocks = ()
+    ) -> tuple[Animation, list[int]]:
         """The animation, and new pictures for it. All have to be in one group of 128.
 
-        If its group is full, all of its pictures get copies in another one.
+        If its group is full, all of its pictures get copies in another one. Those to be kept
+        are not free, even if nothing shows them.
         """
         shown = animation.pictures()
-        free = [n for n in self._free_pictures(animation.group, script) if n not in shown]
+        taken = {*shown, *kept}
+        free = [n for n in self._free_pictures(animation.group, script) if n not in taken]
         if len(free) >= needed:
             return animation, free
         for group in range(GROUPS):
-            free = [n for n in self._free_pictures(group, script) if n not in shown]
+            free = [n for n in self._free_pictures(group, script) if n not in taken]
             if group != animation.group and len(free) >= needed + len(shown):
                 new = dict(zip(sorted(shown), free, strict=False))
                 for old, number in new.items():
@@ -248,32 +255,37 @@ class Library:
             return
         with self.session.step("Restore the original", place):
             before = self.session.original(SCRIPTS)[index]
-            for number in decode_script(before).pictures():
+            pictures = decode_script(before).pictures()
+            for number in pictures:
                 if self._differs(PICTURES, number):
-                    self._give_away(number, script, place)
-                    self.session.set_entry(
-                        PICTURES, number, self.session.original(PICTURES)[number]
-                    )
-            if self._differs(table, index):
-                self.session.set_entry(table, index, before)
-            self.session.join(PICTURES)
+                    self._give_away(number, script, pictures, place)
+                    self._put_back(PICTURES, number)
+            self._put_back(table, index)
+            self._tidy()
 
     def clear(self, script: int, place: DataRef) -> None:
         """Forget a script that nothing shows any more, and the pictures that only it has."""
-        used = self._picture_users()
-        places = [self._script_place(script)]
-        places += [self._picture_place(n) for n in self.animation(script).pictures()
-                   if used[n] == {script}]  # fmt: skip
         with self.session.step("Restore the original", place):
-            for table, index in places:
-                if self._differs(table, index):
-                    self.session.set_entry(table, index, self.session.original(table)[index])
-            self.session.join(PICTURES)
+            self._put_back(*self._script_place(script))
+            self._tidy()
 
-    def _give_away(self, number: int, script: int, place: DataRef) -> None:
+    def _put_back(self, table: str, index: int) -> None:
+        if self._differs(table, index):
+            self._put(table, index, self.session.original(table)[index])
+
+    def _tidy(self) -> None:
+        """Forget changed pictures that no script shows any more. They would only take room."""
+        used = self._picture_users()
+        for number in range(self._pictures):
+            if not used[number]:
+                self._put_back(*self._picture_place(number))
+        self.session.join(SCRIPTS)
+        self.session.join(PICTURES)
+
+    def _give_away(self, number: int, script: int, kept: Blocks, place: DataRef) -> None:
         """Copy a picture for the other scripts that show it now, before it changes."""
-        for other in self._picture_users()[number] - {script}:
-            animation, free = self._with_room(other, self.animation(other), 1)
+        for other in sorted(self._picture_users()[number] - {script}):
+            animation, free = self._with_room(other, self.animation(other), 1, kept)
             if number in animation.pictures():
                 self._store(free[0], self.picture(animation, number))
                 animation = animation.with_pictures({number: free[0]})

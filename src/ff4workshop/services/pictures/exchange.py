@@ -16,6 +16,8 @@ from ff4workshop.services.pictures.drawing import Drawing, place_in_piece
 Rgb = tuple[int, int, int]
 CLEAR = None
 """A see-through pixel."""
+_VISIBLE = 0x7FFF
+"""The console ignores the highest bit of a colour, and the game has it set in some."""
 _FEW = 8
 _Row = tuple[int, int]
 """A row of colours, and how many of them a piece can have."""
@@ -73,7 +75,8 @@ def import_image(
 
 class _Import:
     def __init__(self, drawing: Drawing, colours: Colours, values: list[int], image: Image) -> None:
-        self._drawing, self._colours, self._values = drawing, colours, values
+        self._drawing, self._colours = drawing, colours
+        self._values = [value & _VISIBLE for value in values]
         self._picture: Picture = drawing.picture
         self._image = image
         self._pixels = self._read()

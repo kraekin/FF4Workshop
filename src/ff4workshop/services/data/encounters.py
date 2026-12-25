@@ -3,11 +3,20 @@
 from collections.abc import Callable
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.data_refs import AUTO, GROUP, SOLO, DataRef
+from ff4workshop.model.data_refs import (
+    ATTACK,
+    AUTO,
+    COMMAND,
+    GROUP,
+    ITEM,
+    SOLO,
+    SPELL,
+    DataRef,
+)  # fmt: skip
 from ff4workshop.services.battle_places import BattlePlaces
 from ff4workshop.services.data.acts import choice
 from ff4workshop.services.data.battles import Battles
-from ff4workshop.services.data.catalog import Catalog
+from ff4workshop.services.data.catalog import SPELLS, Catalog
 from ff4workshop.services.data.formation import TABLE
 from ff4workshop.services.data.forms import Choices, Entry, Forms, Section
 from ff4workshop.services.export import room_for
@@ -67,9 +76,8 @@ class Encounters:
 
             def change(battle: int, at: int = place) -> None:
                 data = bytearray(self._session.entries(table)[ref.index])
-                known = self._battles.monsters(battle + half)
                 data[at] = battle
-                with forms.step(f"battle {at}"), self._battles.following(known):
+                with forms.step(f"battle {at}"):
                     self._session.set_entry(table, ref.index, bytes(data))
 
             percent = f"{chance / 2.56:.0f}" if chance / 2.56 >= 2 else f"{chance / 2.56:.1f}"
@@ -95,13 +103,20 @@ class Encounters:
         choices = tuple((i, self._battles.name(i)) for i in range(count))
 
         def put(battle: int) -> None:
-            for other in range(len(self._session.entries(_AUTO if ref.kind == AUTO else _SOLO))):
-                if other != ref.index and self.special(DataRef(ref.kind, other)) == battle:
-                    raise DataError("There is already a page for this battle")
+            self._check_free(ref, battle)
             with forms.step("battle"):
                 change(battle)
 
         return choice("Battle", self.special(ref), put, choices)
+
+    def _check_free(self, ref: DataRef, battle: int) -> None:
+        """The game finds only the first page of a battle."""
+        for other in range(len(self._session.entries(_AUTO if ref.kind == AUTO else _SOLO))):
+            if other != ref.index and self.special(DataRef(ref.kind, other)) == battle:
+                raise DataError(
+                    f"There is already a page for the battle {self._battles.name(battle)}. "
+                    "Choose another battle there first"
+                )
 
     def _set_flag(self, battle: int, on: bool) -> None:
         record = bytearray(self._session.entries(TABLE)[battle])
@@ -143,6 +158,18 @@ class Encounters:
                 result[-1].append(data[at : at + 2])
                 at += 2
         return result[:-1]
+
+    def used_by_itself(self, index: int) -> list[DataRef]:
+        """The spells, items and commands of a battle that runs by itself."""
+        found = []
+        for kind, what in (step for script in self._scripts(index) for step in script):
+            if kind == _SPELL:
+                found.append(DataRef(SPELL if what < SPELLS else ATTACK, what))
+            elif kind == _ITEM:
+                found.append(DataRef(ITEM, what))
+            elif kind >= _COMMAND:
+                found.append(DataRef(COMMAND, kind - _COMMAND))
+        return found
 
     def _steps(self, forms: Forms, index: int, number: int) -> list[Entry]:
         steps = self._scripts(index)[number]
@@ -236,20 +263,13 @@ class Encounters:
         )
 
     def restore(self, ref: DataRef) -> None:
-        if ref.kind == AUTO:
-            before = int.from_bytes(self._session.original(_AUTO)[ref.index], "little")
-            if before != self.special(ref):
-                self._set_auto(ref.index, before)
-        with self._battles.following(self._first_monsters(ref)):
-            for table in self._tables(ref):
-                before = self._session.original(table)[ref.index]
-                if self._session.entries(table)[ref.index] != before:
-                    self._session.set_entry(table, ref.index, before)
-
-    def _first_monsters(self, ref: DataRef) -> set[int]:
-        """The monsters that a list of random battles gets back."""
         if ref.kind in (AUTO, SOLO):
-            return set()
-        half = HALF if self.is_high(ref) else 0
-        battles = self._session.original(self.table(ref.kind))[ref.index]
-        return {monster for i in battles for monster in self._battles.monsters(i + half)}
+            first = self._session.original(_AUTO if ref.kind == AUTO else _SOLO)[ref.index]
+            before = int.from_bytes(first, "little")
+            self._check_free(ref, before)
+            if ref.kind == AUTO and before != self.special(ref):
+                self._set_auto(ref.index, before)
+        for table in self._tables(ref):
+            before = self._session.original(table)[ref.index]
+            if self._session.entries(table)[ref.index] != before:
+                self._session.set_entry(table, ref.index, before)

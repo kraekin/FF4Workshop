@@ -186,7 +186,8 @@ def show_entry(field: QWidget, entry: Entry) -> None:
             field.set_names(list(names), list(values))
             field.show_value(value)
         else:
-            if [field.itemText(i) for i in range(field.count())] != [n for _, n in entry.choices]:
+            shown = [(field.itemData(i), field.itemText(i)) for i in range(field.count())]
+            if shown != list(entry.choices):
                 field.clear()
                 for number, name in entry.choices:
                     field.addItem(name, number)

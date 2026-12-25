@@ -117,9 +117,12 @@ class Events:
 
     @property
     def numbers(self) -> list[int]:
-        """Every event that has something to run. Those from 256 on need the 2 MB ROM."""
-        more = self._session.entries("moreEvents")
-        used = [HALF + i for i in range(LAST_EVENT - HALF + 1) if more[i] != _EMPTY]
+        """Every event but the free ones from 256 on, which need the 2 MB ROM.
+
+        A new event has a name before it has any steps.
+        """
+        more, names = self._session.entries("moreEvents"), self._session.entries("eventNames")
+        used = [i for i in range(HALF, LAST_EVENT + 1) if more[i - HALF] != _EMPTY or names[i]]
         return [*range(1, HALF - 1), *used]
 
     def commands(self, event: int, *, everything: bool = False) -> list[Command]:

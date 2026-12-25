@@ -34,6 +34,14 @@ class NoFreeEvent(DataError):
     """Every event number is in use. In 2 MB there are 255 more."""
 
 
+def _closed(choices: Sequence[Choice]) -> list[Choice]:
+    """The last choice has no conditions. If there is none like that, nothing happens."""
+    choices = list(choices)
+    if not choices or choices[-1].conditions:
+        choices.append(Choice(NOTHING))
+    return choices
+
+
 class EventEditor:
     def __init__(self, events: Events, objects: ObjectEditor) -> None:
         self.events = events
@@ -155,8 +163,15 @@ class EventEditor:
     def sharers(self, number: int, item: EventTrigger | Npc) -> list[Use]:
         """Other things that change along with what one runs."""
         if isinstance(item, Npc):
+            # Some maps have the same character several times.
+            twins = [
+                Use(f"{self.maps.name(number)}, column {npc.x}, row {npc.y}",
+                    (number, npc.x, npc.y))
+                for npc in self.maps.characters(number)
+                if npc.number == item.number and npc.index != item.index
+            ]  # fmt: skip
             uses = self.uses.of_character(item.number).tests
-            return [use for use in uses if use.place[0] != number]
+            return [*twins, *(use for use in uses if use.place[0] != number)]
         found = []
         for other in self.maps.numbers:
             if not self.maps.is_used(other):
@@ -172,9 +187,7 @@ class EventEditor:
         alone: bool = False, lines: tuple[int, ...] | None = None, name: str = "Change conditions",
     ) -> None:  # fmt: skip
         """Change which events run when. alone leaves everything that shares them as it is."""
-        choices = list(choices)
-        if not choices or choices[-1].conditions:
-            choices.append(Choice(NOTHING))
+        choices = _closed(choices)
         if any(choice.event >= HALF for choice in choices) and not self.session.expanded:
             raise DataError("Events from 256 on need the 2 MB ROM")
         with self.session.step(name, number):
@@ -203,7 +216,7 @@ class EventEditor:
         lines = [*self._data(npc)[1]]
         lines += [0] * (which + 1 - len(lines))
         lines[which] = line
-        data = write_choices(self.choices(npc), tuple(lines))
+        data = write_choices(_closed(self.choices(npc)), tuple(lines))
         with self.session.step("Change what a character says", number):
             self.session.separate("npcScript", npc.number)
             self.session.set_entry("npcScript", npc.number, data)

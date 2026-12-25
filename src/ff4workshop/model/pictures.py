@@ -96,6 +96,8 @@ class Colours:
     """What to know about a colour, by its number here."""
     number: int = 0
     """Which one it is in the game's list."""
+    taken: dict[int, int] = field(default_factory=dict, hash=False)
+    """Where the program takes colours from that it changes all the time, by their number here."""
 
 
 @dataclass(frozen=True)

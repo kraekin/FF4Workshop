@@ -1,5 +1,7 @@
 """Instruments: what they are, which of them a song uses, and putting recordings in their place."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from math import log2
 
@@ -21,6 +23,7 @@ from ff4workshop.services.sound.memory import (
     sample_data,
     sample_settings,
     song_slots,
+    used_room,
 )
 from ff4workshop.services.sound.names import instrument_name
 from ff4workshop.services.sound.player import Piece
@@ -96,7 +99,7 @@ class Instruments:
         session, ref = self.session, DataRef(INSTRUMENT, number)
         data = len(sample.data).to_bytes(2, "little") + sample.data
         loop = sample.loop.to_bytes(2, "little")
-        with session.step(name, ref, merge=merge and (ref, merge)):
+        with session.step(name, ref, merge=merge and (ref, merge)), self._still_fits(number):
             if number <= SAMPLE_COUNT:
                 old = session.entries(LOOPS)[number]
                 session.set_entry(DATA, number - 1, data)
@@ -106,6 +109,19 @@ class Instruments:
                 place = number - SAMPLE_COUNT - 1
                 session.set_entry(MORE, place, data)
                 session.set_entry(MORE_SETTINGS, place, bytes(2) + loop + bytes((sample.tuning,)))
+
+    @contextmanager
+    def _still_fits(self, number: int) -> Iterator[None]:
+        """Refuse a change of an instrument if a song that uses it has no room for it."""
+        before = {song: self.used_room(song) for song in self.songs_with(number)}
+        yield
+        for song, used in before.items():
+            if (room := self.used_room(song)) > max(used, self._room_for(song)):
+                raise DataError(
+                    f"{self.labels.song(song)} uses this instrument too. Its instruments would "
+                    f"need {room:,} bytes, and the sound chip has room for {EFFECT_ROOM:,}. "
+                    "Choose a smaller one, or remove another one from that song first"
+                )
 
     def add(self, sample: Sample, name: str) -> int:
         """Add an instrument. The ROM needs to have 2 MB for it."""
@@ -155,7 +171,8 @@ class Instruments:
         )
 
     def restore(self, number: int) -> None:
-        with self.session.step("Restore the original", DataRef(INSTRUMENT, number)):
+        step = self.session.step("Restore the original", DataRef(INSTRUMENT, number))
+        with step, self._still_fits(number):
             for key, index in self._entries_of(number):
                 if self.session.entries(key)[index] != self.session.original(key)[index]:
                     self.session.set_entry(key, index, self.session.original(key)[index])
@@ -207,8 +224,11 @@ class Instruments:
     # The instruments of a song
 
     def used_room(self, song: int) -> int:
-        numbers = [n for n in song_slots(self.session, song) if n]
-        return sum(len(sample_data(self.session, n)) for n in numbers)
+        return used_room(self.session.entries, song)
+
+    def _room_for(self, song: int) -> int:
+        """What a song's instruments may need. The ending has more in the original game."""
+        return max(EFFECT_ROOM, used_room(self.session.original, song))
 
     def slots(self, song: int) -> list[int]:
         """The instruments of a song, without the places that are free."""
@@ -225,7 +245,7 @@ class Instruments:
             old = self.session.entries(SLOT_TABLE)[song]
             self.session.set_entry(SLOT_TABLE, song, data + old[2 * SLOTS :])
             room = self.used_room(song)
-            if room > EFFECT_ROOM and room > before:
+            if room > max(before, self._room_for(song)):
                 raise DataError(
                     f"The instruments of this song would need {room:,} bytes, and the sound chip "
                     f"has room for {EFFECT_ROOM:,}. Choose a smaller one, or remove one first"

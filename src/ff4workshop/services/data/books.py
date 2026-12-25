@@ -20,9 +20,12 @@ from ff4workshop.model.data_refs import (
     DataRef,
 )
 from ff4workshop.services.animations.links import animation_of
+from ff4workshop.services.battle_places import BattlePlaces
 from ff4workshop.services.data import battle_books, game_values
 from ff4workshop.services.data import item_rules as rules
+from ff4workshop.services.data.attack_lists import AttackLists
 from ff4workshop.services.data.battle_books import BattleBooks
+from ff4workshop.services.data.behaviours import Behaviours
 from ff4workshop.services.data.catalog import (
     GROUPS,
     LAST_ATTACK,
@@ -55,6 +58,16 @@ class Row:
     changed: bool
 
 
+def watch_battles(events: Events, books: "DataBooks | None" = None) -> None:
+    """From now on, monsters keep their attacks when their battles come to other maps."""
+
+    def behaviours() -> Behaviours:
+        return (books or DataBooks(events)).fights.behaviours
+
+    session = events.maps.session
+    session.watcher = AttackLists(session, BattlePlaces(events), behaviours).after
+
+
 class DataBooks:
     """Everything the windows need, for one project."""
 
@@ -75,6 +88,8 @@ class DataBooks:
         self._uses = DataUses(
             events, self.catalog, self.shops, self.members, self.magic, self.fights
         )  # fmt: skip
+        if self.session.watcher is None:
+            watch_battles(events, self)
 
     def picture(self, ref: DataRef) -> DataRef | None:
         """The page in the graphics window that shows how something looks."""
@@ -211,7 +226,11 @@ class DataBooks:
         if ref.kind in battle_books.KINDS:
             self.fights.restore(ref)
         else:
-            self.records(ref).restore()
+            with self.session.step("Restore the original", ref):
+                self.records(ref).restore()
+                if self.is_changed(ref):
+                    # Someone with the original spell lists again may find those changed too.
+                    self.records(ref).restore()
 
     # New ones
 

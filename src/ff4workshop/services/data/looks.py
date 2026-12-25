@@ -17,7 +17,7 @@ from ff4workshop.rom.space import OWN_PICTURE
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.data.formation import Formations
 from ff4workshop.services.data.forms import CHOICE, Entry, Forms, Section
-from ff4workshop.services.monster_numbers import is_new, monster_numbers
+from ff4workshop.services.monster_numbers import FIRST_NEW, is_new, monster_numbers
 from ff4workshop.services.monster_pictures import MonsterPictures
 from ff4workshop.services.pictures.pages import some_names
 
@@ -46,6 +46,7 @@ class MonsterLooks:
         formations: Formations,
         battles_of: Callable[[int], Iterable[int]],
         shown: Callable[[], set[int]],
+        shown_first: Callable[[], set[int]],
     ) -> None:
         self._session = catalog.session
         self._catalog = catalog
@@ -54,6 +55,8 @@ class MonsterLooks:
         self._battles_of = battles_of
         self._shown = shown
         """The pictures of bosses that scripts let a monster change into."""
+        self._shown_first = shown_first
+        """The same in the original game."""
 
     def record(self, monster: int, *, original: bool = False) -> bytes:
         source = self._session.original if original else self._session.entries
@@ -105,21 +108,49 @@ class MonsterLooks:
     def look_like(self, monster: int, other: int) -> None:
         self._change(monster, self.record(other))
 
-    def _change(self, monster: int, record: bytes) -> None:
-        """Give a monster another record, and arrange its battles for the new size."""
+    def _change(self, monster: int, record: bytes, boss: int | None = None) -> None:
+        """Give a monster another record, and arrange its battles for the new size.
+
+        Boss is the number of a boss's picture that gets its original values back.
+        """
         before, colours = self.record(monster), self._palettes_of(monster)
-        if record == before:
+        if record == before and boss is None:
             return
         size = self._formations.size_of(monster)
         battles = self._formations.untouched(self._battles_of(monster))
+        if boss is not None:
+            self._put_boss_back(boss, monster)
         self._set(monster, record)
         if self._formations.size_of(monster) != size:
             self._formations.refit(battles)
         self._tidy(before, colours)
 
+    def _put_boss_back(self, boss: int, monster: int) -> None:
+        """Give a boss's picture its original values. Others that look like it stay as they are."""
+        session, others = self._session, self._boss_users().get(boss, [])
+        others = [other for other in others if other not in (monster, None)]
+        if others:
+            free = self._free_boss()
+            session.set_entry(_BOSSES, free, session.entries(_BOSSES)[boss])
+            for other in others:
+                record = self.record(other)
+                self._set(other, bytes((record[_KIND] & ~_NUMBER | free, *record[1:])))
+        session.set_entry(_BOSSES, boss, session.original(_BOSSES)[boss])
+
+    def _free_boss(self) -> int:
+        """A number for the picture of a boss, if possible one the original game does not use."""
+        used, entries = self._boss_users(), self._session.original(TABLE)
+        first = {entries[i][_KIND] & _NUMBER for i in range(FIRST_NEW) if entries[i][_KIND] & _BOSS}
+        # A script that gets its original back shows these again, so they are never given away.
+        used = used.keys() | self._shown_first()
+        free = [i for i in range(len(self._session.entries(_BOSSES))) if i not in used]
+        if not free:
+            raise DataError("There is no room for another boss with other colours")
+        return min(free, key=lambda i: (i in first, i))
+
     def _tidy(self, record: bytes, colours: Iterable[int]) -> None:
         """Take back what a monster had for itself."""
-        session, used = self._session, self._palette_users()
+        session = self._session
         records = [self.record(i) for i in monster_numbers(session)]
         slot = own_picture(record)
         if slot is not None and slot not in map(own_picture, records):
@@ -128,7 +159,7 @@ class MonsterLooks:
             home = session.original(_BOSSES)[number]
             if session.entries(_BOSSES)[number] != home:
                 session.set_entry(_BOSSES, number, home)
-        first = self._palette_users(original=True)
+        used, first = self._palette_users(), self._palette_users(original=True)
         for palette in colours:
             before = session.original(_COLOURS)[palette]
             # Those that the original game uses may have been changed on purpose.
@@ -260,11 +291,7 @@ class MonsterLooks:
         entry[_BOSS_PALETTE] = number
         if bosses[boss] != [monster]:
             # Others look like this too, and they keep their colours.
-            count = len(self._session.entries(_BOSSES))
-            free = next((i for i in range(count) if i not in bosses), None)
-            if free is None:
-                raise DataError("There is no room for another boss with other colours")
-            boss = free
+            boss = self._free_boss()
         self._session.set_entry(_BOSSES, boss, bytes(entry))
         self._set(monster, bytes((record[_KIND] & ~_NUMBER | boss, *record[1:])))
         self._tidy(record, before)
@@ -274,13 +301,13 @@ class MonsterLooks:
         now, users = self._palettes_of(monster), self._palette_users()
         if all(len(users[i]) == 1 for i in now):
             return
-        count = len(self._session.entries(_COLOURS))
-        free = next(
-            (i for i in range(count - len(now) + 1)
-             if not any(i + more in users for more in range(len(now)))), None
-        )  # fmt: skip
-        if free is None:
+        count, first = len(self._session.entries(_COLOURS)), self._palette_users(original=True)
+        places = [range(i, i + len(now)) for i in range(count - len(now) + 1)]
+        free = [place for place in places if not any(i in users for i in place)]
+        if not free:
             raise DataError(_FULL_COLOURS)
+        # A monster that gets its original colours back should find them as they were.
+        free = min(free, key=lambda place: (any(i in first for i in place), place.start)).start
         for place, palette in enumerate(now):
             data = self._session.entries(_COLOURS)[palette]
             self._session.set_entry(_COLOURS, free + place, data)
@@ -333,12 +360,12 @@ class MonsterLooks:
         )
 
     def restore(self, monster: int) -> None:
-        before = self.record(monster, original=True)
-        self._change(monster, before)
+        before, boss, session = self.record(monster, original=True), None, self._session
         if before[_KIND] & _BOSS:
-            boss, session = before[_KIND] & _NUMBER, self._session
-            if session.entries(_BOSSES)[boss] != (first := session.original(_BOSSES)[boss]):
-                session.set_entry(_BOSSES, boss, first)
+            number = before[_KIND] & _NUMBER
+            if session.entries(_BOSSES)[number] != session.original(_BOSSES)[number]:
+                boss = number
+        self._change(monster, before, boss)
 
     def remove(self, monster: int) -> None:
         """Take back what belongs to a monster that is gone."""

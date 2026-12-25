@@ -6,7 +6,6 @@ from itertools import combinations
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import EventTrigger, Facing, GameMap, Npc, is_high, world_of
 from ff4workshop.model.texts import TextRef
-from ff4workshop.project.document import Project
 from ff4workshop.project.session import Session
 from ff4workshop.services.battle_places import BattlePlaces
 from ff4workshop.services.events import Clause, Events, Script
@@ -15,7 +14,7 @@ from ff4workshop.services.maps import Maps
 from ff4workshop.services.routes import Routes, beside
 from ff4workshop.services.saves import SavedGame, state_from
 from ff4workshop.services.story import Story, StoryPoint, matches
-from ff4workshop.services.test_rom import TestStart, build_test_rom
+from ff4workshop.services.test_rom import TestStart, build_test_rom, copy_of, replace_event
 from ff4workshop.services.world_rules import Vehicle
 
 _HALF = 256
@@ -91,15 +90,13 @@ class Testing:
         number = ref.index if ref.table == "mapDialog" else number
         if world_of(number) is not None or not self._maps.is_used(number):
             raise DataError("The game never uses this map, so its lines cannot be shown")
-        source = self._session
-        project = Project("Test", source.project.rom_path, source.edits(), expanded=source.expanded)
-        maps = Maps(Session(source.rom, project))
+        maps = Maps(copy_of(self._session))
         copy = self.with_maps(maps)
         # The copy is only for this test, so any event that the map does not need will do.
         scripts = self._events.on_map(self._maps.get(number))
         needed = {clause.event for script in scripts for clause in script.clauses}
         event = next(event for event in range(1, _HALF) if event not in needed)
-        maps.session.set_entry("eventScript", event, bytes((*_say(ref), 0xFF)))
+        replace_event(maps.session, event, bytes((*_say(ref), 0xFF)))
         state = copy._state(options)
         copy._place(state, number, *copy._somewhere_to_stand(maps.get(number)))
         return copy._build(options, state, event=event)
@@ -156,12 +153,15 @@ class Testing:
 
         It decides the background, and which of their attack lists the monsters use.
         """
-        found = [other for other in self._places.maps_of(battle) if world_of(other) is None]
+        high = battle >= _HALF
+        known = [other for other in self._places.maps_of(battle) if world_of(other) is None]
+        found = [other for other in known if is_high(other) == high]
         if found:
             return number if number in found else found[0]
-        high = battle >= _HALF
+        # A chest of an upper map has a battle that only a map below can start by itself. There
+        # its monsters need the same attack list.
         fits = number is not None and world_of(number) is None and is_high(number) == high
-        if not fits or not self._maps.is_used(number):
+        if known or not fits or not self._maps.is_used(number):
             return _HALF + 9 if high else 0
         return number
 

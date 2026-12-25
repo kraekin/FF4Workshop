@@ -2,9 +2,28 @@
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QPainter, QPaintEvent
-from PySide6.QtWidgets import QComboBox, QCompleter, QLabel, QSpinBox
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QApplication,
+    QComboBox,
+    QCompleter,
+    QLabel,
+    QLineEdit,
+    QSpinBox,
+)
+from shiboken6 import isValid
 
 from ff4workshop.services.records import MOST_GP, nearest_gp
+
+
+def finish_typing() -> None:
+    """Take over what is still being typed in a field, in whichever window that is."""
+    field = QApplication.focusWidget()
+    if isinstance(field, QAbstractSpinBox | QLineEdit):
+        field.clearFocus()
+        # The change can have replaced the field.
+        if isValid(field) and field.isVisible():
+            field.setFocus()
 
 
 def narrow_combo() -> QComboBox:

@@ -15,6 +15,7 @@ from ff4workshop.services.story import StoryPoint
 from ff4workshop.services.test_sheet import Check, build
 from ff4workshop.services.testing import Options, Testing
 from ff4workshop.services.world_rules import NAMES, Vehicle
+from ff4workshop.ui.fields import finish_typing
 from ff4workshop.ui.kit import WindowState
 from ff4workshop.ui.room import make_room
 
@@ -98,6 +99,7 @@ class Tester(QObject):
 
     def _start(self, name: str, make, *, own: bool = True) -> bool:
         """Build and start a test. own means it uses the user's project."""
+        finish_typing()
         emulator = self.emulator or self.choose_emulator()
         if not emulator:
             return False

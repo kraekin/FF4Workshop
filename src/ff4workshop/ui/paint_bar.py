@@ -100,16 +100,21 @@ class PaintBar(QToolBar):
         for action in (*self.tools.values(), *self.layers.values(), *self.others):
             action.setEnabled(on)
         self.layers[painter.active].setChecked(True)
-        self.layers[LAYER2].setEnabled(on and not painter.on_world)
+        self.layers[LAYER2].setEnabled(on and not painter.one_layer)
         self.layers[LAYER2].setToolTip(
-            "World maps have one layer" if painter.on_world else self._layer2_tip
-        )
-        self.both.setEnabled(on and not painter.on_world)
+            "World maps have one layer" if painter.on_world
+            else "This map has no layer 2" if painter.one_layer
+            else self._layer2_tip
+        )  # fmt: skip
+        self.both.setEnabled(on and not painter.one_layer)
+        self.select_all.setEnabled(on and painter.usable)
         selected = painter.selection is not None
         self.copy.setEnabled(on and selected)
         self.copy.setToolTip("Copy (Ctrl+C)" if selected else "Select part of the map first")
-        self.paste.setEnabled(on and painter.clipboard is not None)
-        if not painter.clipboard:
+        self.paste.setEnabled(on and painter.usable and painter.clipboard is not None)
+        if on and not painter.usable:
+            self.paste.setToolTip("The game never uses this map number")
+        elif not painter.clipboard:
             self.paste.setToolTip("Copy something first")
         elif painter.pastes_in_place:
             self.paste.setToolTip("Paste into the selected area (Ctrl+V)")

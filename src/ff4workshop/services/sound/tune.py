@@ -109,8 +109,7 @@ class Tune:
     def write(self, channels: Channels, name: str, merge: object = None) -> None:
         with self.session.step(name, self.ref, merge=merge and (self.ref, merge)):
             if self.is_song:
-                data = write_song(Song(channels))
-                self.session.set_entry(SONGS, self.ref.index, data)
+                self._put_song(write_song(Song(channels)))
             else:
                 old = effect_parts(self.session)
                 before = self.channels
@@ -120,6 +119,12 @@ class Tune:
                         at = PARTS * self.ref.index + place
                         parts[at] = channel or b""
                 self._join(old, parts)
+
+    def _put_song(self, data: bytes) -> None:
+        """Songs without notes share their data in the game, so this one gets its own."""
+        self.session.separate(SONGS, self.ref.index)
+        self.session.set_entry(SONGS, self.ref.index, data)
+        self.session.join(SONGS)
 
     def write_channel(self, number: int, new: Channel | None, name: str, merge=None) -> None:
         channels = list(self.channels)
@@ -174,10 +179,10 @@ class Tune:
     def restore(self) -> None:
         with self.session.step("Restore the original", self.ref):
             if self.is_song:
-                for key in (SONGS, SAMPLES):
-                    before = self.session.original(key)[self.ref.index]
-                    if self.session.entries(key)[self.ref.index] != before:
-                        self.session.set_entry(key, self.ref.index, before)
+                index = self.ref.index
+                if self.session.entries(SONGS)[index] != self.session.original(SONGS)[index]:
+                    self._put_song(self.session.original(SONGS)[index])
+                self.session.set_entry(SAMPLES, index, self.session.original(SAMPLES)[index])
                 return
             old = effect_parts(self.session)
             places, parts = _places(old), list(old)

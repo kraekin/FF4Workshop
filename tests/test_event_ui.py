@@ -1,10 +1,11 @@
 """The script drawer, its forms, its own window and the switch browser."""
 
 import pytest
-from PySide6.QtWidgets import QInputDialog, QMessageBox
+from PySide6.QtWidgets import QInputDialog, QMessageBox, QSpinBox
 
 from ff4workshop.model.maps import EventTrigger, Npc
 from ff4workshop.model.scripts import Choice
+from ff4workshop.model.texts import TextRef
 from ff4workshop.services.step_kinds import KINDS
 from ff4workshop.services.switch_list import CHARACTERS, EVENTS, SWITCHES
 from ff4workshop.ui import event_tools, map_view
@@ -298,3 +299,49 @@ def test_a_tile_without_an_event_can_get_one(window):
     tools.choose(0, ())
     tools.set_event(5)
     assert tools.editor.choices(tools.source) == (Choice(5),)
+
+
+def test_deleting_one_of_two_movements(window):
+    """The other one is chosen then. The case is not marked while the panel shows a step."""
+    from ff4workshop.services.step_kinds import kind_named
+
+    someone(window)
+    tools, drawer = window.view.scripts, window.view.drawer
+    tools.add(kind_named("action"))
+    tools.add(kind_named("action"))
+    tools.choose(0, ((0, 1), (0, 2)))
+    drawer.actions_["Do these at the same time"].trigger()
+    group = drawer.tree.topLevelItem(0).child(1)
+    assert group.childCount() == 2
+    drawer.tree.setCurrentItem(group.child(1))
+    drawer.delete.click()
+    left = drawer.tree.topLevelItem(0).child(1)
+    assert tools.spots == ((0, 1),) and drawer.tree.selectedItems() == [left]
+
+
+def test_an_amount_that_is_not_possible(window):
+    """Amounts of GP are in hundreds. The field shows what the step gives."""
+    someone(window)
+    tools = window.view.scripts
+    tools.add(next(kind for kind in KINDS if kind.id == "gp"))
+    spin = next(w for w in window.view.event_panel.step.findChildren(QSpinBox) if w.isVisible())
+    for typed in (120, 1290, 1270):
+        spin.lineEdit().setText(str(typed))
+        spin.lineEdit().returnPressed.emit()
+        spin.interpretText()
+        assert spin.value() == tools.steps.command(tools.spots[0]).data[1] * 100
+        assert abs(spin.value() - typed) <= 50
+
+
+def test_the_browser_follows_new_names(window):
+    """It names the maps and events that were renamed in other windows."""
+    view = window.view
+    npc = next(o for o in view.maps.get(SALOON).objects if isinstance(o, Npc))
+    window.switches.open(CHARACTERS, npc.number)
+    title = view.maps.map_fields["title"].read(window.session.entries("mapProperties")[SALOON])
+    window.texts.open(TextRef("mapTitle", title))
+    field = window.texts.window.pane.field
+    field.selectAll()
+    field.insertPlainText("Lost City")
+    window.texts.finish_typing()
+    assert any("Lost City" in text for text in texts(window.switches.window.uses))

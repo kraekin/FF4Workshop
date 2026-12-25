@@ -11,7 +11,7 @@ from test_data_game import check_of
 from ff4workshop.model.data_refs import MONSTER, DataRef
 from ff4workshop.project.session import Session
 from ff4workshop.services.data.books import DataBooks
-from ff4workshop.services.data.scripts import Case, Condition
+from ff4workshop.services.data.script_cases import Case, Condition
 from ff4workshop.services.events import Events
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.story import load_points

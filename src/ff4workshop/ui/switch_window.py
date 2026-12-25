@@ -97,7 +97,7 @@ class SwitchWindow(QDialog):
         self.resize(900, 640)
 
     def _connect(self) -> None:
-        self.tabs.currentChanged.connect(lambda: self._fill())
+        self.tabs.currentChanged.connect(self._tab_changed)
         self.search.textChanged.connect(lambda: self._fill(self.number))
         self.unused.toggled.connect(lambda: self._fill(self.number))
         self.list.currentItemChanged.connect(lambda: self._show())
@@ -123,6 +123,11 @@ class SwitchWindow(QDialog):
             self.search.clear()
         self.tabs.setCurrentIndex(SCOPES.index(scope))
         self._fill(number)
+
+    def _tab_changed(self) -> None:
+        # Clicking a tab does not take the focus from a name that is still being typed.
+        self._rename()
+        self._fill()
 
     def refresh(self) -> None:
         """Show the project as it is now, after undo or a change in another window."""
@@ -159,12 +164,14 @@ class SwitchWindow(QDialog):
             widget.setEnabled(number is not None)
         self.start.setVisible(scope in _START)
         self.start.setText(_START.get(scope, ""))
+        self._named = None
         if number is None:
             self.name.clear()
             QTreeWidgetItem(self.uses, ["Nothing fits the search."])
             self._show_go()
             return
-        self.name.setText(self.list.currentItem().text())
+        self._named = scope, number, self.list.currentItem().text()
+        self.name.setText(self._named[2])
         self.start.setChecked(bool(self._rows.at_start(scope, number)))
         for group in self._rows.groups(scope, number):
             top = QTreeWidgetItem(self.uses, [group.title if group.uses else group.empty])
@@ -210,10 +217,11 @@ class SwitchWindow(QDialog):
     # Changing
 
     def _rename(self) -> None:
-        number, name = self.number, " ".join(self.name.text().split())
-        if number is None or name == self.list.currentItem().text():
+        if self._named is None:
             return
-        self._do(lambda: self._rows.rename(self.scope, number, name))
+        name, (scope, number, before) = " ".join(self.name.text().split()), self._named
+        if name != before:
+            self._do(lambda: self._rows.rename(scope, number, name))
 
     def _set_start(self, on: bool) -> None:
         number = self.number

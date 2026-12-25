@@ -28,6 +28,7 @@ class MapList(QWidget):
         layout.addWidget(self.search)
         layout.addWidget(self.tree, 1)
         self._items: dict[int, QTreeWidgetItem] = {}
+        self._groups: dict[int, str] = {}
 
     def load(self, maps: Maps, numbers: Iterable[int] | None = None) -> None:
         self.tree.blockSignals(True)
@@ -39,6 +40,7 @@ class MapList(QWidget):
         for name in (NEW_ROOMS, OTHER_MAPS, UNUSED_MAPS):
             if name in groups:
                 groups[name] = groups.pop(name)
+        self._groups = {number: name for name, found in groups.items() for number in found}
         for name, numbers in groups.items():
             parent: QTreeWidget | QTreeWidgetItem = self.tree
             if len(numbers) > 1:
@@ -59,7 +61,10 @@ class MapList(QWidget):
         self.tree.blockSignals(False)
 
     def refresh(self, maps: Maps, number: int) -> None:
-        """Show a changed title, for a map that is listed by its title."""
+        """Show a map that is open now under its new title, or in another group."""
+        if self._groups.get(number) != maps.group(number):
+            self.load(maps)
+            self.select(number)
         if world_of(number) is None and not maps.labels.has("mapProperties", number):
             name = maps.name(number)
             self._items[number].setText(0, name)

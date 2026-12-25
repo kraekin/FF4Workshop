@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from test_data_ui import opened, window  # noqa: F401
 
-from ff4workshop.codecs.animation import SHOW, mirrored
+from ff4workshop.codecs.animation import SHOW, SPEEDS, mirrored
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import ATTACK_PICTURE, ITEM, LOOK, SPELL, SWING, USED, DataRef
 
@@ -272,3 +272,95 @@ def test_an_animation_is_recorded_once(app, window):  # noqa: F811
     animations.refresh()
     wait(app, lambda: player.shots is not first)
     assert recorded(app, animations).shots != first
+
+
+def test_the_picture_of_a_step_after_drawing(app, window):  # noqa: F811
+    """Drawing on a shared picture gives it a new number, and the field has to know."""
+    animations = shown(window, ICE)
+    library = animations._book.library
+    users = library._picture_users()
+    ref = next(
+        r for r in animations._book.refs() if r.kind == LOOK and animations._book.page(r).script
+        and 2 < len(library.animation(animations._book.page(r).script).pictures()) <= 12
+        and len(users[library.animation(animations._book.page(r).script).pictures()[0]]) > 1
+    )  # fmt: skip
+    animations.show_one(ref)
+    row = next(i for i, step in enumerate(steps_of(animations)) if step.kind == SHOW)
+    animations.steps.list.setCurrentRow(row)
+    canvas = animations.blocks.canvas
+    drawn = (5 if canvas.blocks[0] != 5 else 6, *canvas.blocks[1:])
+    canvas.drawn.emit(drawn)
+    field = animations.steps.form.field("Picture")
+    assert field.currentData() == steps_of(animations)[row].a
+    assert field.currentText() == animations.steps.list.currentItem().text()
+    field.activated.emit(field.currentIndex())
+    assert canvas.blocks == drawn
+
+
+def test_the_picture_field_follows_the_animation(window):  # noqa: F811
+    """Also between two animations with the same number of pictures."""
+    animations = shown(window, ICE)
+    book, known = animations._book, {}
+    for ref in book.refs():
+        if ref.kind == LOOK and (script := book.page(ref).script) is not None:
+            pictures = book.library.animation(script).pictures()
+            if 1 < len(pictures) <= 12:
+                known.setdefault(len(pictures), {}).setdefault(pictures, ref)
+    pair = next(list(same.values())[:2] for same in known.values() if len(same) > 1)
+    for ref in pair:
+        animations.show_one(ref)
+        row = next(i for i, step in enumerate(steps_of(animations)) if step.kind == SHOW)
+        animations.steps.list.setCurrentRow(row)
+        field = animations.steps.form.field("Picture")
+        assert field.currentData() == steps_of(animations)[row].a
+        wanted = sorted(book.library.animation(animations.page.script).pictures())[1]
+        field.setCurrentIndex(1)
+        field.activated.emit(1)
+        assert steps_of(animations)[row].a == wanted
+
+
+def test_playing_after_a_step_that_is_never_seen(app, window):  # noqa: F811
+    animations = shown(window, ICE)
+    player = recorded(app, animations)
+    player.go_to_step(10_000)
+    assert not player.playing
+    player.set_playing(True)
+    player.at, player.shots = 0, player.shots
+    wait(app, lambda: player.at > 0, 5)
+    player.set_playing(False)
+
+
+def test_only_blocks_without_pixels_are_blank(window):  # noqa: F811
+    """These graphics have 24 blocks. The last of them is a real one, and 31 is the empty one."""
+    animations = shown(window, DataRef(LOOK, 70))
+    images = animations.blocks._images
+
+    def pixels(block):
+        image = images[block]
+        return sum(image.pixelColor(x, y).alpha() > 0 for x in range(16) for y in range(16))
+
+    assert animations.blocks._sheet.height() == 48
+    assert pixels(23) and not pixels(31)
+    animations.show_one(FIRE)
+    images = animations.blocks._images
+    assert not pixels(31)
+
+
+def test_the_hint_about_the_last_picture(window):  # noqa: F811
+    """The game only takes it away in time when each picture is there for one screen."""
+    animations = shown(window, FIRE)
+    library, hints = animations._book.library, {}
+    for ref in animations._book.refs():
+        if ref.kind != LOOK:
+            continue
+        animations.show_one(ref)
+        if animations.page.script is None:
+            continue
+        animation = library.animation(animations.page.script)
+        pictures = [i for i, step in enumerate(animation.steps) if step.kind == SHOW]
+        if pictures:
+            animations.steps.list.setCurrentRow(pictures[-1])
+            hint = "takes the last picture away" in animations.blocks.hint.text()
+            hints.setdefault((SPEEDS[animation.speed], animation.repeat), set()).add(hint)
+    assert hints.pop((1, 1)) == {True}
+    assert len(hints) > 3 and set().union(*hints.values()) == {False}

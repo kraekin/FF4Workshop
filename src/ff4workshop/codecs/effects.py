@@ -6,7 +6,7 @@ place is also the place of the next one, so the scripts must stay in their order
 
 from collections.abc import Sequence
 
-from ff4workshop.codecs.song import Channel, moved, read_channel, write_channel
+from ff4workshop.codecs.song import Channel, check_length, moved, read_channel, write_channel
 from ff4workshop.errors import DataError
 
 EFFECTS, PARTS = 128, 2
@@ -26,6 +26,9 @@ def split_effects(scripts: bytes, pointers: Sequence[bytes]) -> list[bytes]:
 
 def join_effects(old: Sequence[bytes], new: Sequence[bytes | Channel]) -> tuple[bytes, list[bytes]]:
     """All scripts and their places. Scripts that have not changed only get new places for jumps."""
+    for channel in new:
+        if isinstance(channel, Channel):
+            check_length(channel)
     body, pointers = bytearray(), []
     before = START
     for was, now in zip(old, new, strict=True):

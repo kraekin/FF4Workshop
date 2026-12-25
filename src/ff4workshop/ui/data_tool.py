@@ -126,10 +126,6 @@ class DataTool(QObject):
                 window.show_one(place)
         return True
 
-    def finish_typing(self) -> None:
-        for window in self.windows.values():
-            window.finish_typing()
-
     def close(self) -> None:
         for window in self.windows.values():
             window.close()

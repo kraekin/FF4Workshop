@@ -73,10 +73,10 @@ class _Writer:
         self.data[offset:end] = data
 
 
-def pool_use(session: Session, pool: Pool) -> PoolUse:
+def pool_use(session: Session, pool: Pool, expanded: bool | None = None) -> PoolUse:
     used = 0
     for part in pool.parts:
-        entries = _entries(session, part)
+        entries = _entries(session, part, expanded)
         used += len(entries.lead) + sum(map(len, entries.blocks))
     return PoolUse(pool.name, used, pool.end - _start(session, pool))
 
@@ -85,7 +85,9 @@ def space_report(session: Session, expanded: bool | None = None) -> list[PoolUse
     """The room in each pool, now or if the ROM were the other size."""
     expanded = session.expanded if expanded is None else expanded
     report = [
-        pool_use(session, pool) for pool in pools(expanded) if pool.tables[0] not in MOVED_TABLES
+        pool_use(session, pool, expanded)
+        for pool in pools(expanded)
+        if pool.tables[0] not in MOVED_TABLES
     ]
     return report if expanded else [*report, *_only_expanded(session)]
 
@@ -133,8 +135,8 @@ def _start(session: Session, pool: Pool) -> int:
     return session.table(pool.parts[0].table).offset if pool.start is None else pool.start
 
 
-def _entries(session: Session, part: Part) -> Entries:
-    entries = _stored(session, session.table(part.table))
+def _entries(session: Session, part: Part, expanded: bool | None = None) -> Entries:
+    entries = _stored(session, session.table(part.table), expanded)
     if part.pointers:
         # Where these point does not exist any more, so they get an empty entry.
         for index, _ in entries.outside:
@@ -144,13 +146,13 @@ def _entries(session: Session, part: Part) -> Entries:
     return part_of(entries, part.first, part.count)
 
 
-def _stored(session: Session, table: Table) -> Entries:
-    """The entries of a table that a ROM of this size has."""
+def _stored(session: Session, table: Table, expanded: bool | None = None) -> Entries:
+    """The entries of a table that a ROM of this size has. None is the size that it has now."""
     entries, more = session.entries(table.key), table.more
     if more is None:
         return entries
     first = len(entries) - more.count
-    if not session.expanded:
+    if not (session.expanded if expanded is None else expanded):
         return part_of(entries, 0, first)
     if more.filler is not None:
         for index in range(first, len(entries)):

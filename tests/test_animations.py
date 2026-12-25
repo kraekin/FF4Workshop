@@ -252,6 +252,115 @@ def test_restoring_keeps_what_others_show(book):
     assert not library.is_changed(FIRE_SCRIPT)
 
 
+def attack_named(book, name: str) -> DataRef:
+    return next(r for r in book.refs() if r.kind == LOOK and book.name(r) == name)
+
+
+def test_empty_scripts_do_not_share_their_data(session, book):
+    """Four scripts are the same bytes in the game. A copy went into one, and all four changed."""
+    assert session.entries(SCRIPTS).users(66) == (43, 66, 68, 78)
+    library, others = book.library, (43, 68, 78)
+    before = [library.animation(script) for script in others]
+    attacks = [r for r in book.refs() if r.kind == LOOK and book.is_shared(book.page(r))]
+    for ref in attacks[:3]:
+        library.own_copy(ref.index, ref)
+    assert [library.animation(script) for script in others] == before
+    for ref in attacks[:3]:
+        book.restore(ref)
+    assert not session.changed_tables(), "they share their data again"
+    meteo = attack_named(book, "Meteo")
+    page = book.page(meteo)
+    told = book.shared_with(page.script, meteo.index)
+    was = {r: shown(book, book.page(r).script) for r in book.refs()
+           if r.kind == LOOK and book.page(r).script is not None}  # fmt: skip
+    book.steps(page).add(NEW_PICTURE, None)
+    changed = [r for r in was if shown(book, book.page(r).script) != was[r]]
+    assert meteo in changed and {book.name(r) for r in changed} <= {"Meteo", *told}
+
+
+@pytest.mark.parametrize("smaller", [False, True])
+def test_restoring_after_another_took_the_pictures(session, book, smaller):
+    """Restoring gives copies to the others. None goes where an original picture belongs."""
+    library = book.library
+    fatal, count = attack_named(book, "Fatal"), attack_named(book, "Count")
+    script = book.page(count).script
+    before, pictures = shown(book, script), library.animation(script).pictures()
+
+    def remove(ref: DataRef, numbers: tuple[int, ...]) -> None:
+        steps = book.steps(book.page(ref))
+        for at in range(len(steps.animation.steps) - 1, -1, -1):
+            if steps.animation.steps[at].kind == SHOW and steps.animation.steps[at].a in numbers:
+                steps.remove(at)
+
+    if not smaller:
+        blocks = library.picture(library.animation(script), pictures[1])
+        library.draw(script, pictures[1], (9,) * len(blocks), "Draw", fatal)
+    own = library.own_copy(fatal.index, fatal)
+    remove(fatal, pictures[:1])
+    remove(count, pictures if smaller else pictures[:1])
+    if smaller:
+        library.resize(own, 0, fatal)
+    other = shown(book, own)
+    book.restore(count)
+    assert shown(book, script) == before and not book.is_changed(count)
+    assert shown(book, own) == other
+    book.restore(fatal)
+    assert not session.changed_tables()
+
+
+def test_too_many_steps(session, book):
+    """The game counts the bytes of the steps in one byte."""
+    steps = book.steps(book.page(FIRE))
+    size = len(session.entries(SCRIPTS)[FIRE_SCRIPT]) - 3
+    for _ in range(255 - size):
+        steps.add(PAINT_OFF, None)
+    assert len(session.entries(SCRIPTS)[FIRE_SCRIPT]) == 258
+    for kind in (SHOW, FLASH, NEW_PICTURE):
+        with pytest.raises(DataError, match="too many steps"):
+            steps.add(kind, None)
+    assert len(session.entries(SCRIPTS)[FIRE_SCRIPT]) == 258
+
+
+def test_restoring_leaves_no_copies(session, book):
+    refs = [r for r in book.refs() if r.kind == LOOK and book.is_shared(book.page(r))][:4]
+    for ref in refs:
+        book.library.own_copy(ref.index, ref)
+        steps = book.steps(book.page(ref))
+        steps.remove(steps.add(NEW_PICTURE, None))
+        page = book.page(ref)
+        effect = next(e for s in page.sections for e in s.entries if e.name == "Effect")
+        effect.set(6)
+        assert book.page(ref).script is None and book.is_changed(ref)
+    for ref in refs:
+        book.restore(ref)
+        assert not book.is_changed(ref)
+    assert not session.changed_tables() and fits(session)
+
+
+def test_restoring_the_casting_stays_out_of_it(session, book):
+    """The casting has no attack of its own, but it is shown."""
+    library = book.library
+    ref = next(r for r in book.refs() if r.kind == LOOK and library.script_of(r.index) not in
+               (None, 0) and book.page(r).script is not None)  # fmt: skip
+    library.change(0, replace(library.animation(0), repeat=3), "Change", ref)
+    look = bytearray(library.look(ref.index))
+    look[2] = 0
+    session.set_entry(LOOKS, ref.index - 1, bytes(look))
+    book.restore(ref)
+    assert library.animation(0).repeat == 3
+
+
+def test_the_animation_of_a_used_item(session, book):
+    """Its page shows the attack, so changes to that are its changes too."""
+    ref = next(r for r in book.refs() if r.kind == USED and book.page(r).script is not None)
+    page = book.page(ref)
+    book.steps(page).remove(0)
+    assert book.is_changed(ref) and book.is_changed(DataRef(LOOK, page.attack))
+    assert next(row for row in book.rows() if row.ref == ref).changed
+    book.restore(ref)
+    assert not book.is_changed(ref) and not session.changed_tables()
+
+
 # Steps
 
 

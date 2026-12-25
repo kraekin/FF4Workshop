@@ -32,6 +32,62 @@ def test_songs(rom, session, part):
         compare(f"song {song}", chip, player, 900)
 
 
+def test_songs_that_were_packed_again(rom, session):
+    """A note in song 68 never ends. Written with a plain jump it hangs the game."""
+    from ff4workshop.codecs.song import read_song, write_song
+    from ff4workshop.services.sound.memory import SAMPLES_AT
+
+    for song in (68, 13, 20):
+        script = write_song(read_song(session.entries("songScripts")[song]))[2:]
+        memory = bytearray(song_memory(session, song))
+        memory[SONG_START:SAMPLES_AT] = script.ljust(SAMPLES_AT - SONG_START, b"\0")
+        chip, player = load(rom.data, memory), Sequencer(memory)
+        play_song(chip)
+        player.play_song()
+        original = Sequencer(song_memory(session, song))
+        original.play_song()
+        for number in range(900):
+            step(chip)
+            player.step()
+            original.step()
+            if number:
+                assert chip.dsp == player.registers == original.registers, f"{song}, {number}"
+
+
+@pytest.mark.parametrize("channel", range(3))
+def test_a_note_that_never_ends(rom, session, channel):
+    from ff4workshop.codecs import song as codes
+    from ff4workshop.codecs.song import Change, Channel, Note, Song, write_song
+
+    settings = (
+        Change(0, codes.VOLUME, bytes((0, 0, 200))), Change(0, codes.INSTRUMENT, bytes((0x40,))),
+        Change(0, codes.CURVE, bytes((11,))), Change(0, codes.SUSTAIN, bytes((90,))),
+    )  # fmt: skip
+    # Parts before it that repeat, and commands while it is held.
+    first = [Note(24 * i, 24, 60 + i % 3) for i in range(30)]
+    held = Note(720, 480, 64)
+    louder = Change(1000, codes.VOLUME, bytes((0, 0, 90)))
+    one = Channel((*first, held), (*settings, Change(912, codes.AGAIN), louder), 1200)
+    assert codes.read_channel(codes.write_channel(one, 0x2010), 0x2010, 0x2010) == one
+    other = Channel(tuple(first), (*settings, Change(0, codes.AGAIN)), 720)
+    channels = [other, other, other, *[None] * 5]
+    channels[channel] = one
+    memory = song_memory(session, 13, write_song(Song(tuple(channels)))[2:])
+    chip, player = load(rom.data, memory), Sequencer(memory)
+    play_song(chip)
+    player.play_song()
+    compare("held", chip, player, 2500)
+
+
+def test_the_editor_goes_on_where_the_game_hangs(session):
+    """A project from before could have such a song."""
+    script = bytes((0x10, 0x20, *bytes(14), 0xDA, 4, 0, 0xC3, 0xF4, 0x13, 0x20))
+    player = Sequencer(song_memory(session, 13, script))
+    player.play_song()
+    for _ in range(50):
+        player.step()
+
+
 def test_sound_effects_over_a_song(rom, session):
     memory = song_memory(session, 1)
     chip, player = load(rom.data, memory), Sequencer(memory)
@@ -159,3 +215,19 @@ def test_saving_and_reading_a_file(session, tmp_path):
     other = tmp_path / "stopped.wav"
     assert not save_piece(other, piece, 768, lambda percent: False)
     assert not other.exists()
+
+
+def test_saving_a_sound_that_never_ends(session, tmp_path, monkeypatch):
+    """It fades out after the time that the player gives it."""
+    from dataclasses import replace
+
+    from ff4workshop.model.data_refs import SOUND, DataRef
+    from ff4workshop.services.sound.tune import Tune
+
+    piece = Tune(session, DataRef(SOUND, 47)).piece()
+    assert piece.longest == 20
+    done: list[int] = []
+    path = tmp_path / "a.wav"
+    assert save_piece(path, replace(piece, longest=6), None, lambda n: not done.append(n))
+    assert len(read_recording(path).values) / RATE == pytest.approx(6, abs=0.1)
+    assert done == sorted(done) and 0 in done and done[-1] > 50

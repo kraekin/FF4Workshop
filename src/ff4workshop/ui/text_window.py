@@ -220,9 +220,11 @@ class TextWindow(QDialog):
     def _replace(self, everywhere: bool) -> None:
         refs = list(self.list.model.refs) if everywhere else [self.pane.ref]
         self._texts.session.end_merge()
-        result = replace_all(self._texts, refs, self.list.query, self.list.new.text())
+        drafts = self.pane.drafts
+        result = replace_all(self._texts, refs, self.list.query, self.list.new.text(), drafts)
         for ref in result.changed:
-            self.pane.drafts.pop(ref, None)
+            drafts.pop(ref, None)
+        drafts |= result.drafts
         row = self.list.view.currentIndex().row()
         self._done()
         if not everywhere and result.changed and self.pane.ref not in (refs[0], None):
@@ -234,17 +236,20 @@ class TextWindow(QDialog):
             self._say("This text was not changed.", result.failed[0][1])
 
     def _report(self, result) -> None:
-        count, texts = result.count, len(result.changed)
+        count, texts = result.count, len(result.changed) + len(result.drafts)
         text = (
             f"Replaced {count} time{'s' * (count != 1)} in {texts} text{'s' * (texts != 1)}."
             if count
             else "Nothing was replaced."
         )
-        more = ""
+        more = []
+        if result.drafts:
+            names = [self._texts.title(ref) for ref in result.drafts]
+            more.append(f"These have a mistake and are not saved in the project:\n{_some(names)}")
         if result.failed:
             names = [f"{self._texts.title(ref)}: {why}" for ref, why in result.failed]
-            more = f"These could not be changed:\n{_some(names)}"
-        self._say(text, more)
+            more.append(f"These could not be changed:\n{_some(names)}")
+        self._say(text, "\n\n".join(more))
 
     def _say(self, text: str, more: str = "") -> None:
         box = QMessageBox(QMessageBox.Icon.Information, "FF4Workshop", text, parent=self)

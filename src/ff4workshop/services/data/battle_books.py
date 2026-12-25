@@ -18,7 +18,7 @@ from ff4workshop.services.data.new_monsters import NewMonsters
 from ff4workshop.services.data.scripts import MonsterScripts
 from ff4workshop.services.data.when import When
 from ff4workshop.services.events import Events
-from ff4workshop.services.monster_numbers import is_new
+from ff4workshop.services.monster_numbers import FIRST_NEW, is_new
 from ff4workshop.services.monster_pictures import MonsterPictures
 
 KINDS = (MONSTER, BATTLE, GROUP, WORLD_GROUP, AUTO, SOLO)
@@ -47,7 +47,9 @@ class BattleBooks:
         self._catalog = catalog
         self.places = BattlePlaces(events)
         self.monsters = Monsters(catalog, items, effects, lambda: self.scripts.steps())
-        self.scripts = MonsterScripts(session, self.monsters.with_script, self.places.lists)
+        self.scripts = MonsterScripts(
+            session, self.monsters.with_script, self.places.lists, self._first_tables
+        )
         acts = Acts(catalog, self.monsters.stats)
         when = When(catalog, effects.conditions)
         self.behaviours = Behaviours(
@@ -56,17 +58,29 @@ class BattleBooks:
         self.pictures = MonsterPictures(session)
         self.formations = Formations(session, self.pictures)
         self.looks = MonsterLooks(
-            catalog, self.formations, self.places.battles_of, self._pictures_in_scripts
-        )
+            catalog, self.formations, self.places.battles_of,
+            lambda: self._pictures_in(self.scripts.steps()),
+            lambda: self._pictures_in(self.scripts.first_steps()),
+        )  # fmt: skip
         self.new = NewMonsters(
             catalog, self.monsters, self.behaviours, self.looks, self.places.battles_of
         )
         self.battles = Battles(catalog, self.formations, self.behaviours)
         self.encounters = Encounters(catalog, self.battles, self.places)
 
-    def _pictures_in_scripts(self) -> set[int]:
+    def _first_tables(self) -> dict[int, set[bool]]:
+        """The scripts of the original game, with the tables of steps that they need there."""
+        found: dict[int, set[bool]] = {}
+        for monster in range(FIRST_NEW):
+            for what in (TURN, COUNTERS):
+                if (number := self.monsters.script(monster, what, original=True)) is not None:
+                    found.setdefault(number, set()).update(self.places.first_lists(monster))
+        return found
+
+    def _pictures_in(self, scripts: list[bytes]) -> set[int]:
+        """The pictures of bosses that these steps show."""
         found = set()
-        for steps in self.scripts.steps():
+        for steps in scripts:
             try:
                 found |= self.behaviours.acts.pictures(steps[:-1])
             except DataError:

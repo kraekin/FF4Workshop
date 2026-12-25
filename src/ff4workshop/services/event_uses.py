@@ -13,7 +13,7 @@ from ff4workshop.services.use import Use
 _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",
     "triggerScript", "eventScript", "moreEvents", "mapLayouts1", "mapLayouts2", "worldTriggers",
-    "eventNames", "switchNames", "npcNames", "npcGraphicsProperties",
+    "eventNames", "switchNames", "npcNames", "npcGraphicsProperties", "mapTitle",
 )  # fmt: skip
 EVENTS_BY_THE_GAME = {
     16: "Runs when a new game starts",

@@ -84,7 +84,7 @@ def test_go_on_after_a_crash(window, tmp_path, monkeypatch):
     assert "not saved" in asked[0]
     assert again.session.entries(TABLE)[0] == b"\x34\x12"
     assert again.session.project.path == path and again.session.is_dirty
-    assert path.read_bytes() == before and not files()
+    assert path.read_bytes() == before and len(files()) == 2  # The new copy and its lock.
     again.save()
     assert not again.session.is_dirty
     assert Session.open(path).entries(TABLE)[0] == b"\x34\x12"
@@ -101,6 +101,24 @@ def test_a_project_without_a_file(window, monkeypatch):
     assert again.session.project.path is None and again.session.is_dirty
     again.autosave.save()
     assert len(files()) == 2
+    again.autosave.stop()
+
+
+def test_a_second_crash_loses_nothing(window, monkeypatch):
+    change(window.session)
+    window.autosave.save()
+    for _ in range(2):
+        crash(window)
+        answer(monkeypatch, "Go on with it")
+        window = MainWindow()
+        window.open_last()
+        assert window.session.entries(TABLE)[0] == b"\x34\x12"
+    # Without a new copy, the old one stays.
+    crash(window)
+    monkeypatch.setattr(content, "write", lambda *_: (_ for _ in ()).throw(OSError(28, "full")))
+    again = MainWindow()
+    again.open_last()
+    assert again.session.is_dirty and any(f.suffix == ".ff4proj" for f in files())
     again.autosave.stop()
 
 

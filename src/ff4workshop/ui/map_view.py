@@ -10,7 +10,8 @@ from ff4workshop.errors import WorkshopError
 from ff4workshop.model.maps import GameMap, MapObject
 from ff4workshop.project.session import Session
 from ff4workshop.services.checks import Checks, Problem
-from ff4workshop.services.details import describe, describe_map
+from ff4workshop.services.data.books import watch_battles
+from ff4workshop.services.details import describe_map
 from ff4workshop.services.event_editing import EventEditor
 from ff4workshop.services.events import Events
 from ff4workshop.services.export import PoolUse, room_for
@@ -27,7 +28,8 @@ from ff4workshop.ui.event_tools import EventTools
 from ff4workshop.ui.kit import M
 from ff4workshop.ui.map_canvas import MapCanvas
 from ff4workshop.ui.map_list import MapList
-from ff4workshop.ui.map_mouse import EVENTS, OBJECTS, TILES, MapMouse
+from ff4workshop.ui.map_mouse import EVENTS, OBJECTS, TILES, MapMouse  # noqa: F401
+from ff4workshop.ui.map_selection import MapSelection
 from ff4workshop.ui.new_room_dialog import choose_map
 from ff4workshop.ui.object_tools import ObjectTools
 from ff4workshop.ui.painter import Painter
@@ -38,7 +40,7 @@ from ff4workshop.ui.shared_question import SharedLayouts
 from ff4workshop.ui.tileset_windows import TilesetWindows
 
 
-class MapView(MapMouse, QWidget):
+class MapView(MapMouse, MapSelection, QWidget):
     map_opened = Signal(int)
     status = Signal(str)
     menu_wanted = Signal(int, int, QPoint)
@@ -150,6 +152,7 @@ class MapView(MapMouse, QWidget):
     def load(self, session: Session) -> None:
         self.maps = Maps(session)
         self.events = Events(self.maps)
+        watch_battles(self.events)
         self.editor = MapEditor(self.maps)
         original = Session.new(session.rom, "Original")
         self.checks = Checks(self.maps, Maps(original))
@@ -198,7 +201,14 @@ class MapView(MapMouse, QWidget):
         self.top.stamps.set_scene(self.scene)
         self._list_objects()
         self.painter.load(self.editor, self.scene)
+        if self.mode != TILES:
+            self._hide_painting()
         self._refresh_forms()
+
+    def _hide_painting(self) -> None:
+        """The brush and the selected tiles are only for Tiles mode."""
+        self.canvas.set_selection(None)
+        self.canvas.set_brush(None, False)
 
     def _list_objects(self) -> None:
         """Fill the lists. Nothing is selected afterwards."""
@@ -214,8 +224,10 @@ class MapView(MapMouse, QWidget):
         old = self.scene.map
         if number is not None and number != old.number:
             self.open_map(number)
+            self.list.refresh(self.maps, number)
             return
         new = self.maps.get(old.number)
+        selected = held or self.canvas.selected_object
         # What the properties mean for the look is in the other fields.
         redrawn = ("layer1", "layer2", "objects", "properties")
         same_look = replace(new, **{name: getattr(old, name) for name in redrawn}) == old
@@ -223,13 +235,13 @@ class MapView(MapMouse, QWidget):
             old.layer1 is None,
             old.layer2 is None,
         )
-        if not (same_look and same_layers and self.scene.is_current()):
+        shown = self.canvas.picture is not None
+        if not (shown and same_look and same_layers and self.scene.is_current()):
             self._show_scene(new)
-            if (new.layer1 is None) != (old.layer1 is None):
-                self.list.load(self.maps)
-                self.list.select(new.number)
             self.list.refresh(self.maps, new.number)
             self.tilesets.refresh()
+            if self.mode == EVENTS:
+                self._show_again(selected, old.objects, new.objects)
             return
         for layer, tiles in enumerate((new.layer1, new.layer2)):
             now = self.scene.layer(layer)
@@ -237,15 +249,11 @@ class MapView(MapMouse, QWidget):
                 self.canvas.paint(layer, differences(now, tiles))
         if self.mode != TILES or new.objects != old.objects:
             # Names, looks and scripts can change without the things themselves changing.
-            selected = held or self.canvas.selected_object
             self.scene.show_objects(new)
             self.canvas.show_objects()
             self._list_objects()
             self._refresh_forms()
-            if selected in new.objects:
-                self.show_object(selected, scroll=self.mode != EVENTS)
-            elif self.scripts.script and self.scripts.source is None:
-                self.open_event(self.scripts.event)
+            self._show_again(selected, old.objects, new.objects)
             return
         self.scene.show_objects(new)
         self._refresh_forms()
@@ -327,7 +335,7 @@ class MapView(MapMouse, QWidget):
         pattern = self.painter.pattern
         self.top.palette_view.show_pattern(pattern)
         self.top.stamps.set_can_save(self.painter.selection is not None)
-        self.bottom.map_form.brush_tile = pattern.tile
+        self.bottom.map_form.set_brush_tile(pattern.tile)
 
     def _palette_picked(self, pattern: Pattern) -> None:
         self.painter.set_pattern(pattern)
@@ -355,56 +363,10 @@ class MapView(MapMouse, QWidget):
         self.mode = mode
         self.top.setCurrentIndex(mode)
         self.bottom.set_tiles(mode == TILES)
-        self.canvas.set_selection(None)
-        if mode != TILES:
-            self.canvas.set_brush(None, False)
-        elif self.scene:
+        self._hide_painting()
+        if mode == TILES and self.scene:
             self.painter.load(self.editor, self.scene)
         self.script_place.show(mode == EVENTS)
         if self.scene:
             self._list_objects()
             self._clear_selection()
-
-    # Selecting
-
-    def _clear_selection(self) -> None:
-        self.canvas.select_object(None)
-        self.top.objects.select(None)
-        self.top.scripts.select(None)
-        self.scripts.open(None)
-        self.bottom.show_details(describe_map(self.maps, self.scene.map))
-        self.objects.changed.emit()
-
-    def show_object(self, item: MapObject | None, *, scroll: bool = True) -> None:
-        """Select something on the map, or nothing."""
-        if item is None:
-            self._clear_selection()
-            if self.last_cell and self.mode != TILES:
-                self.canvas.select_cell(*self.last_cell)
-            return
-        self.canvas.select_object(item)
-        if scroll:
-            self.canvas.show_cell(item.x, item.y)
-        self.top.objects.select(item)
-        if self.mode == OBJECTS:
-            self.bottom.show_object(item, self.events, self._problems)
-        else:
-            self.bottom.show_details(describe(self.maps, item))
-        self.objects.changed.emit()
-        if self.mode == EVENTS:
-            self.top.scripts.select(item)
-            scripts = self.events.on_map(self.scene.map)
-            self.scripts.open(next((script for script in scripts if script.source == item), None))
-
-    def open_event(self, event: int) -> None:
-        """Show an event by itself, because nothing on a map runs it."""
-        self.scripts.open(self.events.script_alone(event))
-
-    def show_steps(self) -> None:
-        """Show what is chosen in the script, and where it moves someone on the map."""
-        self.event_panel.refresh()
-        self.bottom.show_events(self.scripts.current is not None and self.mode == EVENTS)
-        walks = self.scripts.walks() if self.scene else []
-        self.canvas.set_walks(walks)
-        for walk in walks[-1:]:
-            self.canvas.show_cell(*walk.now[0])

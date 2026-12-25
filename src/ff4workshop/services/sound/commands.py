@@ -25,6 +25,9 @@ FILTERS = (
     (0x58, 0xBF, 0xDB, 0xF0, 0xFE, 0x07, 0x0C, 0x0C),
     (0x34, 0x33, 0x00, 0xD9, 0xE5, 0x01, 0xFC, 0xEB),
 )
+_MIDDLE_A = 69
+_ENDLESS = 1 << 20
+"""Ticks. The game hangs at a note that never ends, but the editor must not."""
 Command = Callable[["Sequencer", "Voice", int], bool | None]
 
 
@@ -41,6 +44,14 @@ def frequency(pitch: int, tuning: int) -> int:
     return (result if tuning & 0x80 else result + value) & 0xFFFF
 
 
+def highest_note(tuning: int) -> int:
+    """The sound chip cannot play higher ones. Its pitch register has 14 bits."""
+    pitch = _MIDDLE_A
+    while frequency(pitch, tuning) < frequency(pitch + 1, tuning) < 0x4000:
+        pitch += 1
+    return pitch
+
+
 def note(player: Sequencer, voice: Voice, code: int) -> None:
     what, length = divmod(code, 15)
     ticks = voice.left = LENGTHS[length]
@@ -51,7 +62,7 @@ def note(player: Sequencer, voice: Voice, code: int) -> None:
             return
         # A note is released after a part of its time, with everything that makes it longer.
         after, at = player.next_note(voice, voice.pointer)
-        while 0xC3 <= after < 0xD2:
+        while 0xC3 <= after < 0xD2 and ticks < _ENDLESS:
             ticks += LENGTHS[after % 15]
             after, at = player.next_note(voice, at)
         if voice.sustain:

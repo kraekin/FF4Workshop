@@ -1,6 +1,7 @@
 """Changing songs, sounds and instruments, without a window."""
 
 import math
+from dataclasses import replace
 
 import pytest
 from test_sound_loading import WithSound, check
@@ -9,6 +10,7 @@ from ff4workshop.codecs import brr
 from ff4workshop.codecs.song import (
     AGAIN,
     INSTRUMENT,
+    LONGEST,
     TEMPO,
     VOLUME,
     Change,
@@ -28,8 +30,8 @@ from ff4workshop.services.maps import Maps
 from ff4workshop.services.sound import score
 from ff4workshop.services.sound.book import SoundBook
 from ff4workshop.services.sound.changes import bpm, tempo_for
-from ff4workshop.services.sound.instruments import speed_of
-from ff4workshop.services.sound.memory import OWN_SAMPLE, base_memory
+from ff4workshop.services.sound.instruments import Sample, speed_of
+from ff4workshop.services.sound.memory import EFFECT_ROOM, OWN_SAMPLE, base_memory
 from ff4workshop.services.sound.recording import (
     SPEEDS,
     Plan,
@@ -107,7 +109,86 @@ def test_length_and_repeat():
     assert score.real_time(channel, 200) == 104
 
 
+def test_a_new_note_ends_where_the_channel_repeats():
+    channel = score.set_again(fixed(4), 96)
+    new = score.put_notes(channel, (), [Note(72, 48, 90)])
+    assert [(n.at, n.length) for n in new.notes] == [(0, 48), (48, 24), (72, 24), (96, 48),
+                                                     (144, 48)]  # fmt: skip
+    assert new.again == 96 and new.length == 192
+    assert read_channel(write_channel(new, 0x2010), 0x2010, 0x2010) == new
+    # A note that already goes on there still does, in another pitch.
+    held = Channel((Note(0, 192, 60),), (Change(96, AGAIN),), 192)
+    assert score.put_notes(held, set(held.notes), [Note(0, 192, 62)]).notes[0].length == 192
+
+
+def test_moving_the_repeat():
+    channel = score.set_again(fixed(4), 48)
+    assert score.latest_again(channel) == 144
+    assert score.move_again(channel, 60).again == 96, "the next one"
+    assert score.move_again(channel, 47).again == 0
+    assert score.move_again(score.set_again(fixed(4), 144), 150).again == 144, "there is no other"
+    silent = replace(fixed(4), length=400)
+    assert score.latest_again(silent) == 397
+
+
 # Songs and sounds
+
+
+def test_songs_that_share_their_data(book, session):
+    """Seven songs without notes are the same data in the game."""
+    empty = (0, 56, 57, 58, 59, 60, 61)
+    assert session.entries("songScripts").users(56) == empty
+    for song, pitch in ((56, 60), (57, 72)):
+        tune = Tune(session, DataRef(SONG, song))
+        tune.clear()
+        tune.write_channel(0, score.put_notes(tune.channels[0], (), [Note(0, 96, pitch)]), "Draw")
+    found = {i: [n.pitch for c in Tune(session, DataRef(SONG, i)).channels if c for n in c.notes]
+             for i in empty}  # fmt: skip
+    assert found == {i: {56: [60], 57: [72]}.get(i, []) for i in empty}
+    assert [i for i in empty if Tune(session, DataRef(SONG, i)).is_changed] == [56, 57]
+    Tune(session, DataRef(SONG, 56)).restore()
+    assert Tune(session, DataRef(SONG, 57)).channels[0].notes[0].pitch == 72
+    Tune(session, DataRef(SONG, 57)).restore()
+    assert not session.changed_tables(), "they share their data again"
+
+
+def test_the_longest_song_can_be_read(session):
+    tune = Tune(session, DataRef(SONG, 13))
+    tune.write_channel(0, score.set_length(tune.channels[0], LONGEST), "Length")
+    assert tune.channels[0].length == LONGEST
+    with pytest.raises(DataError):
+        tune.write_channel(0, replace(tune.channels[0], length=LONGEST + 48), "Length")
+    assert tune.channels[0].length == LONGEST
+
+
+def test_instruments_that_are_too_large_together(book, session):
+    """One has all the room there is, and then another one of the same song cannot grow."""
+    instruments = book.instruments
+    # The ending already has more than there is room for.
+    full = {n for song in (53, 54) for n in instruments.slots(song)}
+    first = next(n for n in instruments.numbers if n not in full and instruments.songs_with(n))
+    fullest = max(instruments.songs_with(first), key=instruments.used_room)
+    room = len(instruments.sample(first).data) + EFFECT_ROOM - instruments.used_room(fullest)
+    second = next(n for n in instruments.slots(fullest) if n not in full and n != first)
+
+    def sample(size: int) -> Sample:
+        return Sample((b"\0" + bytes(8)) * (size // 9 - 1) + b"\1" + bytes(8))
+
+    with pytest.raises(DataError, match="uses this instrument"):
+        instruments.put(first, sample(room + 9))
+    assert not session.is_dirty
+    instruments.put(first, sample(room))
+    size = len(instruments.sample(second).data)
+    with pytest.raises(DataError, match="uses this instrument"):
+        instruments.put(second, sample(size + 18))
+    # Getting a larger original back is refused too.
+    instruments.put(second, sample(9))
+    data = sample(room + size - 18).data
+    entry = len(data).to_bytes(2, "little") + data
+    session.set_entry("brrSamples", first - 1, entry)
+    with pytest.raises(DataError, match="uses this instrument"):
+        instruments.restore(second)
+    assert instruments.is_changed(second)
 
 
 def test_changing_a_song(book, session):
@@ -323,3 +404,28 @@ def test_repeat_is_not_a_command(session):
     volume = next(i for i, c in enumerate(channel.changes) if c.code == VOLUME)
     moved, _ = score.put_change(channel, volume, Change(1000, VOLUME, bytes((0, 0, 9))))
     assert sum(c.code == AGAIN for c in moved.changes) == 1 and moved.again == channel.again
+
+
+@pytest.mark.parametrize("song", [53, 54])
+def test_the_ending_may_have_what_it_had(book, session, song):
+    """Its instruments need more than there is room for, also in the original game."""
+    instruments = book.instruments
+    before = instruments.used_room(song)
+    assert before > EFFECT_ROOM
+    for number in instruments.slots(song):
+        old = instruments.sample(number)
+        if len(old.data) <= 900:
+            continue
+        instruments.put(number, Sample(bytes(8 * 9) + b"\1" + bytes(8)))
+        # One that is a little smaller than the original fits too.
+        instruments.put(
+            number, Sample((b"\0" + bytes(8)) * (len(old.data) // 9 - 1) + b"\1" + bytes(8))
+        )
+        instruments.put(number, Sample(bytes(8 * 9) + b"\1" + bytes(8)))
+        instruments.restore(number)
+        assert instruments.sample(number) == old
+    assert instruments.used_room(song) == before
+    tune, slots = Tune(session, DataRef(SONG, song)), instruments.slots(song)
+    instruments.put_slots(tune, slots[:-1], "Fewer")
+    instruments.put_slots(tune, slots, "The same as before")
+    assert not session.changed_tables()

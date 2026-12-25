@@ -286,6 +286,7 @@ class ShotPlayer(QWidget):
         if not on:
             listener().stop(self)
         elif self._scenes:
+            self._wanted = None  # Some steps are never seen, and then it would wait for ever.
             self._timer.start(0)
         self._mark_time()
         self._show_state()

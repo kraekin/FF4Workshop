@@ -143,13 +143,14 @@ def test_choosing_a_battle(window):
     assert not dialog.start.isEnabled()
 
 
-def test_every_check_starts(window):
+@pytest.mark.parametrize("part", range(4))
+def test_every_check_starts(window, part):
     window.tests.open_sheet()
     dialog = window.tests._open[SheetWindow]
     total = 0
     for index in range(dialog.sheet.count()):
         dialog.sheet.setCurrentIndex(index)
-        for row in range(dialog.checks.topLevelItemCount()):
+        for row in range((part - index) % 4, dialog.checks.topLevelItemCount(), 4):
             dialog.checks.setCurrentItem(dialog.checks.topLevelItem(row))
             dialog.start.click()
             total += 1

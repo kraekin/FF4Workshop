@@ -31,6 +31,8 @@ _FLIPS = 0x60
 _AGAIN = 0x80
 _END = 0xFF
 _COLOURS = 0x88
+_MOST_STEPS = 255
+"""Bytes. The game counts them in one byte. ($F27E in ExecAnimScript)"""
 _MOST_AGAIN = 255
 
 
@@ -130,6 +132,11 @@ def encode_script(animation: Animation) -> bytes:
     ))  # fmt: skip
     for step in animation.steps:
         result += _encode_step(step, animation.group)
+    if len(result) > 2 + _MOST_STEPS:
+        raise DataError(
+            "The animation has too many steps. The game would never find its end. "
+            f"There is room for {_MOST_STEPS}, and some steps count twice"
+        )
     return bytes(result) + bytes((_END,))
 
 

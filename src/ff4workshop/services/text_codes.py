@@ -121,7 +121,9 @@ class TextCodes:
             return row[: best.start()], row[best.end() :]
         pieces = re.findall(r"\{[^{}]*\}|.", row)
         count = len(pieces)
-        while count > 1 and self.width("".join(pieces[:count])) > COLUMNS:
+        # More than the space at the start has to go, or the rest would be the same row again.
+        least = 2 if row.startswith(" ") else 1
+        while count > least and self.width("".join(pieces[:count])) > COLUMNS:
             count -= 1
         return "".join(pieces[:count]), "".join(pieces[count:])
 

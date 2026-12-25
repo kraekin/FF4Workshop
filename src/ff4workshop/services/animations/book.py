@@ -122,22 +122,34 @@ class AnimationBook:
             now, before = self.session.entries(table), self.session.original(table)
             if now is not before and now[index] != before[index]:
                 return True
+        if ref.kind == USED and (attack := self._shown_by(ref.index)):
+            return self.is_changed(DataRef(LOOK, attack))
         if ref.kind != LOOK:
             return False
         script = self._script(ref.index)
         return script is not None and self.library.is_changed(script)
 
+    def _shown_by(self, item: int) -> int | None:
+        """The attack that a used item looks like. Its page shows that attack too."""
+        shown = self.session.entries(ITEM_LOOKS)[item][0]
+        return shown if shown and shown not in SWUNG else None
+
     def restore(self, ref: DataRef) -> None:
-        old = self._script(ref.index) if ref.kind == LOOK else None
+        old = self.library.script_of(ref.index) if ref.kind == LOOK else None
         with self.session.step("Restore the original", ref):
             for table, index in self._places(ref):
                 before = self.session.original(table)[index]
                 if self.session.entries(table)[index] != before:
                     self.session.set_entry(table, index, before)
-            if ref.kind == LOOK and (script := self._script(ref.index)) is not None:
+            if ref.kind == USED and (attack := self._shown_by(ref.index)):
+                self.restore(DataRef(LOOK, attack))
+            if ref.kind != LOOK:
+                return
+            if (script := self._script(ref.index)) is not None:
                 self.library.restore(script, ref)
-                if old not in (None, script) and not self.library.users(old):
-                    self.library.clear(old, ref)
+            is_own = old not in (None, script) and old >= len(CASTING)
+            if is_own and not self.library.users(old):
+                self.library.clear(old, ref)
 
     def technical(self, ref: DataRef) -> list[tuple[str, str]]:
         rows = [
@@ -160,8 +172,7 @@ class AnimationBook:
             return AnimationPage(ref, name, group, None, None, (self._forms.swing(ref),),
                                  self._swings(ref.index))  # fmt: skip
         if ref.kind == USED:
-            shown = self.session.entries(ITEM_LOOKS)[ref.index][0]
-            attack = shown if shown and shown not in SWUNG else None
+            attack = self._shown_by(ref.index)
             sections = [self._forms.used(ref)]
             scenes = self._used(ref.index)
         else:

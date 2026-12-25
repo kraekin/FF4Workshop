@@ -18,7 +18,7 @@ from ff4workshop.model.scripts import Spot
 from ff4workshop.services.step_kinds import GROUPS, KINDS
 from ff4workshop.services.step_text import Step
 from ff4workshop.ui.event_tools import EventTools
-from ff4workshop.ui.fields import ElidedLabel
+from ff4workshop.ui.fields import ElidedLabel, finish_typing
 from ff4workshop.ui.kit import COLORS, M, S, mark, set_margins
 
 _STEP = Qt.ItemDataRole.UserRole
@@ -281,6 +281,7 @@ class ScriptDrawer(QWidget):
         menu.deleteLater()
 
     def _test(self, run: bool) -> None:
+        finish_typing()
         self.test_wanted.emit(self._tools.script, self._tools.current, run)
 
     def _edit_text(self) -> None:

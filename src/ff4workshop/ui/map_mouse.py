@@ -48,8 +48,12 @@ class MapMouse:
             found = self.objects_at(x, y)
             if self.canvas.selected_object not in found:
                 self.show_object(found[0] if found else None)
-        elif self.mode != TILES or self.painter.selection is None:
-            self.canvas.select_cell(x, y)
+        else:
+            if self.mode == TILES:
+                # A stroke that is still going on ends here.
+                self.painter.release()
+            if self.mode != TILES or self.painter.selection is None:
+                self.canvas.select_cell(x, y)
         self.menu_wanted.emit(x, y, place)
 
     def _dragged(self, x: int, y: int) -> None:

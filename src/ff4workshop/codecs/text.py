@@ -33,6 +33,17 @@ class TextCodec:
         """Return the length of the first string in data, including its terminator."""
         return self._read(data)[1]
 
+    def ends(self, raw: bytes) -> bool:
+        """Whether encoded text ends exactly with its last byte, whatever comes after it."""
+        return self._read(raw + b"\1")[1] == len(raw)
+
+    def is_letter(self, code: str) -> bool:
+        """Whether a byte such as {x0B} neither ends a text nor needs a number."""
+        value = int(code[2:4], 16)
+        text = self._decode.get(value, "")
+        pairs = any(pair >> 8 == value for pair in self._decode)
+        return text != "{end}" and not text.endswith(":}") and not (value and pairs)
+
     def decode(self, data: bytes) -> str:
         text = self._read(data)[0]
         return text.rstrip(" ") if self.fixed else text

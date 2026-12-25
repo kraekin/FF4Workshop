@@ -19,7 +19,7 @@ _SOURCES = (
     "mapProperties", "mapTilesets", "mapAnimationSets", "worldTilesets",
     "worldPaletteAssignments", "npcProperties", "npcGraphicsProperties", "playerPaletteNumbers",
     "monsterProperties", "monsterOwnGraphics", "monsterName", "monsterGraphicsProperties",
-    "monsterBossProperties",
+    "monsterBossProperties", "attackNames",
     "monsterBossMap", "monsterSize", "spellNames", "itemNames", "summonGraphicsMap",
     "summonPalettes", "battleBackgroundProperties", "battleBackgroundLayoutUpper",
     "battleBackgroundLayoutLower", "battleBackgroundOtherPalettes", "attackGraphicsProperties",
@@ -144,6 +144,7 @@ class PictureBook:
     def colour(self, colours: Colours, number: int) -> int:
         """A colour as the console has it."""
         at = colours.places[number]
+        at = colours.taken.get(number) if at is None else at
         return colours.fixed.get(number, 0) if at is None else self.store.colour(at) & _COLOUR_MASK
 
     def colour_values(self, colours: Colours) -> list[int]:

@@ -5,7 +5,7 @@ import random
 import pytest
 from midi_file import midi_file, note, tempo, track
 
-from ff4workshop.codecs.song import AGAIN, CHANNELS, INSTRUMENT, TEMPO, VOLUME, read_song
+from ff4workshop.codecs.song import AGAIN, CHANNELS, INSTRUMENT, LONGEST, TEMPO, VOLUME, read_song
 from ff4workshop.errors import DataError
 from ff4workshop.model.data_refs import SONG, DataRef
 from ff4workshop.services.labels import Labels
@@ -206,3 +206,54 @@ def test_round_trip_of_what_is_made(instruments):
         plan = Plan(plan.choices, grid, True, 3)
         song = arrange(midi, plan, instruments).song
         assert read_song(write_song(song)) == song
+
+
+def test_a_part_that_begins_where_the_song_repeats(instruments):
+    """Its first note needs its settings each time, not only at the start of the song."""
+    melody = [event for i in range(12) for event in note(i * 480, 400, 72)]
+    part = [*note(1920, 900, 60, 1, 127), *note(3840, 900, 60, 1, 10)]
+    midi = read_midi(midi_file(track(melody), track(part)))
+    result = arrange(midi, Plan((Choice(), Choice()), 12, True, 2), instruments)
+    changes = result.song.channels[1].changes
+    place = next(i for i, change in enumerate(changes) if change.code == AGAIN)
+    codes = [c.code for c in changes[place:] if c.at == 192]
+    assert changes[place].at == 192 and {INSTRUMENT, VOLUME} <= set(codes)
+
+
+@pytest.mark.parametrize(("at", "wanted"), [
+    (0, [(0, 60)]), (1, [(0, 60)]), (59, [(0, 60)]), (61, [(0, 120), (12, 60)]),
+])  # fmt: skip
+def test_a_tempo_just_after_the_start(instruments, at, wanted):
+    from ff4workshop.services.sound.changes import bpm
+
+    events = [event for i in range(16) for event in note(i * 480, 400, 60)]
+    midi = read_midi(midi_file(track([tempo(at, 60)]), track(events)))
+    result = arrange(midi, Plan((Choice(),)), instruments)
+    tempos = [c for c in result.song.channels[0].changes if c.code == TEMPO and c.at < 200]
+    assert [(c.at, bpm(c.values[2])) for c in dict.fromkeys(tempos)] == wanted
+
+
+@pytest.mark.parametrize("octaves", [0, 4])
+def test_notes_that_are_too_high(instruments, octaves):
+    """They are played in the highest octave that the sound chip can play."""
+    from ff4workshop.services.sound.commands import frequency
+
+    midi = read_midi(midi_file(track([e for i in range(12) for e in note(i * 480, 400, 100 + i)])))
+    result = arrange(midi, Plan((Choice(octaves=octaves),)), instruments)
+    notes = result.song.channels[0].notes
+    tuning = instruments.sample(1).tuning
+    assert [n.pitch % 12 for n in notes] == [(100 + i) % 12 for i in range(12)]
+    for one in notes:
+        low = frequency(one.pitch - 12, tuning)
+        assert frequency(one.pitch, tuning) == pytest.approx(2 * low, abs=4)
+        assert frequency(one.pitch, tuning) < 0x4000
+
+
+def test_too_many_measures(instruments, session):
+    events = [e for i in range(4200) for e in note(i * 1920, 1800, 60 + i % 4)]
+    result = arrange(read_midi(midi_file(track(events))), Plan((Choice(),)), instruments)
+    assert result.song.channels[0].length > LONGEST
+    assert "16,666 beats" in result.problem(session) and result.size
+    with pytest.raises(DataError):
+        result.put(instruments, Tune(session, DataRef(SONG, 5)))
+    assert not session.is_dirty

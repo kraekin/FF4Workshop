@@ -46,7 +46,8 @@ def pieces(length: int) -> tuple[int, ...]:
     if length in LENGTHS:
         return (length,)
     if length > 2 * LENGTHS[0]:
-        return (LENGTHS[0], *pieces(length - LENGTHS[0]))
+        many = (length - LENGTHS[0] - 1) // LENGTHS[0]
+        return (LENGTHS[0],) * many + pieces(length - many * LENGTHS[0])
     best: tuple[int, ...] = ()
     for one in LENGTHS:
         if (
@@ -65,22 +66,54 @@ def possible(length: int) -> bool:
 def pack_channel(channel: Channel, start: int) -> bytes:
     """The script of a channel. The start is where it will be in the sound chip."""
     before, after = _tokens(channel)
-    first = _shortest(before, start)
     if after is None:
-        return bytes((*first, END))
+        return bytes((*_shortest(before, start, False), END))
+    held = _goes_on(after)
+    if held and not any(_is_note_or_rest(token) for token in after):
+        return _held_for_ever(before, after, start)
+    first = _shortest(before, start, held)
     place = start + len(first)
-    return bytes((*first, *_shortest(after, place), JUMP, *place.to_bytes(2, "little")))
+    return bytes((*first, *_shortest(after, place, held), JUMP, *place.to_bytes(2, "little")))
 
 
-def _shortest(tokens: list[tuple], start: int) -> bytes:
+def _is_note_or_rest(token: tuple) -> bool:
+    return token[0] == _NOTE or (token[0] == _CODE and token[1] < HOLD)
+
+
+def _is_hold(token: tuple) -> bool:
+    return token[0] == _CODE and HOLD <= token[1] < COMMANDS
+
+
+def _goes_on(tokens: list[tuple]) -> bool:
+    """If a note from before goes on here. Commands can come before that."""
+    return next((_is_hold(t) for t in tokens if _is_hold(t) or _is_note_or_rest(t)), False)
+
+
+def _held_for_ever(before: list[tuple], after: list[tuple], start: int) -> bytes:
+    """A channel whose last note never ends.
+
+    At the start of a note the sound program looks for the next one, and it hangs if a jump
+    always leads to the same note again. The end of a loop leads it to the start of the loop
+    that it is in, so the note gets a loop of its own, and the search finds the note.
+    """
+    place = max(i for i, token in enumerate(before) if token[0] == _NOTE)
+    head = _shortest(before[:place], start, False)
+    writer = _Writer(start)
+    writer.write([(_BYTES, bytes((LOOP, 0))), *before[place:]])
+    writer.write([(_BYTES, bytes((LOOP, 0))), *after])
+    return bytes((*head, *writer.data, LOOP_END))
+
+
+def _shortest(tokens: list[tuple], start: int, held: bool) -> bytes:
     """Try notes that know their octave, and notes with every change of octave before them.
 
-    The second way is better for parts that go up or down each time they come again.
+    The second way is better for parts that go up or down each time they come again. If the
+    last note is held, it goes on after the tokens.
     """
     ways = []
     for one in (tokens, _with_octaves(tokens)) if len(tokens) < _LONG else (tokens,):
         writer = _Writer(start)
-        writer.write(_plan(one))
+        writer.write(_plan(one, held))
         ways.append(bytes(writer.data))
     return min(ways, key=len)
 
@@ -132,7 +165,7 @@ def _tokens(channel: Channel) -> tuple[list[tuple], list[tuple] | None]:
     if len(parts) == 1:
         return parts[0], None
     if channel.again == channel.length:
-        raise DataError("A channel cannot repeat nothing")
+        raise DataError("What a channel repeats would be too short")
     return parts[0], parts[1]
 
 
@@ -159,7 +192,7 @@ def _as_bytes(change: Change) -> bytes:
 # Which parts to repeat
 
 
-def _plan(tokens: list[tuple]) -> list:
+def _plan(tokens: list[tuple], held_after: bool = False) -> list:
     """The tokens as a tree: tokens, ("loop", times, part) and ("last", part, middle)."""
     numbers: dict[tuple, int] = {}
     row = tuple(numbers.setdefault(token, len(numbers)) for token in tokens)
@@ -167,16 +200,15 @@ def _plan(tokens: list[tuple]) -> list:
     costs = tuple(len(word[1]) if word[0] == _BYTES else 1 for word in words)
     # The program looks for the next note to know if this one goes on. It gets that wrong where
     # parts begin and end, so none of them can have a longer note across its borders.
-    holds = frozenset(
-        i for i, word in enumerate(words) if word[0] == _CODE and HOLD <= word[1] < COMMANDS
-    )
-    search, tree = _Search(costs, holds), []
+    holds = frozenset(i for i, word in enumerate(words) if _is_hold(word))
+    others = frozenset(i for i, word in enumerate(words) if _is_note_or_rest(word))
+    search, tree = _Search(costs, holds, others), []
     while row:
         # Looking through a very long row takes much longer than through its pieces.
-        end = _PIECE
-        while end < len(row) and row[end] in holds:
+        held, end = search.held(row, held_after), min(_PIECE, len(row))
+        while end < len(row) and held[end]:
             end += 1
-        tree += _named(search.best(row[:end], 0)[1], words)
+        tree += _named(search.best(row[:end], 0, held[end])[1], words)
         row = row[end:]
     return tree
 
@@ -196,19 +228,29 @@ def _named(tree: tuple, words: list[tuple]) -> list:
 class _Search:
     """Finds the shortest way to write a row of tokens."""
 
-    def __init__(self, costs: tuple[int, ...], holds: frozenset[int]) -> None:
-        self._costs, self._holds = costs, holds
+    def __init__(
+        self, costs: tuple[int, ...], holds: frozenset[int], others: frozenset[int]
+    ) -> None:
+        self._costs, self._holds, self._others = costs, holds, others
         self._known: dict[tuple, tuple[int, tuple]] = {}
         self.work = 0
 
-    def best(self, row: tuple[int, ...], depth: int) -> tuple[int, tuple]:
-        """The bytes it takes, and the tree."""
-        key = row, depth
+    def held(self, row: tuple[int, ...], after: bool) -> list[bool]:
+        """For each place and the end: if the next note or rest there is a longer note going on."""
+        result = [after] * (len(row) + 1)
+        for at in range(len(row) - 1, -1, -1):
+            token = row[at]
+            result[at] = token in self._holds or (token not in self._others and result[at + 1])
+        return result
+
+    def best(self, row: tuple[int, ...], depth: int, after: bool = False) -> tuple[int, tuple]:
+        """The bytes it takes, and the tree. After it, a note can go on."""
+        key = row, depth, after
         if key not in self._known:
-            self._known[key] = self._look(row, depth)
+            self._known[key] = self._look(row, depth, after)
         return self._known[key]
 
-    def _look(self, row: tuple[int, ...], depth: int) -> tuple[int, tuple]:
+    def _look(self, row: tuple[int, ...], depth: int, after: bool) -> tuple[int, tuple]:
         count, costs = len(row), self._costs
         plain = sum(costs[i] for i in row)
         if depth == _DEEPEST or plain <= _LOOP_COST + 1 or (depth and self.work > _MOST_WORK):
@@ -218,7 +260,7 @@ class _Search:
         # From the end to the start: the cheapest way to write the rest.
         cost = [0] * (count + 1)
         choice: list = [None] * count
-        held = [token in self._holds for token in row] + [False]
+        held = self.held(row, after)
         for at in range(count - 1, -1, -1):
             cost[at] = costs[row[at]] + cost[at + 1]
             if held[at]:

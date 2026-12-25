@@ -164,16 +164,14 @@ class MapPages:
                     if palette < last
                     else (None,) * 8
                 )
+        taken = {}
         for row, colour in _LIT.get(tileset, ()):
             at = row * size + colour
-            fixed[at] = self._stored(places[at])
+            taken[at] = places[at]
             notes[at] = _CHANGES
-        for at in fixed:
+        for at in (*fixed, *taken):
             places[at] = None
-        return Colours(name, tuple(places), fixed, notes, palette)
-
-    def _stored(self, at: int) -> int:
-        return int.from_bytes(self._session.rom.data[at : at + 2], "little")
+        return Colours(name, tuple(places), fixed, notes, palette, taken)
 
     def _world(self, world: int) -> Page:
         tools, form = self._tools, Form.WORLD
@@ -192,14 +190,14 @@ class MapPages:
                 cells[y * _ACROSS * 2 + x] = cell(data[tile + corner * TILE_COUNT])
         pieces = tuple(cell(i) for i in range(tools.count("worldGraphics", form, world)))
         places: list[int | None] = list(tools.places("worldPalettes", world, 64))
-        fixed, notes = {}, {}
+        fixed, notes, taken = {}, {}, {}
         if world in _TOWER_LIGHT:
             fixed[_TOWER_LIGHT[world]], notes[_TOWER_LIGHT[world]] = 0, _BLACK
         if world == 1:
             for i, at in enumerate(_LAVA):
-                fixed[at] = self._stored(tools.start("lavaColours") + i * 2)
+                taken[at] = tools.start("lavaColours") + i * 2
                 notes[at] = _CHANGES
-        for at in fixed:
+        for at in (*fixed, *taken):
             places[at] = None
         return Page(
             DataRef(WORLD_PICTURE, world), WORLDS[world], WORLD,
@@ -207,7 +205,7 @@ class MapPages:
                 View(IN_GAME, Picture(form, _ACROSS * 2, tuple(cells), 16, solid=True)),
                 View(PIECES, Picture(form, 16, pieces, 16, solid=True)),
             ),
-            (Colours(WORLDS[world], tuple(places), fixed, notes),),
+            (Colours(WORLDS[world], tuple(places), fixed, notes, taken=taken),),
         )  # fmt: skip
 
     def _moving(self, names: list[str], tilesets: list[Page]) -> list[Page]:

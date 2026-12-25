@@ -1,8 +1,11 @@
 """What is in the sound chip's memory while a song plays."""
 
+from collections.abc import Callable
+
 from ff4workshop.codecs.effects import START as EFFECTS_AT
 from ff4workshop.codecs.song import SONG_START
 from ff4workshop.errors import DataError
+from ff4workshop.model.entries import Entries
 from ff4workshop.project.session import Session
 from ff4workshop.rom.space import SAMPLE_COUNT
 
@@ -21,17 +24,30 @@ _LISTS = (
 
 def song_slots(session: Session, song: int) -> list[int]:
     """The number of the instrument in each of the 16 places of a song. 0 is none."""
-    data = session.entries("songSamples")[song]
+    return _slots_in(session.entries, song)
+
+
+def _slots_in(source: Callable[[str], Entries], song: int) -> list[int]:
+    data = source("songSamples")[song]
     return [int.from_bytes(data[at : at + 2], "little") for at in range(0, 2 * SLOTS, 2)]
+
+
+def used_room(source: Callable[[str], Entries], song: int) -> int:
+    """How much the instruments of a song need, in the project or in the original game."""
+    return sum(len(_sample_in(source, number)) for number in _slots_in(source, song) if number)
 
 
 def sample_data(session: Session, number: int) -> bytes:
     """An instrument as the sound chip has it. Their numbers begin at 1."""
+    return _sample_in(session.entries, number)
+
+
+def _sample_in(source: Callable[[str], Entries], number: int) -> bytes:
     place = number - 1
     if place < SAMPLE_COUNT:
-        data = session.entries("brrSamples")[place]
+        data = source("brrSamples")[place]
     else:
-        data = session.entries("moreSamples")[place - SAMPLE_COUNT]
+        data = source("moreSamples")[place - SAMPLE_COUNT]
     return data[2 : 2 + int.from_bytes(data[:2], "little")]
 
 

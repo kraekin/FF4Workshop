@@ -45,17 +45,17 @@ class Autosave(QObject):
         self._session = session
         self._timer.start()
 
-    def save(self) -> None:
-        """Keep the project as it is now, if it has changes that are not saved."""
+    def save(self) -> bool:
+        """Keep the project as it is now, if it has changes that are not saved. True if it is."""
         session = self._session
         if session is None:
-            return
+            return False
         if not session.is_dirty:
             self.clear()
-            return
+            return True
         now = session.edits(), session.expanded
         if now == self._written:
-            return
+            return True
         try:
             if self._file is None:
                 self._start()
@@ -64,8 +64,9 @@ class Autosave(QObject):
             if not self._failed:
                 self._tell(f"The project could not be saved automatically: {error.strerror}")
             self._failed = True
-            return
+            return False
         self._written, self._failed = now, False
+        return True
 
     def _start(self) -> None:
         folder().mkdir(parents=True, exist_ok=True)
@@ -91,8 +92,11 @@ class Autosave(QObject):
         self._session = None
 
 
-def offer(parent: QWidget, use: Callable[[Session], None]) -> bool:
-    """Ask about projects that were not saved. True if one of them is open now."""
+def offer(parent: QWidget, use: Callable[[Session], bool]) -> bool:
+    """Ask about projects that were not saved. True if one of them is open now.
+
+    The copy goes away once use says that the open project has another one.
+    """
     for one in content.leftovers(folder()):
         lock = _lock(one.file)
         if not lock.tryLock(0):
@@ -107,10 +111,10 @@ def offer(parent: QWidget, use: Callable[[Session], None]) -> bool:
                 except (WorkshopError, OSError) as error:
                     _failed(parent, error)
                     continue
-                use(session)
-            one.file.unlink(missing_ok=True)
-            if answer:
+                if use(session):
+                    one.file.unlink(missing_ok=True)
                 return True
+            one.file.unlink(missing_ok=True)
         finally:
             lock.unlock()
     return False

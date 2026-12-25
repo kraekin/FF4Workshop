@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from ff4workshop.model.scripts import HALF, LAST_SWITCH
+from ff4workshop.model.scripts import HALF, LAST_EVENT, LAST_SWITCH
 from ff4workshop.services.event_editing import EventEditor
 from ff4workshop.services.use import Use
 
@@ -42,8 +42,9 @@ class SwitchList:
             numbers = (i for i in range(1, 2 * HALF) if i != HALF)
             return [Row(i, self._people.npc_name(i), uses.of_character(i).any) for i in numbers]
         events = self.editor.events
-        more = [i for i in events.numbers if i >= HALF]
-        return [Row(i, events.name(i), uses.is_referenced(i)) for i in (*range(1, HALF - 1), *more)]
+        more = {i for i in range(HALF, LAST_EVENT + 1) if uses.is_referenced(i)}
+        numbers = sorted(more.union(events.numbers))
+        return [Row(i, events.name(i), uses.is_referenced(i)) for i in numbers]
 
     def groups(self, scope: str, number: int) -> tuple[Group, ...]:
         """Where one of them is used, in the order that explains it best."""

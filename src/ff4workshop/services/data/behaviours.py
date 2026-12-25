@@ -18,14 +18,11 @@ from ff4workshop.services.data.acts import Acts, choice
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.data.forms import CHOICE, Entry, Forms, Section
 from ff4workshop.services.data.monsters import COUNTERS, MONSTERS, TURN, Monsters
+from ff4workshop.services.data.script_cases import Attacks, Case, check
 from ff4workshop.services.data.script_lines import ScriptLines
-from ff4workshop.services.data.scripts import (
-    Case,
-    MonsterScripts,
-    check,
-)  # fmt: skip
+from ff4workshop.services.data.scripts import MonsterScripts
 from ff4workshop.services.data.when import When
-from ff4workshop.services.monster_numbers import is_new
+from ff4workshop.services.monster_numbers import is_new, monster_numbers
 
 _TITLES = {TURN: "What it does in its turn", COUNTERS: "What it does when it is attacked"}
 _MOON_TITLE = " (on the moon's maps)"
@@ -84,9 +81,12 @@ class Behaviours:
 
     def _like(self, forms: Forms, monster: int) -> Entry:
         def now() -> int:
-            number = self.monsters.script(monster, TURN)
-            others = [i for i in self.users()[number] if i != monster]
-            return others[0] if others else _OWN
+            turn, counters = (self.monsters.script(monster, what) for what in (TURN, COUNTERS))
+            same = (
+                other for other in self.users()[turn]
+                if other != monster and self.monsters.script(other, COUNTERS) == counters
+            )  # fmt: skip
+            return next(same, _OWN)
 
         def change(other: int) -> None:
             if other == now():
@@ -100,9 +100,9 @@ class Behaviours:
                     return
                 for what in (TURN, COUNTERS):
                     number = self.monsters.script(other, what)
-                    before = set() if number is None else self.scripts.needed(number)
+                    before = None if number is None else self.scripts.attacks(number)
                     self.monsters.set_script(monster, what, number)
-                    if number is not None:
+                    if before is not None:
                         self.scripts.fill(number, before)
                 self.scripts.tidy()
 
@@ -148,18 +148,26 @@ class Behaviours:
 
         A monster that needs its attacks in the other list too gets the same ones there.
         """
+        before = self.attacks(monsters)
+        yield
+        self.follow(before)
+
+    def attacks(self, monsters: Iterable[int]) -> dict[int, Attacks]:
+        """What the scripts of some monsters do, by their numbers."""
         scripts = {
             number for monster in monsters for what in (TURN, COUNTERS)
             if (number := self.monsters.script(monster, what)) is not None
         }  # fmt: skip
-        before = {number: self.scripts.needed(number) for number in scripts}
-        yield
-        moved = [number for number in before if self.scripts.needed(number) != before[number]]
+        return {number: self.scripts.attacks(number) for number in sorted(scripts)}
+
+    def follow(self, before: dict[int, Attacks]) -> None:
+        """Give scripts whose monsters are on other maps now what they did before."""
+        moved = [n for n in before if self.scripts.needed(n) != before[n].steps.keys()]
         for number in moved:
             self.scripts.fill(number, before[number])
         if moved:
             self.scripts.tidy()
-            self._take_back()
+            self.take_back()
 
     # Cases
 
@@ -214,16 +222,45 @@ class Behaviours:
 
     def restore(self, monster: int) -> None:
         self._restore(monster)
-        self._take_back()
+        self.take_back()
 
-    def _take_back(self) -> None:
+    def take_back(self) -> None:
         """Give monsters that do the same as in the original game their old numbers.
 
-        They may have a copy, because those numbers were taken for a while.
+        They may have a copy, because those numbers were taken for a while. One that goes back
+        can make room for another one, so this looks again until nothing changes any more.
         """
-        for other in range(MONSTERS):
-            if self._is_copy(other) and not self.differs(other):
-                self._restore(other)
+        left = MONSTERS + 1
+        while 0 < (count := self._put_copies_back()) < left:
+            left = count
+        if self.scripts.is_changed() and self._all_as_before():
+            self._put_all_back()
+
+    def _all_as_before(self) -> bool:
+        """Whether all monsters do what they did in the original game, on the same maps."""
+        return len(monster_numbers(self.session)) == MONSTERS and all(
+            self.places.lists(monster) <= self.places.first_lists(monster)
+            and not self.differs(monster)
+            for monster in range(MONSTERS)
+        )
+
+    def _put_all_back(self) -> None:
+        """Two scripts can have each other's numbers, and then neither can go back alone."""
+        for monster in range(MONSTERS):
+            for what in (TURN, COUNTERS):
+                home = self.monsters.script(monster, what, original=True)
+                if self.monsters.script(monster, what) != home:
+                    self.monsters.set_script(monster, what, home)
+        self.scripts.put_back()
+
+    def _put_copies_back(self) -> int:
+        """Try it once with each monster that only has other numbers than in the original game."""
+        found = 0
+        for monster in range(MONSTERS):
+            if self._is_copy(monster) and not self.differs(monster):
+                self._restore(monster)
+                found += 1
+        return found
 
     def _is_copy(self, monster: int) -> bool:
         """Whether a monster has other numbers than in the original game."""
@@ -247,12 +284,17 @@ class Behaviours:
                     self.monsters.set_script(monster, what, None)
                 continue
             others = [user for user in self.users().get(home, ()) if user != monster]
-            same = all(self.scripts.is_original(home, home, moon) for moon in lists)
-            if not others or same:
+            changed = {moon for moon in lists | self.scripts.needed(home)
+                       if not self.scripts.is_original(home, home, moon)}  # fmt: skip
+            if others and changed:
+                if not changed & lists:
+                    # The others have something else in the list that this one does not need.
+                    self.monsters.set_script(monster, what, home)
+                    continue
+                number = self.own(monster, what)
+            else:
                 self.monsters.set_script(monster, what, home)
                 number = home
-            else:
-                number = self.own(monster, what)
             if self.scripts.has_other_numbers(number) or not all(
                 self.scripts.is_original(number, home, moon) for moon in lists
             ):

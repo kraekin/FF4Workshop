@@ -13,6 +13,7 @@ from ff4workshop.codecs import song as codes
 from ff4workshop.codecs.song import (
     CHANNELS,
     INSTRUMENT,
+    LONGEST,
     PAN,
     QUARTER,
     SONG_ROOM,
@@ -29,6 +30,7 @@ from ff4workshop.codecs.song import (
 from ff4workshop.project.session import Session
 from ff4workshop.rom.space import SAMPLE_COUNT
 from ff4workshop.services.sound.changes import BPM
+from ff4workshop.services.sound.commands import highest_note
 from ff4workshop.services.sound.instruments import MIDDLE_A, Instruments, Sample, speed_of
 from ff4workshop.services.sound.memory import (
     EFFECT_ROOM,
@@ -112,6 +114,8 @@ class Result:
         """Why the game cannot have it, or nothing."""
         if not self.total:
             return "There are no notes in what you chose."
+        if any(channel.length > LONGEST for channel in self.song.channels if channel):
+            return f"The song is too long. It can have {LONGEST // QUARTER:,} beats at most."
         if self.size > SONG_ROOM:
             return (
                 "The song is too long. Use fewer measures or parts, a coarser rhythm, "
@@ -210,6 +214,7 @@ def arrange(midi: Midi, plan: Plan, instruments: Instruments) -> Result:
         shift = 0 if part.is_drums else (
             12 * choice.octaves - octave_of(instruments, choice.instrument)
         )  # fmt: skip
+        highest = highest_note(instruments.sample(choice.instrument).tuning)
         notes = []
         for one in part.notes:
             at = tick(one.at)
@@ -220,6 +225,8 @@ def arrange(midi: Midi, plan: Plan, instruments: Instruments) -> Result:
             pitch = MIDDLE_A if part.is_drums else one.key + shift
             while pitch < 0:
                 pitch += 12
+            while pitch > highest and not part.is_drums:
+                pitch -= 12
             note = Note(at - begin, min(length, end - at), pitch)
             notes.append((note, number, _volume(part, one, plan), pan_at(part, one.at) * 2))
         total += len(notes)
@@ -315,7 +322,8 @@ def _channel(
             # The channel comes back here with the settings from its end.
             now.clear()
             fresh = True
-        at = note.at if place else 0
+        # What is set at the very start is not set again when the channel repeats.
+        at = note.at if place else again if again and note.at >= again else 0
         curve, fade = _SHAPES.get(number, _PLAIN)
         put(at, INSTRUMENT, OWN_SAMPLE + slots.index(number))
         put(at, codes.CURVE, curve)
@@ -355,7 +363,7 @@ def _tempos(midi: Midi, begin: float, scale: float, length: int) -> list[tuple[i
     result = [(0, _tempo([tempo for at, tempo in tempos if at <= begin][-1]))]
     for at, tempo in tempos:
         place = round((at - begin) * scale / 12) * 12
-        if 0 < place < length and at > begin and _tempo(tempo) != result[-1][1]:
+        if 0 <= place < length and at > begin and _tempo(tempo) != result[-1][1]:
             if place == result[-1][0]:
                 result.pop()
             result.append((place, _tempo(tempo)))

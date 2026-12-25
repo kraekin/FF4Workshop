@@ -15,14 +15,18 @@ _TRIES = 200
 
 def put_notes(channel: Channel, old: Collection[Note], new: Iterable[Note]) -> Channel:
     """Replace some notes. A channel plays one note at a time, so a new one cuts others off."""
-    repeats = channel.again is not None
+    again = channel.again
+    # It cannot go back to the middle of a note, except in the few songs that have this.
+    line = again if again and not any(n.at < again < n.end for n in old) else None
     notes = [note for note in channel.notes if note not in old]
     for one in sorted(new):
         if not 0 <= one.pitch < 128 or one.at < 0:
             raise DataError("The note is outside the range of the game")
-        if repeats:
+        if again is not None:
             # The end of a channel that repeats stays where it is.
             one = replace(one, length=min(one.length, channel.length - one.at))
+        if line is not None and one.at < line < one.end:
+            one = replace(one, length=line - one.at)
         if one.length < SHORTEST:
             continue
         cut = [replace(n, length=one.at - n.at) if n.at < one.at < n.end else n for n in notes]
@@ -89,6 +93,22 @@ def set_again(channel: Channel, at: int | None) -> Channel:
         place = sum(one.at < at or one.at == 0 for one in changes)
         changes.insert(place, Change(at, AGAIN))
     return settle(replace(channel, changes=tuple(changes)))
+
+
+def move_again(channel: Channel, at: int) -> Channel:
+    """Let a channel repeat from another time, or from the next one there is in that direction."""
+    new = set_again(channel, at)
+    if new.again == channel.again and at > channel.again:
+        note = next((n for n in channel.notes if n.at < at < n.end), None)
+        if note and note.end <= channel.length - SHORTEST:
+            return set_again(channel, note.end)
+    return new
+
+
+def latest_again(channel: Channel) -> int:
+    """The last time that a channel can repeat from."""
+    last = channel.length - SHORTEST
+    return next((n.at for n in channel.notes if n.at < last < n.end), last)
 
 
 def settle(channel: Channel) -> Channel:

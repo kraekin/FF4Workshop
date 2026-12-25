@@ -187,7 +187,8 @@ class BlockEditor(QWidget):
     def show_sheet(self, sheet: QImage) -> None:
         """The graphics that the blocks are cut from, 128 by 64 pixels in their colours."""
         self._sheet = sheet.copy()
-        last = QRect(sheet.width() - _BLOCK, sheet.height() - _BLOCK, _BLOCK, _BLOCK)
+        # Some graphics have fewer blocks, and all of those can be seen.
+        last = QRect(BLANK % _COLUMNS * _BLOCK, BLANK // _COLUMNS * _BLOCK, _BLOCK, _BLOCK)
         painter = QPainter(self._sheet)
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
         painter.fillRect(last, QColor(0, 0, 0, 0))

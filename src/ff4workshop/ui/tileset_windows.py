@@ -30,10 +30,14 @@ class TilesetWindows:
             self.dialog.load(self._view.scene)
 
     def map_changed(self) -> None:
-        """A window for field maps cannot show a world map, or the other way round."""
+        """Go on with the tileset of the new map.
+
+        A window for field maps cannot show a world map, or the other way round.
+        """
         world = self._view.scene.map.world is not None
         if self.dialog and isinstance(self.dialog, WorldTilesetDialog) != world:
             self.close()
+        self.refresh()
 
     def close(self) -> None:
         if self.dialog:

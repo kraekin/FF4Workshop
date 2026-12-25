@@ -233,7 +233,15 @@ class StepForm(QWidget):
             spin.setSuffix(field.suffix)
             if whole:
                 spin.setGroupSeparatorShown(True)
-            spin.valueChanged.connect(lambda value: self._put(place, round(value / field.scale)))
+
+            def put(value: float) -> None:
+                # Not every amount is possible. The field shows the nearest one then.
+                amount = round(value / field.scale)
+                with QSignalBlocker(spin):
+                    spin.setValue(amount * step)
+                self._put(place, amount)
+
+            spin.valueChanged.connect(put)
             return spin
         if isinstance(field, Marks):
             return self._marks(place, field)

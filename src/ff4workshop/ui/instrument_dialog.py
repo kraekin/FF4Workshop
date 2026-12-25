@@ -46,6 +46,7 @@ class InstrumentDialog(QDialog):
         self._session, self._recording = session, recording
         self._worker: Worker | None = None
         self._made: tuple[Plan, Sample] | None = None
+        self._closed = False
         self.sample: Sample | None = None
         self.wave = WaveView()
         self.name = QLineEdit(name)
@@ -217,11 +218,15 @@ class InstrumentDialog(QDialog):
             return
 
         def done(sample: Sample) -> None:
+            if self._closed:
+                return
             self._made = plan, sample
             finish()
             then(sample)
 
         def failed(error: str) -> None:
+            if self._closed:
+                return
             finish()
             self.problem.setText(error.splitlines()[0] + ".")
             self.problem.show()
@@ -251,5 +256,6 @@ class InstrumentDialog(QDialog):
         self._make(done)
 
     def done(self, result: int) -> None:
+        self._closed = True
         listener().stop(self)
         super().done(result)

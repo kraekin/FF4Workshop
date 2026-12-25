@@ -83,6 +83,11 @@ class EventTools(OpenScript):
 
         def work(event: int) -> Sequence[Spot]:
             self.editor.delete(event, spots)
+            if len(above) == 3:
+                part, block, _ = above
+                left = self.editor.events.script(event).parts[part][block].commands
+                # What is alone now has no place inside of a group any more.
+                return (above if len(left) > 1 else above[:2],)
             return (above,) if above else ()
 
         self._change_event("Delete step", work)

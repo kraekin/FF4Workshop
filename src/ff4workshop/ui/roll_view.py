@@ -51,6 +51,7 @@ class RollView(QAbstractScrollArea):
         if new:
             self.horizontalScrollBar().setValue(0)
             self.show_notes()
+            self.cursor_moved.emit(state.cursor)
         self.viewport().update()
 
     def set_active(self, number: int) -> None:
