@@ -22,6 +22,7 @@ from ff4workshop.ui.tile_head import TileHead
 
 class TileForm(QScrollArea):
     change_look = Signal(int)
+    draw = Signal(int)
 
     def __init__(self, apply: Apply) -> None:
         super().__init__()
@@ -36,6 +37,7 @@ class TileForm(QScrollArea):
         layout = set_margins(QVBoxLayout(body), L, M)
         self.head = TileHead()
         self.head.change_look.connect(lambda: self.change_look.emit(self.tile))
+        self.head.draw.connect(lambda: self.draw.emit(self.tile))
         layout.addWidget(self.head)
         self.boxes: dict[int, QCheckBox] = {}
         for title, group in (("Walking", WALKING), ("What it does", EFFECTS)):

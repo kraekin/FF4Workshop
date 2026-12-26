@@ -20,9 +20,10 @@ from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.pictures.drawing import Drawing
 from ff4workshop.services.pictures.exchange import Image, Result, import_image
 from ff4workshop.services.pictures.pages import Page, some_names
+from ff4workshop.services.pictures.parts import Part
 from ff4workshop.ui.kit import XL, L, M, mark, set_margins
 from ff4workshop.ui.map_picture import indexed_image
-from ff4workshop.ui.pixel_canvas import picture_colours
+from ff4workshop.ui.pixel_paint import picture_colours
 
 _PREVIEW = 512
 
@@ -43,6 +44,10 @@ def read_image(path: Path) -> Image:
     loaded = QImage(str(path))
     if loaded.isNull():
         raise WorkshopError(f"{path.name} is not an image this program can read")
+    return to_image(loaded)
+
+
+def to_image(loaded: QImage) -> Image:
     numbers, table = b"", ()
     if loaded.format() == QImage.Format.Format_Indexed8:
         colours = loaded.colorTable()
@@ -98,10 +103,13 @@ class ImportDialog(QDialog):
     """Shows what an image will look like in the game."""
 
     def __init__(
-        self, book: PictureBook, page: Page, view: int, which: int, image: Image, parent: QWidget
-    ) -> None:
+        self, book: PictureBook, page: Page, view: int, which: int, image: Image,
+        parent: QWidget, part: Part | None = None,
+    ) -> None:  # fmt: skip
+        """With a part, the image is only for that pose or tile."""
         super().__init__(parent)
-        self.setWindowTitle("Import PNG")
+        self.setWindowTitle("Import an image")
+        self._part = part
         self._book, self._page, self._view, self._image = book, page, view, image
         self.colours = page.colours[which]
         self._values = book.colour_values(self.colours)
@@ -138,7 +146,7 @@ class ImportDialog(QDialog):
         self._show()
 
     def _try(self, adapt: bool) -> Result:
-        drawing = self._book.drawing(self._page, self._view)
+        drawing = self._book.drawing(self._page, self._view, self._part)
         return import_image(drawing, self.colours, self._values, self._image, adapt=adapt)
 
     def _show(self) -> None:
@@ -148,7 +156,7 @@ class ImportDialog(QDialog):
         picture = result.drawing.picture
         table = picture_colours(values)
         shown = indexed_image(bytes(result.drawing.pixels), picture.width, picture.height, table)
-        zoom = max(1, min(_PREVIEW // picture.width, _PREVIEW // 2 // picture.height, 6))
+        zoom = max(1, min(_PREVIEW // picture.width, _PREVIEW // 2 // picture.height, 12))
         back = QPixmap(shown.size() * zoom)
         back.fill(qRgb(43, 45, 49))
         self.preview.setPixmap(_drawn_on(back, shown))

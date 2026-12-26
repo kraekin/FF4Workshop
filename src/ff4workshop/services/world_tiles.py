@@ -19,6 +19,10 @@ _ROWS_FIRST = (128, 224)
 """The first of four graphics whose rows move, on the overworld and underground."""
 _COLUMNS_FIRST = 122
 """The first of four graphics whose columns move, on the overworld."""
+MOVING_GRAPHICS = (
+    (*range(128, 132), *range(_COLUMNS_FIRST, _COLUMNS_FIRST + 4)), tuple(range(224, 228)), (),
+)  # fmt: skip
+"""All graphics that move, for each world."""
 _CYCLE = 512
 """After this many refreshes, all water is back where it began."""
 _LAVA_AT = 18
@@ -116,10 +120,9 @@ class _Motion:
         first = _ROWS_FIRST[world]
         self._first = first
         self._still = (b"".join(pixels[first : first + 4]),)
-        self.graphics = list(range(first, first + 4))
+        self.graphics = MOVING_GRAPHICS[world]
         if world == 0:
             self._still += (b"".join(pixels[_COLUMNS_FIRST : _COLUMNS_FIRST + 4]),)
-            self.graphics += range(_COLUMNS_FIRST, _COLUMNS_FIRST + 4)
         self._row_order = [entry[0] for entry in _all(session, "worldWaterRows")]
         self._column_order = [entry[0] for entry in _all(session, "worldWaterColumns")]
         self._now = [bytearray(part) for part in self._still]

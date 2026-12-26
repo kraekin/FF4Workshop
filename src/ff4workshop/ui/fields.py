@@ -1,7 +1,7 @@
 """Small input fields that several forms share."""
 
 from PySide6.QtCore import QSignalBlocker, QSize, Qt
-from PySide6.QtGui import QPainter, QPaintEvent
+from PySide6.QtGui import QIcon, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
@@ -57,6 +57,13 @@ class SearchCombo(QComboBox):
                 self.clear()
                 for place, name in enumerate(names):
                     self.addItem(name, values[place])
+
+    def set_icons(self, icons: dict[int, QIcon], size: QSize) -> None:
+        """Pictures in front of the names, by their places in the list."""
+        self.setIconSize(size)
+        for place, icon in icons.items():
+            self.setItemIcon(place, icon)
+        self.lineEdit().setCursorPosition(0)
 
     def show_value(self, value: object) -> None:
         with QSignalBlocker(self):

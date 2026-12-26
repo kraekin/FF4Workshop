@@ -72,7 +72,6 @@ class MapCanvas(ZoomArea):
         self._show_walking = False
         self.vehicle = Vehicle.FOOT
         """Whose way the walking colours show on a world map."""
-        self._drag: tuple[QPoint, QPoint] | None = None
         self._timer = QTimer(self, interval=_TICK_MS)
         self._timer.timeout.connect(self._tick)
 
@@ -234,9 +233,7 @@ class MapCanvas(ZoomArea):
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         point = event.position().toPoint()
         if event.button() == Qt.MouseButton.MiddleButton:
-            bars = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
-            self._drag = (point, bars)
-            self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+            self.take_hold(point)
         elif event.button() == Qt.MouseButton.LeftButton:
             if cell := self.cell_at(point):
                 self._pressed = cell
@@ -246,10 +243,7 @@ class MapCanvas(ZoomArea):
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         point = event.position().toPoint()
-        if self._drag:
-            start, bars = self._drag
-            self.horizontalScrollBar().setValue(bars.x() + start.x() - point.x())
-            self.verticalScrollBar().setValue(bars.y() + start.y() - point.y())
+        self.pull(point)
         cell = self.cell_at(point)
         if self._pressed and event.buttons() & Qt.MouseButton.LeftButton:
             near = self.cell_near(point)
@@ -267,7 +261,7 @@ class MapCanvas(ZoomArea):
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.MiddleButton:
-            self._drag = None
+            self.let_go()
             self.viewport().unsetCursor()
         elif event.button() == Qt.MouseButton.LeftButton and self._pressed:
             self._pressed = None

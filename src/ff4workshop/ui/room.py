@@ -42,8 +42,8 @@ class RoomButton(QToolButton):
         self.setText(
             f"{full.name}: {left_over(full)}" if full else f"Room for maps: {maps.free:,} bytes"
         )
-        warning = self.style().standardIcon(QStyle.StandardPixmap.SP_MessageBoxWarning)
-        self.setIcon(warning if full else QIcon())
+        warning = QStyle.StandardPixmap.SP_MessageBoxWarning
+        self.setIcon(self.style().standardIcon(warning) if full else QIcon())
         styles = Qt.ToolButtonStyle
         self.setToolButtonStyle(
             styles.ToolButtonTextBesideIcon if full else styles.ToolButtonTextOnly

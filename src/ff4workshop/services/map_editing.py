@@ -14,6 +14,7 @@ from ff4workshop.model.maps import FIRST_WORLD_MAP, world_of
 from ff4workshop.services.export import room_for
 from ff4workshop.services.maps import WORLD_GRAPHICS, WORLD_LAYOUTS, Maps
 from ff4workshop.services.painting import LAYER1, LAYER2, Layers
+from ff4workshop.services.pictures.tile_pieces import TilePieces
 from ff4workshop.services.tiles import TILE_COUNT
 from ff4workshop.services.world_editing import WorldEditor
 
@@ -38,6 +39,7 @@ class MapEditor:
         self._maps = maps
         self._session = maps.session
         self.worlds = WorldEditor(maps)
+        self.pieces = TilePieces(maps.session)
         self._read_from: tuple[Entries, ...] = ()
         self._uses: dict[tuple[str, int], list[Use]] = {}
         self._tilesets: dict[int, list[int]] = {}

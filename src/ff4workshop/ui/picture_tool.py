@@ -35,13 +35,15 @@ class PictureTool(QObject):
         view.edited.connect(self.refresh)
         data.edited.connect(self.refresh)
         data.picture_wanted.connect(self.open)
+        view.picture_wanted.connect(self.open_part)
 
     @property
     def is_open(self) -> bool:
         return self.window is not None and self.window.isVisible()
 
     def open(self, ref: DataRef | None = None, group: str | None = None) -> None:
-        if self.window is None:
+        new = self.window is None
+        if new:
             view = self._view
             book = PictureBook(view.maps, Catalog(view.maps.session, view.maps.labels))
             keys = view.script_place.shortcuts
@@ -56,8 +58,15 @@ class PictureTool(QObject):
             self.window.show_one(ref, self._colours_here(ref))
         elif group is not None:
             self.window.pictures.show_group(group)
+        if new:
+            self.window.start_here()
         self.window.raise_()
         self.window.activateWindow()
+
+    def open_part(self, ref: DataRef, view: str, part: str) -> None:
+        """Open one tile, or one piece of a tileset."""
+        self.open(ref)
+        self.window.show_one(ref, self._colours_here(ref), view, part)
 
     def open_in(self, ref: DataRef, colours: int) -> None:
         """Open a picture in some of its colours."""

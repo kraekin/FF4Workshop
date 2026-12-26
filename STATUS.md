@@ -1,6 +1,6 @@
 # Status
 
-**Now:** M1 to M16 are done, and every check of every sheet passes in the game.
+**Now:** M1 to M16 and M18 are done. The checks of M18 wait for the user, all others pass in the game.
 **Next:** M17, the first release, when the user says so.
 **Version:** 0.1.0, in development. The first release is 1.0, in M17.
 
@@ -21,6 +21,7 @@
 | M14 Battle animations | Done, all 10 checks pass in the game |
 | M15 Music and sound | Done, all 10 checks pass in the game |
 | M16 Gaps and new enemies | Done, all 10 checks pass in the game |
+| M18 Better graphics editing | Done, 12 checks to test |
 
-**Waiting on the user:** the word to start M17.
+**Waiting on the user:** testing the M18 sheet, then the word to start M17.
 **Known problems:** the conditions of trigger scripts 45 and 47 can be seen but not edited.

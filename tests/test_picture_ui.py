@@ -22,7 +22,7 @@ from ff4workshop.model.data_refs import (
 from ff4workshop.model.maps import Npc
 from ff4workshop.ui.formation_view import MonsterView
 from ff4workshop.ui.picture_files import ImportDialog, read_image, write_png
-from ff4workshop.ui.pixel_canvas import FILL, PICK, line
+from ff4workshop.ui.pixel_tools import Tool
 
 LEFT, RIGHT = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
 IMP = DataRef(MONSTER_PICTURE, 0)
@@ -47,10 +47,10 @@ def drag(canvas, start, end):
 @pytest.mark.parametrize("part", range(4))
 def test_every_page_opens(window, part):  # noqa: F811
     pictures = shown(window, IMP)
-    for ref in list(pictures._book.pages)[part::4]:
+    for ref in list(pictures.book.pages)[part::4]:
         pictures.show_one(ref)
         assert pictures.ref == ref
-        assert pictures.colours.number < len(pictures._palette.places)
+        assert pictures.colours.number < len(pictures.colouring.palette.places)
         assert pictures.canvas.drawing is None or pictures.canvas.isVisible()
     assert not window.session.is_dirty
 
@@ -63,57 +63,55 @@ def test_one_stroke_is_one_step(window):  # noqa: F811
     drag(canvas, (1, 1), (6, 1))
     assert [canvas.drawing.colour_at(x, 1) for x in range(1, 7)] == [5] * 6
     assert session.undo_name == "Draw"
-    assert pictures.restore.isEnabled()
+    assert pictures.acts.restore.isEnabled()
     window.undo.trigger()
     assert bytes(canvas.drawing.pixels) == before
-    assert session.undo_name is None and not pictures.restore.isEnabled()
+    assert session.undo_name is None and not pictures.acts.restore.isEnabled()
     window.redo.trigger()
     assert canvas.drawing.colour_at(3, 1) == 5
 
 
-def test_a_fast_stroke_has_no_gaps():
-    assert line((0, 0), (3, 0)) == [(0, 0), (1, 0), (2, 0), (3, 0)]
-    assert len(line((0, 0), (5, -9))) == 10
-    assert line((2, 2), (2, 2))[0] == (2, 2)
-
-
 def test_picking_and_filling(window):  # noqa: F811
     pictures = shown(window, IMP)
-    canvas = pictures.canvas
+    canvas, tools = pictures.canvas, pictures.tools
     at = next((x, y) for y in range(32) for x in range(32) if canvas.drawing.colour_at(x, y) == 4)
     click(canvas, at, RIGHT)
-    assert canvas.colour == pictures.colours.number == 4
+    assert tools.colour == pictures.colours.number == 4
     area = canvas.drawing.area(0, 0)
-    pictures.tools.actions()[1].trigger()
-    assert canvas.tool == FILL
+    pictures.column.actions_[Tool.FILL].trigger()
+    assert tools.tool is Tool.FILL
     click(canvas, (0, 0))
     assert all(canvas.drawing.colour_at(*place) == 4 for place in area)
-    pictures.tools.actions()[2].trigger()
-    assert canvas.tool == PICK
     window.undo.trigger()
+    pictures.column.actions_[Tool.PICK].trigger()
     click(canvas, (0, 0))
-    assert canvas.colour == 0
+    assert tools.colour == 0 and tools.tool is Tool.FILL
 
 
-def test_the_row_of_colours_follows_the_mouse(window):  # noqa: F811
+def test_the_chosen_colour_stays_until_it_is_used(window):  # noqa: F811
     pictures = shown(window, DataRef(TILE_PICTURE, 4))
     canvas = pictures.canvas
-    places = {canvas.drawing.row_at(x, 100): (x, 100) for x in range(0, 256, 8)}
+    places = {canvas.drawing.row_at(x, 100): (x, 100) for x in range(0, 128, 8)}
     assert len(places) > 1
+    pictures.colouring.pick(3)
     for row, at in places.items():
         canvas.hovered.emit(at)
-        assert pictures.colours.number == row * 8 + canvas.colour
+        assert pictures.colours.number == 3
+        assert pictures.colours.swatches._marked == row
+    row, at = max(places.items())
+    click(canvas, at)
+    assert pictures.colours.number == row * 8 + 3 and canvas.drawing.colour_at(*at) == 3
 
 
 def test_mixing_a_colour_is_one_step(window):  # noqa: F811
     pictures = shown(window, IMP)
     session, panel = window.session, pictures.colours
-    pictures._pick_number(2)
-    panel.sliders[0].setValue(3)
-    panel.sliders[0].setValue(9)
-    panel.spins[2].setValue(20)
-    assert pictures._book.colour(pictures._palette, 2) & 31 == 9
-    assert pictures._book.colour(pictures._palette, 2) >> 10 == 20
+    pictures.colouring.pick(2)
+    panel.mixer.spins[0].setValue(3)
+    panel.mixer.spins[0].setValue(9)
+    panel.mixer.spins[2].setValue(20)
+    assert pictures.book.colour(pictures.colouring.palette, 2) & 31 == 9
+    assert pictures.book.colour(pictures.colouring.palette, 2) >> 10 == 20
     assert panel.restore.isEnabled()
     panel.restore.click()
     assert session.undo_name == "Restore colours"
@@ -124,18 +122,18 @@ def test_mixing_a_colour_is_one_step(window):  # noqa: F811
 
 def test_a_colour_of_the_program_is_locked(window):  # noqa: F811
     pictures = shown(window, DataRef(SCREEN_PICTURE, 0))
-    pictures._pick_number(1)
-    assert not pictures.colours.sliders[0].isEnabled()
+    pictures.colouring.pick(1)
+    assert not pictures.colours.mixer.spins[0].isEnabled()
     assert "Custom" in pictures.colours.note.text()
-    pictures._pick_number(3)
-    assert pictures.colours.sliders[0].isEnabled()
+    pictures.colouring.pick(3)
+    assert pictures.colours.mixer.spins[0].isEnabled()
 
 
 def test_lights_have_colours_only(window):  # noqa: F811
     pictures = shown(window, DataRef(LIGHTS, 0))
-    assert not pictures.canvas.isVisible() and not pictures.export.isVisible()
-    assert pictures.colours.sliders[0].isEnabled()
-    pictures.colours.sliders[0].setValue(31)
+    assert not pictures.canvas.isVisible() and not pictures.top.file.isVisible()
+    assert pictures.colours.mixer.spins[0].isEnabled()
+    pictures.colours.mixer.spins[0].setValue(31)
     assert window.session.changed_tables() == ["towerBlueLight"]
 
 
@@ -145,9 +143,9 @@ def test_the_map_follows(window):  # noqa: F811
     before = view.scene.tiles.colours(0)
     window.pictures.open(DataRef(TILE_PICTURE, view.scene.map.graphics))
     pictures = window.pictures.window
-    assert pictures._palette.number == view.scene.map.palette
-    pictures._pick_number(9)
-    pictures.colours.sliders[0].setValue(31)
+    assert pictures.colouring.palette.number == view.scene.map.palette
+    pictures.colouring.pick(9)
+    pictures.colours.mixer.spins[0].setValue(31)
     QTest.qWait(300)
     assert view.scene.tiles.colours(0) != before
     window.undo.trigger()
@@ -165,8 +163,8 @@ def test_other_windows_follow(window):  # noqa: F811
     data.picture.click()
     pictures = window.pictures.window
     assert pictures.ref == IMP
-    pictures._pick_number(5)
-    pictures.colours.sliders[0].setValue(31)
+    pictures.colouring.pick(5)
+    pictures.colours.mixer.spins[0].setValue(31)
     QTest.qWait(300)
     assert look() != before
     assert pictures.go.text() == "Show the monster"
@@ -193,7 +191,7 @@ def test_a_character_opens_in_its_own_colours(window):  # noqa: F811
         window.pictures.open(DataRef(SPRITE_PICTURE, npc.sprite))
         pictures = window.pictures.window
         first = (npc.palette + 4) * 16 + 1
-        values = pictures._book.colour_values(pictures._palette)[1:]
+        values = pictures.book.colour_values(pictures.colouring.palette)[1:]
         assert list(map(to_rgb, values)) == window.view.scene.sprite_colours[first : first + 7]
 
 
@@ -201,13 +199,13 @@ def test_the_list(window):  # noqa: F811
     pictures = shown(window, IMP)
     part = pictures.pictures
     assert part.group.currentText() == "Monsters"
-    pictures.colours.sliders[1].setValue(30)
+    pictures.colours.mixer.spins[1].setValue(30)
     part.group.setCurrentText("Changed")
     part.fill()
     names = [part.list.item(i).text() for i in range(part.list.count())]
     assert "Imp" in names and len(names) < 5
     part.search.setText("nothing like this")
-    assert pictures.ref is None and not pictures.export.isEnabled()
+    assert pictures.ref is None and not pictures.canvas.isEnabled()
     part.search.clear()
     assert pictures.ref is not None
     window.pictures.open(group="Portraits")
@@ -219,18 +217,20 @@ def test_the_list(window):  # noqa: F811
 
 def test_a_png_comes_back_unchanged(window, tmp_path):  # noqa: F811
     pictures = shown(window, IMP)
-    for ref in list(pictures._book.pages)[::23]:
+    for ref in list(pictures.book.pages)[::23]:
         pictures.show_one(ref)
         page = pictures.page
         for view in range(len(page.views)):
             path = tmp_path / "picture.png"
-            values = pictures._book.colour_values(pictures._palette)
-            write_png(path, pictures._book.drawing(page, view), values)
+            values = pictures.book.colour_values(pictures.colouring.palette)
+            write_png(path, pictures.book.drawing(page, view), values)
             image = read_image(path)
             assert image.numbers
             for numbers in (image.numbers, b""):
                 again = type(image)(image.width, image.height, image.rgba, numbers, image.table)
-                dialog = ImportDialog(pictures._book, page, view, pictures._which, again, pictures)
+                dialog = ImportDialog(
+                    pictures.book, page, view, pictures.colouring.which, again, pictures
+                )
                 assert dialog.result_.is_empty, (ref, view, bool(numbers))
                 assert not dialog.ok.isEnabled()
                 dialog.deleteLater()
@@ -238,7 +238,7 @@ def test_a_png_comes_back_unchanged(window, tmp_path):  # noqa: F811
 
 def test_import_with_new_colours(window, tmp_path):  # noqa: F811
     pictures = shown(window, IMP)
-    book, page = pictures._book, pictures.page
+    book, page = pictures.book, pictures.page
     image = QImage(32, 32, QImage.Format.Format_ARGB32)
     image.fill(qRgba(0, 0, 0, 0))
     for x in range(8):
@@ -256,7 +256,7 @@ def test_import_with_new_colours(window, tmp_path):  # noqa: F811
     assert window.session.undo_name == "Import a picture"
     assert pictures.canvas.drawing.colour_at(20, 20) == 0
     colour = pictures.canvas.drawing.colour_at(3, 3)
-    assert book.colour(pictures._palette, colour) == 0x7C1F
+    assert book.colour(pictures.colouring.palette, colour) == 0x7C1F
     window.session.undo()
     assert not window.session.is_dirty
     dialog.close()
@@ -267,7 +267,7 @@ def test_images_that_do_not_fit(window, tmp_path):  # noqa: F811
     path = tmp_path / "small.png"
     QImage(8, 8, QImage.Format.Format_RGB32).save(str(path))
     with pytest.raises(WorkshopError, match="must be 32 by 32"):
-        ImportDialog(pictures._book, pictures.page, 0, 0, read_image(path), pictures)
+        ImportDialog(pictures.book, pictures.page, 0, 0, read_image(path), pictures)
     path.write_bytes(b"nothing")
     with pytest.raises(WorkshopError, match="not an image"):
         read_image(path)

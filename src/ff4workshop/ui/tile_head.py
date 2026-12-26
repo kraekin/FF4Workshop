@@ -15,6 +15,7 @@ _PICTURE = 48
 
 class TileHead(QWidget):
     change_look = Signal()
+    draw = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -28,11 +29,18 @@ class TileHead(QWidget):
         top = set_margins(QHBoxLayout(), 0, L)
         top.addWidget(self.picture, 0, Qt.AlignmentFlag.AlignTop)
         top.addLayout(words, 1)
-        self.look = QPushButton("Change how it looks...")
+        self.look = QPushButton("Change its pieces...")
         self.look.clicked.connect(lambda: self.change_look.emit())
+        self.picture_button = QPushButton("Edit picture...")
+        self.picture_button.setToolTip("Draw this tile in the window for graphics")
+        self.picture_button.clicked.connect(lambda: self.draw.emit())
+        buttons = set_margins(QHBoxLayout(), 0, M)
+        buttons.addWidget(self.look)
+        buttons.addWidget(self.picture_button)
+        buttons.addStretch(1)
         layout = set_margins(QVBoxLayout(self), 0, M)
         layout.addLayout(top)
-        layout.addWidget(self.look, 0, Qt.AlignmentFlag.AlignLeft)
+        layout.addLayout(buttons)
 
     def show_tile(self, scene: Scene | WorldScene, tile: int, shared: str) -> None:
         image = pattern_image(scene, Pattern.single(tile))

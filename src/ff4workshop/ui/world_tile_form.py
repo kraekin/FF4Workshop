@@ -24,6 +24,7 @@ from ff4workshop.ui.tile_head import TileHead
 
 class WorldTileForm(QScrollArea):
     change_look = Signal(int)
+    draw = Signal(int)
 
     def __init__(self, apply: Apply) -> None:
         super().__init__()
@@ -37,6 +38,7 @@ class WorldTileForm(QScrollArea):
         layout = set_margins(QVBoxLayout(body), L, M)
         self.head = TileHead()
         self.head.change_look.connect(lambda: self.change_look.emit(self.tile))
+        self.head.draw.connect(lambda: self.draw.emit(self.tile))
         layout.addWidget(self.head)
         layout.addSpacing(S)
         layout.addWidget(mark(QLabel("Who can go here"), role="heading"))

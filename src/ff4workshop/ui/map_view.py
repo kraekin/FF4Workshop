@@ -48,6 +48,8 @@ class MapView(MapMouse, MapSelection, QWidget):
     edited = Signal()
     text_wanted = Signal(object)
     data_wanted = Signal(object)
+    picture_wanted = Signal(object, str, str)
+    """A page of graphics, a way to lay it out, and a tile or piece."""
     """An item, spell, shop or character to show in its window."""
     layer_needed = Signal(int)
     """A hidden layer is about to be painted on."""
@@ -128,8 +130,9 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.top.stamps.failed.connect(self._failed)
         self.bottom.map_form.open_map.connect(self.open_map)
         self.bottom.map_form.room_wanted.connect(self.make_room_here)
-        self.bottom.tile_form.change_look.connect(self.tilesets.open)
-        self.bottom.world_tile_form.change_look.connect(self.tilesets.open)
+        for form in (self.bottom.tile_form, self.bottom.world_tile_form):
+            form.change_look.connect(self.tilesets.open)
+            form.draw.connect(self.tilesets.draw)
         self.bottom.world_form.vehicle_chosen.connect(self.canvas.set_vehicle)
         self.bottom.world_form.areas_changed.connect(self._show_areas)
         self.top.objects.picked.connect(lambda item: self.show_object(item))

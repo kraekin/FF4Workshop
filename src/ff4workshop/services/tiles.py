@@ -10,15 +10,19 @@ from ff4workshop.services.pictures.store import Store
 
 TILE_COUNT = 128
 _WORDS = 0x100
-_LOADED_TILES = 384
-_FOUR_BIT_SETS = (0, 15)
-_FOUR_BIT_TILES = 288
+LOADED_TILES = 384
+FOUR_BIT_SETS = (0, 15)
+FOUR_BIT_TILES = 288
 
 _ANIMATED_FIRST = 288
 _ANIMATED_COUNT = 16
-_WATER_SET = 14
+ANIMATED = range(_ANIMATED_FIRST, _ANIMATED_FIRST + _ANIMATED_COUNT)
+"""The graphics that the game replaces all the time, in every tileset but the first."""
+WATER_SET = 14
 _WATER_FIRST = 67
 _WATER_COUNT = 4
+WATER = range(_WATER_FIRST, _WATER_FIRST + _WATER_COUNT)
+"""The graphics that flow, in one tileset."""
 _TOWER_SETS = (8, 10, 11)
 _UNDERGROUND_SET = 9
 _SYLVAN_PALETTE = 15
@@ -60,8 +64,8 @@ class TileSet:
     # Loading
 
     def _load_tiles(self) -> list[Rows]:
-        four = self.graphics in _FOUR_BIT_SETS
-        depth, count = (4, _FOUR_BIT_TILES) if four else (3, _LOADED_TILES)
+        four = self.graphics in FOUR_BIT_SETS
+        depth, count = (4, FOUR_BIT_TILES) if four else (3, LOADED_TILES)
         data = self._following(f"mapGraphics{self.graphics}", 0, count * depth * 8)
         tiles = _split(unpack_tiles(data, depth))
         # Tile numbers past the loaded ones show leftovers in the game, so leave them blank.
@@ -92,7 +96,7 @@ class TileSet:
     @property
     def graphic_count(self) -> int:
         """How many 8 by 8 graphics the game loads for this tileset."""
-        loaded = _FOUR_BIT_TILES if self.graphics in _FOUR_BIT_SETS else _LOADED_TILES
+        loaded = FOUR_BIT_TILES if self.graphics in FOUR_BIT_SETS else LOADED_TILES
         return max(loaded, _ANIMATED_FIRST + _ANIMATED_COUNT) if self.graphics else loaded
 
     def graphic(self, number: int, row: int) -> bytes:
@@ -132,7 +136,7 @@ class TileSet:
         return self.animated
 
     def _tile_state(self, time: int) -> tuple[int, int]:
-        water = time // 2 if self.graphics == _WATER_SET else 0
+        water = time // 2 if self.graphics == WATER_SET else 0
         return time >> 3 & 3, water
 
     def _place_animated(self, time: int) -> None:
@@ -142,7 +146,7 @@ class TileSet:
                 at = _ANIMATED_FIRST + group * 4
                 source = group * 16 + frame * 4
                 self._tiles[at : at + 4] = self._frames[source : source + 4]
-        if self.graphics == _WATER_SET:
+        if self.graphics == WATER_SET:
             self._place_water(water)
 
     def _place_water(self, steps: int) -> None:
@@ -161,9 +165,9 @@ class TileSet:
     def _find_animated(self) -> set[int]:
         moving = set()
         if self.graphics != 0:
-            moving |= set(range(_ANIMATED_FIRST, _ANIMATED_FIRST + _ANIMATED_COUNT))
-        if self.graphics == _WATER_SET:
-            moving |= set(range(_WATER_FIRST, _WATER_FIRST + _WATER_COUNT))
+            moving |= set(ANIMATED)
+        if self.graphics == WATER_SET:
+            moving |= set(WATER)
         return {
             tile
             for tile, words in enumerate(self._words)

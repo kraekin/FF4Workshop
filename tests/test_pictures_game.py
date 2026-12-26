@@ -36,10 +36,10 @@ from ff4workshop.services.testing import Testing
 SOUND = (0x048000, 0x048004, 0x13FF12)
 _TEXT = resources.files("ff4workshop.data").joinpath("test_sheets.json").read_text("utf-8")
 _CHECKS = {
-    check["id"].split("/")[1]: check["start"]
+    check["id"]: check["start"]
     for sheet in json.loads(_TEXT)["sheets"]
     for check in sheet["checks"]
-    if check["id"].startswith("m13/") and "edit" in check["start"]
+    if check["id"].startswith(("m13/", "m18/")) and "edit" in check["start"]
 }
 LATER = (ATTACK_PICTURE, SUMMON_PICTURE, PORTRAIT)
 """Loaded when a spell is used, and in the menu."""
@@ -84,9 +84,9 @@ def colours(book: PictureBook, ref: DataRef) -> bytes:
 @pytest.mark.parametrize("name", _CHECKS)
 def test_the_game_shows_the_edits(testing, name):
     start = _CHECKS[name]
-    rom = build(testing, check_of(testing, f"m13/{name}"))
+    rom = build(testing, check_of(testing, name))
     cpu = fight(rom) if "battle" in start else boot(rom)
-    if name == "lights":
+    if name == "m13/lights":
         # They have the colours of the map until their first step.
         for _ in range(16):
             cpu.step()
@@ -109,6 +109,10 @@ def test_the_game_shows_the_edits(testing, name):
         elif ref.kind == WORLD_PICTURE:
             values = book.colour_values(book.pages[ref].colours[0])[1:15]
             assert palette[2:30] == pack_palette(values)
+            assert (
+                book.session.entries("worldTilesets") != before.session.entries("worldTilesets")
+                or values != before.colour_values(before.pages[ref].colours[0])[1:15]
+            )
         else:
             assert ref.kind in (
                 TILE_PICTURE, SPRITE_PICTURE, BATTLER, MONSTER_PICTURE, BACKDROP, SCREEN_PICTURE,
@@ -117,4 +121,7 @@ def test_the_game_shows_the_edits(testing, name):
             assert not missing, (ref, len(missing), len(pieces(book, ref)))
             if ref.kind != SCREEN_PICTURE:
                 assert colours(book, ref) in palette
-                assert colours(before, ref) not in palette or ref.kind == TILE_PICTURE
+                recoloured = colours(before, ref) != colours(book, ref)
+                assert recoloured or pieces(before, ref) != pieces(book, ref)
+                if recoloured and ref.kind != TILE_PICTURE:
+                    assert colours(before, ref) not in palette

@@ -113,6 +113,8 @@ class Session:
             if merge is not None and last and last.merge == merge and not self._redo:
                 last.before = step.before | last.before
                 last.after |= step.after
+                if last.after == last.before and not last.size_changed:
+                    self._undo.pop()  # Everything is as it was before.
             else:
                 self._undo.append(step)
             self._redo.clear()

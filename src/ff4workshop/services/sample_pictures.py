@@ -2,6 +2,11 @@
 
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.services.pictures.book import PictureBook
+from ff4workshop.services.pictures.colour_tools import Change
+from ff4workshop.services.pictures.drawing import Drawing
+from ff4workshop.services.pictures.parts import Part, parts_of
+from ff4workshop.services.pictures.patches import Lift, Patch, copy, lift
+from ff4workshop.services.pictures.tile_pieces import TilePieces
 
 
 class PictureEdits:
@@ -44,3 +49,51 @@ class PictureEdits:
                 rest = value & ~(31 << one | 31 << two)
                 new[number] = rest | b << one | a << two
         self._book.set_colours(page, colours, new)
+
+    def flip(self, kind: str, index: int, part: str) -> None:
+        """Put one pose upside down, as the button in the window does."""
+        page = self._book.pages[DataRef(kind, index)]
+        drawing, values = self._part(kind, index, part)
+        whole = 0, 0, drawing.picture.width, drawing.picture.height
+        lifted = lift(drawing, values, whole)
+        Lift(lifted.patch.flipped(False), lifted.below, whole).put(drawing, values, 0, 0)
+        self._book.save(page, drawing)
+
+    def paste(self, kind: str, index: int, source: list, x: int, y: int) -> None:
+        """Copy a whole picture into another one. Each colour becomes the nearest there."""
+        patch = self._whole(*source)
+        page = self._book.pages[DataRef(kind, index)]
+        drawing, values = self._part(kind, index)
+        box = x, y, patch.width, patch.height
+        Lift(patch, drawing.keep(), box).put(drawing, values, x, y)
+        self._book.save(page, drawing)
+
+    def own_tile(self, kind: str, index: int, tile: int, colour: int) -> None:
+        """Give a tile its own copy, and draw a cross on it."""
+        ref = DataRef(kind, index)
+        TilePieces(self._book.session).own_copy(ref, tile, ref)
+        drawing, _ = self._part(kind, index, f"Tile {tile}")
+        for i in range(16):
+            for x in (i, 15 - i):
+                drawing.put(x, i, colour)
+        self._book.save(self._book.pages[ref], drawing)
+
+    def adjust(self, kind: str, index: int, hue: int, strength: int, bright: int) -> None:
+        """Change all colours of a picture together."""
+        page = self._book.pages[DataRef(kind, index)]
+        colours, change = page.colours[0], Change(hue, strength, bright)
+        values = self._book.colour_values(colours)
+        usable = [number for number, at in enumerate(colours.places) if at is not None]
+        self._book.set_colours(page, colours, {i: change.of(values[i]) for i in usable})
+
+    def _whole(self, kind: str, index: int) -> Patch:
+        drawing, values = self._part(kind, index)
+        return copy(drawing, values, (0, 0, drawing.picture.width, drawing.picture.height))
+
+    def _part(self, kind: str, index: int, name: str = "") -> tuple[Drawing, list[int]]:
+        """A picture or one pose or tile of it, with the colours that the game has for it."""
+        page = self._book.pages[DataRef(kind, index)]
+        found: Part | None = None
+        if name:
+            found = next(part for part in parts_of(page, 0).parts if part.name == name)
+        return self._book.drawing(page, 0, found), self._book.colour_values(page.colours[0])

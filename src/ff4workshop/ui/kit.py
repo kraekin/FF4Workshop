@@ -265,6 +265,7 @@ QMenu::separator {{ height: 1px; background: {c['border']}; margin: 4px 6px; }}
 QToolBar::handle {{ width: 0; height: 0; image: none; }}
 QToolBar {{ background: {c['window']}; border: none; border-bottom: 1px solid {c['border']};
     padding: 4px; spacing: 4px; }}
+QToolBar:vertical {{ border-bottom: none; }}
 QStatusBar {{ background: {c['window']}; color: {c['text_dim']}; border-top: 1px solid {c['border']}; }}
 QStatusBar::item {{ border: none; }}
 

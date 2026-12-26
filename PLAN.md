@@ -262,6 +262,28 @@ Agreed with the user after comparing the editor with everything in the ROM. Game
 
 **Done when:** a new enemy with its own picture fights in the game, and every other change works there too.
 
+### M18. Better graphics editing
+Agreed with the user after M16. It comes before M17, so that the release keeps its number.
+1. **Annoyances:** the chosen colour stays when the mouse moves, zoom and place are kept, dragging
+   with the middle button or Space, tool keys work at once, Esc never closes the window, and Fill
+   stays inside one pose.
+2. **Drawing:** eraser, line, rectangle, ellipse, brush sizes, replace a colour, mirrored drawing.
+3. **Selecting:** move, copy, paste, flip and turn a part, also between pictures.
+4. **One thing at a time:** a single pose or tile large, with the others in a strip. A tile on the
+   map opens its picture. Putting tiles together shows real colours and unused pieces, opens a
+   piece for drawing, and can give a tile its own copy. Tiles, battle backgrounds and the title
+   open as a sheet with each piece once. "As in the game" is only for looking, and a click there
+   opens the tile. On map tiles, Select takes whole tiles, and Ctrl+click adds more.
+5. **Live preview:** real size, walking and battle poses, monsters on a background, and what the
+   game makes of loose pieces. Map tiles have none, because "As in the game" shows them.
+6. **Colours:** a picker with codes, copy, swap, blend, change a whole set, show where one is used.
+7. **Finding:** thumbnails of pictures and colour sets, back and forward.
+8. **Other programs:** clipboard, dropped files, importing a part, and editing in another program.
+
+The sizes of pictures and the one row of colours for each piece stay, because the game needs them.
+
+**Done when:** everything drawn with the new tools looks the same in the game as in the editor.
+
 ### M17. First release: 1.0
 - Bug fixing, full test pass, complete user guide, performance check.
 - A crash report file, and a clean-machine test of the Nuitka build.

@@ -8,10 +8,11 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from ff4workshop.codecs.graphics import from_rgb, to_rgb
+from ff4workshop.codecs.graphics import from_rgb
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.pictures import AREA, SIDE, Colours, Picture
 from ff4workshop.services.pictures.drawing import Drawing, place_in_piece
+from ff4workshop.services.pictures.patches import nearest
 
 Rgb = tuple[int, int, int]
 CLEAR = None
@@ -194,13 +195,7 @@ class _Import:
 
     def _nearest(self, row: int, size: int, colour: int) -> int:
         base = row * self._picture.row_size
-        red, green, blue = to_rgb(colour)
-
-        def distance(number: int) -> int:
-            r, g, b = to_rgb(self._values[base + number])
-            return 3 * (r - red) ** 2 + 4 * (g - green) ** 2 + 2 * (b - blue) ** 2
-
-        return min(range(self._first(row), size), key=distance)
+        return nearest(self._values, base, range(self._first(row), size), colour)
 
     # Pieces
 

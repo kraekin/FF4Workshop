@@ -648,6 +648,16 @@ Pieces are 8 by 8 pixels. 3bpp pieces have 24 bytes, 4bpp 32, 2bpp 16.
 - **Sprites on maps:** 107 in `mapSpriteGraphics`, 3bpp, poses of 2 by 2. `npcPalettes` has 36 rows of 8.
   Sprites 0 to 13 use `playerPaletteNumbers`, others `13 + choice * 2 + (palette & 1)`. Rows 4 to 7
   are for vehicles, 12 for menus, 31 and 32 for the explosion, 33 and 34 for the whirlpool.
+- **Walking:** `npcFrames` says which pose and mirroring each step has. The left poses are mirrored for the
+  right. Sprites below `$30` have 4 steps, below `$46` only 2 of their own. (Compared with the sprites the
+  map window draws, `tests/test_picture_tools.py`)
+- **Poses in battle:** `CharTileTbl` puts a pose together and `CharAnimPoseTbl` says which ones take turns. A
+  pose of the pig has no graphics. Several poses share pieces, so drawing on one changes others. (Code)
+- **Free pieces of tilesets:** 3 to 53 pieces of each map tileset are shown by no tile, not even by another
+  tileset that reads the same place with pieces of another size. The overworld has none, underground 8 and the
+  moon 33. A tile can get copies there. Colours belong to the piece on worlds, and to the corner on other
+  maps. Pieces that move are loaded over the stored ones, so they cannot be copied. (Counted in the ROM; the
+  game loads such copies in the simulator, `tests/test_pictures_game.py`)
 - **Portraits:** 17, 3bpp, 4 by 4. **Party in battle:** 4bpp, `characterPalette` has 16 rows of 16.
 - **Monsters:** start is `0x48000 + bank * 0x8000 + (low | (high & 15) << 8) * 8`. Bit `$80` of
   the high byte means 3bpp. 4bpp uses two rows of colours. Bosses have more poses after the first.

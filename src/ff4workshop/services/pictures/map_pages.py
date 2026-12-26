@@ -20,6 +20,7 @@ from ff4workshop.services.maps import WORLDS, Maps
 from ff4workshop.services.pictures.pages import (
     IN_GAME,
     PIECES,
+    WHOLE,
     Page,
     PageTools,
     in_blocks,
@@ -28,7 +29,12 @@ from ff4workshop.services.pictures.pages import (
     some_names,
 )
 from ff4workshop.services.sprites import NAMED_CHARACTERS
-from ff4workshop.services.tiles import TILE_COUNT
+from ff4workshop.services.tiles import (
+    FOUR_BIT_SETS,
+    FOUR_BIT_TILES,
+    LOADED_TILES,
+    TILE_COUNT,
+)
 
 TILESETS = 16
 TILES, WORLD, MOVING, SPRITES, VEHICLES, LIGHT = (
@@ -37,8 +43,7 @@ TILES, WORLD, MOVING, SPRITES, VEHICLES, LIGHT = (
 )  # fmt: skip
 _ACROSS = 16
 """Tiles of 16 by 16 next to each other."""
-_FOUR_BIT_SETS = (0, 15)
-_LOADED = {Form.THREE_BITS: 384, Form.FOUR_BITS: 288}
+_LOADED = {Form.THREE_BITS: LOADED_TILES, Form.FOUR_BITS: FOUR_BIT_TILES}
 _MOVING_FIRST, _MOVING_COUNT, _FRAMES = 288, 16, 4
 _ROWS = 8
 _PLAYER = "The player chooses this colour in the menu Custom"
@@ -108,7 +113,7 @@ class MapPages:
         return [data[i] | data[i + 1] << 8 for i in range(0, len(data), 2)]
 
     def _tileset(self, number: int, name: str, palettes: list[str], used: list[int]) -> Page:
-        form = Form.FOUR_BITS if number in _FOUR_BIT_SETS else Form.THREE_BITS
+        form = Form.FOUR_BITS if number in FOUR_BIT_SETS else Form.THREE_BITS
         size = form.colours
         words = self._words(number)
         cells: list[Cell | None] = [None] * (TILE_COUNT * 4)
@@ -129,7 +134,7 @@ class MapPages:
         return Page(
             DataRef(TILE_PICTURE, number), name, TILES,
             (
-                View(IN_GAME, Picture(form, _ACROSS * 2, tuple(cells), size)),
+                View(IN_GAME, Picture(form, _ACROSS * 2, tuple(cells), size), True),
                 View(PIECES, Picture(form, 16, pieces, size)),
             ),
             tuple(self._map_colours(number, i, palettes[i], size) for i in order),
@@ -202,7 +207,7 @@ class MapPages:
         return Page(
             DataRef(WORLD_PICTURE, world), WORLDS[world], WORLD,
             (
-                View(IN_GAME, Picture(form, _ACROSS * 2, tuple(cells), 16, solid=True)),
+                View(IN_GAME, Picture(form, _ACROSS * 2, tuple(cells), 16, solid=True), True),
                 View(PIECES, Picture(form, 16, pieces, 16, solid=True)),
             ),
             (Colours(WORLDS[world], tuple(places), fixed, notes, taken=taken),),
@@ -217,7 +222,7 @@ class MapPages:
         start = self._tools.start("mapAnimationGraphics")
         form, result = Form.THREE_BITS, []
         for number, found in sorted(users.items()):
-            by_bits = [i for i in found if i not in _FOUR_BIT_SETS]
+            by_bits = [i for i in found if i not in FOUR_BIT_SETS]
             tileset = (by_bits or found)[0]
             rows = {}
             for word in self._words(tileset):
@@ -228,7 +233,7 @@ class MapPages:
             )
             name = some_names(names[i] for i in found)
             colours = tilesets[tileset].colours
-            if tileset in _FOUR_BIT_SETS:
+            if tileset in FOUR_BIT_SETS:
                 colours = tuple(
                     self._map_colours(tileset, i, title, 8)
                     for i, title in enumerate(choices(self._maps, "palette"))
@@ -263,7 +268,7 @@ class MapPages:
             start = tools.start("mapSpriteGraphics", sprite)
             picture = in_blocks(start, pieces, form, across, row_size=8)
             colours = tools.choices("npcPalettes", self._titles, 8, _by_use(used[sprite]))
-            views = (View(IN_GAME, picture),)
+            views = (View(WHOLE, picture),)
             ref = DataRef(SPRITE_PICTURE, sprite)
             result.append(Page(ref, name, SPRITES, views, colours, 8, len(used[sprite])))
         return result

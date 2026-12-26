@@ -23,7 +23,7 @@ from ff4workshop.ui.data_form import DataForm
 from ff4workshop.ui.kit import XL, L, M, WindowState, set_margins
 from ff4workshop.ui.map_picture import indexed_image
 from ff4workshop.ui.picture_list import PictureList
-from ff4workshop.ui.pixel_canvas import picture_colours
+from ff4workshop.ui.pixel_paint import picture_colours
 from ff4workshop.ui.room import make_room
 from ff4workshop.ui.shot_player import ShotPlayer
 from ff4workshop.ui.step_table import StepTable

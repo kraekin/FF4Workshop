@@ -1,10 +1,10 @@
 """Every page of the graphics window: what changed, what shares its pieces, and changing it."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 
 from ff4workshop.model.data_refs import LIGHTS, DataRef
-from ff4workshop.model.pictures import Colours
+from ff4workshop.model.pictures import Colours, Picture
 from ff4workshop.services.data.books import Row
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.maps import Maps
@@ -12,6 +12,7 @@ from ff4workshop.services.pictures.battle_pages import BattlePages
 from ff4workshop.services.pictures.drawing import Drawing
 from ff4workshop.services.pictures.map_pages import MapPages
 from ff4workshop.services.pictures.pages import Page, some_names
+from ff4workshop.services.pictures.parts import Part, picture_of
 from ff4workshop.services.pictures.screen_pages import ScreenPages
 from ff4workshop.services.pictures.store import Store
 
@@ -30,6 +31,24 @@ _SOURCES = (
 _GRAIN = 8
 """Pieces begin at multiples of this many bytes."""
 _COLOUR_MASK = 0x7FFF
+_MOST_NAMES = 25
+
+
+def _colour(image: bytes, colours: Colours, number: int) -> int:
+    at = colours.places[number]
+    at = colours.taken.get(number) if at is None else at
+    if at is None:
+        return colours.fixed.get(number, 0)
+    return (image[at] | image[at + 1] << 8) & _COLOUR_MASK
+
+
+def _grains(pictures: Iterable[Picture]) -> set[int]:
+    return {
+        grain
+        for picture in pictures
+        for at, form in picture.pieces().items()
+        for grain in range(at // _GRAIN, (at + form.size - 1) // _GRAIN + 1)
+    }
 
 
 def _used_places(page: Page) -> set[int]:
@@ -72,10 +91,7 @@ class PictureBook:
         """Note which bytes each page shows."""
         users, colour_users = defaultdict(list), defaultdict(list)
         for ref, page in self._pages.items():
-            pieces: set[int] = set()
-            for view in page.views:
-                for at, form in view.picture.pieces().items():
-                    pieces.update(range(at // _GRAIN, (at + form.size - 1) // _GRAIN + 1))
+            pieces = _grains(view.picture for view in page.views)
             places = _used_places(page)
             self._pieces[ref], self._places[ref] = frozenset(pieces), frozenset(places)
             for grain in pieces:
@@ -100,10 +116,11 @@ class PictureBook:
 
     # Sharing
 
-    def also_shown(self, ref: DataRef) -> list[str]:
-        """Other pages with some of the same pieces."""
+    def also_shown(self, ref: DataRef, picture: Picture | None = None) -> list[str]:
+        """Other pages with some of the same pieces, or only those of one picture on the page."""
         self.pages  # noqa: B018 - makes the index
-        return self._names(ref, (self._users[grain] for grain in self._pieces[ref]))
+        grains = _grains([picture]) if picture else self._pieces[ref]
+        return self._names(ref, (self._users[grain] for grain in grains))
 
     def also_coloured(self, ref: DataRef, colours: Colours, numbers: Iterable[int]) -> list[str]:
         """Other pages that the game shows in any of these colours."""
@@ -123,10 +140,10 @@ class PictureBook:
                 names[f"{page.name} ({page.group.lower()})" if same else page.name] = None
         return list(names)
 
-    def sharing(self, ref: DataRef) -> str:
+    def sharing(self, ref: DataRef, picture: Picture | None = None) -> str:
         """What else changes when drawing on a page."""
-        names = self.also_shown(ref)
-        return f"Drawing here also changes: {some_names(names)}." if names else ""
+        names = self.also_shown(ref, picture)
+        return f"Drawing here also changes: {some_names(names, _MOST_NAMES)}." if names else ""
 
     # Colours
 
@@ -134,8 +151,9 @@ class PictureBook:
     def first_colour(page: Page, colours: Colours) -> int:
         """A colour to begin with: one that can be drawn with, and changed."""
         size = page.row_size
-        rows = sorted({c.row for view in page.views[:1] for c in view.picture.cells if c})
-        for row in rows:
+        cells = page.views[page.start].picture.cells if page.views else ()
+        rows = Counter(sorted(cell.row for cell in cells if cell))
+        for row, _ in rows.most_common():
             for number in range(row * size + 1, (row + 1) * size):
                 if colours.places[number] is not None:
                     return number
@@ -143,14 +161,20 @@ class PictureBook:
 
     def colour(self, colours: Colours, number: int) -> int:
         """A colour as the console has it."""
-        at = colours.places[number]
-        at = colours.taken.get(number) if at is None else at
-        return colours.fixed.get(number, 0) if at is None else self.store.colour(at) & _COLOUR_MASK
+        return _colour(self.store.image, colours, number)
 
     def colour_values(self, colours: Colours) -> list[int]:
-        return [self.colour(colours, number) for number in range(len(colours.places))]
+        return self.many_values([colours])[0]
 
-    def set_colours(self, page: Page, colours: Colours, new: dict[int, int], merge=None) -> None:
+    def many_values(self, sets: Iterable[Colours]) -> list[list[int]]:
+        """The values of several sets of colours."""
+        image = self.store.image  # Asking for it once saves most of the time.
+        return [[_colour(image, one, i) for i in range(len(one.places))] for one in sets]
+
+    def set_colours(
+        self, page: Page, colours: Colours, new: dict[int, int], merge=None,
+        name: str = "Change colours",
+    ) -> None:  # fmt: skip
         """Change colours by their numbers. The unused bit of each stays as it is."""
         changes = {}
         for number, value in new.items():
@@ -158,15 +182,17 @@ class PictureBook:
             if at is not None and value != self.colour(colours, number):
                 whole = value | self.store.colour(at) & ~_COLOUR_MASK
                 changes[at] = whole.to_bytes(2, "little")
-        self._write("Change colours", page.ref, changes, merge)
+        self._write(name, page.ref, changes, merge)
 
     # Pieces
 
-    def drawing(self, page: Page, view: int) -> Drawing:
-        return Drawing(self.store, page.views[view].picture)
+    def drawing(self, page: Page, view: int, part: Part | None = None) -> Drawing:
+        """All of a page, or only a pose or tile of it."""
+        picture = page.views[view].picture
+        return Drawing(self.store, picture_of(picture, part) if part else picture)
 
-    def save(self, page: Page, drawing: Drawing, name: str = "Draw") -> None:
-        self._write(name, page.ref, drawing.changes())
+    def save(self, page: Page, drawing: Drawing, name: str = "Draw", merge=None) -> None:
+        self._write(name, page.ref, drawing.changes(), merge)
 
     def _write(self, name: str, ref: DataRef, changes: dict[int, bytes], merge=None) -> None:
         if changes:
@@ -183,6 +209,13 @@ class PictureBook:
 
     # Back to the original
 
+    def is_part_changed(self, picture: Picture) -> bool:
+        store = self.store
+        return any(
+            store.read(at, form.size) != store.original(at, form.size)
+            for at, form in picture.pieces().items()
+        )
+
     def is_picture_changed(self, ref: DataRef) -> bool:
         self.pages  # noqa: B018
         grains = {at // _GRAIN for at in self.store.changed_places()}
@@ -194,10 +227,11 @@ class PictureBook:
             at is not None and store.read(at, 2) != store.original(at, 2) for at in colours.places
         )
 
-    def restore_picture(self, page: Page) -> None:
+    def restore_picture(self, page: Page, only: Picture | None = None) -> None:
+        """With only, just one part of the page."""
         store, changes = self.store, {}
-        for view in page.views:
-            for at, form in view.picture.pieces().items():
+        for picture in (only,) if only else [view.picture for view in page.views]:
+            for at, form in picture.pieces().items():
                 old = store.original(at, form.size)
                 if store.is_stored(at, form.size) and old != store.read(at, form.size):
                     changes[at] = old

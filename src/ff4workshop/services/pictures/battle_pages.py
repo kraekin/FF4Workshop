@@ -25,9 +25,11 @@ from ff4workshop.services.monster_pictures import MonsterPictures
 from ff4workshop.services.pictures.pages import (
     IN_GAME,
     PIECES,
+    WHOLE,
     Page,
     PageTools,
     arranged,
+    coloured,
     from_tilemap,
     in_blocks,
     line_up,
@@ -82,7 +84,7 @@ class BattlePages:
         return [
             Page(
                 DataRef(PORTRAIT, i), name, PORTRAITS,
-                (View(IN_GAME, line_up(tools.start("portraitGraphics", i), 16, form, 4,
+                (View(WHOLE, line_up(tools.start("portraitGraphics", i), 16, form, 4,
                                        row_size=8)),),
                 tools.choices("portraitPalette", colours, 8, (i,) if i < 14 else ()), 8,
                 int(i < 14),
@@ -99,12 +101,12 @@ class BattlePages:
             count = tools.count("characterGraphics", form, i)
             sheet = sheets[i >= 15]
             views = (
-                View(IN_GAME, arranged(start, sheet["tilemap"], count, form, sheet["width"])),
+                View(IN_GAME, arranged(start, sheet["tilemap"], count, form, sheet["width"]), True),
                 View(PIECES, line_up(start, count, form)),
             )
             own = next((p for p, title in enumerate(colours) if title == name), 0)
             choices = tools.choices("characterPalette", colours, 16, (own,))
-            result.append(Page(DataRef(BATTLER, i), name, PARTY, views, choices))
+            result.append(Page(DataRef(BATTLER, i), name, PARTY, views, choices, by_parts=True))
         return result
 
     # Monsters
@@ -154,14 +156,16 @@ class BattlePages:
             choices = self._tools.choices(
                 "characterPalette", self._names("characterPalette"), 16, (palette,)
             )
-            return Page(ref, name, BOSSES, (View(IN_GAME, picture),), choices)
+            return Page(ref, name, BOSSES, (View(WHOLE, picture),), choices)
         start, end = self._place(index)
         count, size = looks.columns * looks.rows, form.colours
         order = range(count) if looks.boss is None else self._monsters.boss_tiles(looks.boss, count)
         cells = tuple(None if i is None else Cell(start + i * form.size) for i in order)
         picture = Picture(form, looks.columns, cells, size)
         group = MONSTERS if looks.boss is None else BOSSES
-        views = [View(IN_GAME, picture)]
+        # EvilWall is put together from the same pieces again and again.
+        preview = len(picture.pieces()) * 2 < sum(cell is not None for cell in cells)
+        views = [View(IN_GAME if preview else WHOLE, picture, preview)]
         if looks.boss is not None:
             views.append(self._all_pieces(start, end, form, size))
         return Page(ref, name, group, tuple(views), self._monster_colours(palette, size), size)
@@ -195,7 +199,7 @@ class BattlePages:
             result.append(
                 Page(
                     DataRef(SUMMON_PICTURE, i), self._catalog.spell(_FIRST_CALLED + i), CALLED,
-                    (View(IN_GAME, picture), self._all_pieces(start, table.end, form, 8)),
+                    (View(WHOLE, picture), self._all_pieces(start, table.end, form, 8)),
                     tools.choices("monsterPalette", self._titles, 8, (palette,)), 8,
                 )
             )  # fmt: skip
@@ -229,12 +233,12 @@ class BattlePages:
             )
             other = entries("battleBackgroundOtherPalettes")[i][0]
             own = (i, other) if other else (i,)
+            count = len(entries("battleBackgroundGraphics")[i]) // form.size
+            view = View(IN_GAME, Picture(form, 32, cells, 8), True)
+            pieces = coloured(line_up(graphics, count, form, row_size=8), [view])
             result.append(
                 Page(
-                    DataRef(BACKDROP, i), name, BACKDROPS,
-                    (View(IN_GAME, Picture(form, 32, cells, 8)),
-                     View(PIECES, line_up(graphics, len(
-                         entries("battleBackgroundGraphics")[i]) // form.size, form, row_size=8))),
+                    DataRef(BACKDROP, i), name, BACKDROPS, (view, View(PIECES, pieces)),
                     tools.choices("battleBackgroundPalette", colours, 16, own), 8, len(own),
                 )
             )  # fmt: skip
@@ -291,7 +295,7 @@ class BattlePages:
             result.append(
                 Page(
                     DataRef(ATTACK_PICTURE, number), some_names(names) or f"Magic {number}",
-                    EFFECTS, (View(IN_GAME, picture),),
+                    EFFECTS, (View(WHOLE, picture),),
                     tools.choices("attackPalette", titles, 8, palettes), 8, len(palettes),
                 )
             )  # fmt: skip
@@ -312,7 +316,7 @@ class BattlePages:
             found.append((name, line_up(at, count, form, columns, row_size=8), ()))
         return [
             Page(
-                DataRef(SMALL_PICTURE, i), name, EFFECTS, (View(IN_GAME, picture),),
+                DataRef(SMALL_PICTURE, i), name, EFFECTS, (View(WHOLE, picture),),
                 tools.choices("attackPalette", titles, 8, own)
                 if own
                 else tools.choices("monsterPalette", self._titles, 8), 8, len(own),

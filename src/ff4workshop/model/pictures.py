@@ -67,6 +67,10 @@ class Picture:
     def height(self) -> int:
         return self.rows * SIDE
 
+    def has(self, x: int, y: int) -> bool:
+        """Whether a pixel is inside."""
+        return 0 <= x < self.width and 0 <= y < self.height
+
     def form_of(self, cell: Cell) -> Form:
         return cell.form or self.form
 
@@ -106,3 +110,5 @@ class View:
 
     name: str
     picture: Picture
+    preview: bool = False
+    """Only for looking, because the game shows the same pieces at many places."""

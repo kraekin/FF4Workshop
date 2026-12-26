@@ -1,13 +1,14 @@
 """What a page of the graphics window shows, and tools to put pages together."""
 
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.model.pictures import Cell, Colours, Form, Picture, View
 from ff4workshop.project.session import Session
 
-IN_GAME, PIECES = "As in the game", "All pieces"
+IN_GAME, WHOLE, PIECES = "As in the game", "Whole picture", "All pieces"
 SEE_THROUGH = "See-through"
 _MANY = 3
 
@@ -18,12 +19,21 @@ class Page:
     name: str
     group: str
     views: tuple[View, ...]
-    """Empty for colours that have no picture."""
+    """Empty for colours that have no picture. The first one is closest to the game."""
     colours: tuple[Colours, ...]
     """What it can be shown with. Those that the game uses are first."""
     row_size: int = 16
     used: int = 1
     """How many of the colours the game uses for it."""
+    by_parts: bool = False
+    """It opens with its first pose, because loose pieces say too little."""
+
+    @property
+    def start(self) -> int:
+        """The view to begin with: one to draw on, unless it opens with a pose."""
+        if self.by_parts:
+            return 0
+        return next((i for i, view in enumerate(self.views) if not view.preview), 0)
 
 
 def line_up(
@@ -69,6 +79,20 @@ def from_tilemap(data: bytes, at: int, form: Form, columns: int, row_size: int =
     return Picture(form, columns, tuple(cells), row_size)
 
 
+def coloured(pieces: Picture, views: Iterable[View]) -> Picture:
+    """Loose pieces in the row of colours that each of them has in the game most often."""
+    rows: dict[int, Counter[int]] = defaultdict(Counter)
+    for view in views:
+        for cell in view.picture.cells:
+            if cell:
+                rows[cell.at][cell.row] += 1
+    cells = tuple(
+        cell._replace(row=rows[cell.at].most_common(1)[0][0]) if cell and cell.at in rows else cell
+        for cell in pieces.cells
+    )
+    return replace(pieces, cells=cells)
+
+
 class PageTools:
     """Finds where things are stored."""
 
@@ -98,11 +122,11 @@ class PageTools:
         return tuple(Colours(names[i], self.places(table, i, count), number=i) for i in order)
 
 
-def some_names(names: Iterable[str]) -> str:
+def some_names(names: Iterable[str], most: int = _MANY) -> str:
     """A short list of names."""
     found = list(dict.fromkeys(names))
-    text = ", ".join(found[:_MANY])
-    return f"{text} and {len(found) - _MANY} more" if len(found) > _MANY else text
+    text = ", ".join(found[:most])
+    return f"{text} and {len(found) - most} more" if len(found) > most else text
 
 
 def numbered(names: dict[int, list[str]], count: int, word: str = "Colours") -> list[str]:

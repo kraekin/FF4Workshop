@@ -6,8 +6,10 @@ from ff4workshop.project.session import Session
 from ff4workshop.services.pictures.pages import (
     IN_GAME,
     PIECES,
+    WHOLE,
     Page,
     PageTools,
+    coloured,
     from_tilemap,
     in_blocks,
     line_up,
@@ -41,10 +43,10 @@ class ScreenPages:
             ("Prologue", self._screens(
                 "prologueGraphics", three, 16, ("prologueTilemap1", "In front"),
                 ("prologueTilemap2", "Behind")), self._whole("prologuePalette"), 16),
-            ("Prologue: moons", (View(IN_GAME, in_blocks(
+            ("Prologue: moons", (View(WHOLE, in_blocks(
                 start("prologueMoonGraphics"), 4, four, 1, row_size=8)),),
              (Colours("Moons", tools.places("prologueMoonPalette", 0, 8)),), 8),
-            ("Telescope: Earth and moon", (View(IN_GAME, in_blocks(
+            ("Telescope: Earth and moon", (View(WHOLE, in_blocks(
                 start("telescopeGraphics"), 8, four, 2)),), self._rows("telescopePalette", 16), 16),
             ("Space: planets and ship", (View(PIECES, line_up(
                 solar + _TEXTURE * four.size, others, four)),), planets[6:] + planets[:6], 16),
@@ -67,14 +69,11 @@ class ScreenPages:
     ) -> tuple[View, ...]:
         at = self._tools.start(table)
         views = [
-            View(name, from_tilemap(self._session.entries(key)[0], at, form, 32, row_size))
+            View(name, from_tilemap(self._session.entries(key)[0], at, form, 32, row_size), True)
             for key, name in maps
         ]
-        # A piece alone is shown in the colours that it has on the screen.
-        rows = {cell.at: cell.row for view in views for cell in view.picture.cells}
         pieces = line_up(at, self._tools.count(table, form), form, row_size=row_size)
-        cells = tuple(cell._replace(row=rows.get(cell.at, 0)) for cell in pieces.cells)
-        return (*views, View(PIECES, type(pieces)(form, 16, cells, row_size)))
+        return (*views, View(PIECES, coloured(pieces, views)))
 
     def _whole(self, table: str) -> tuple[Colours, ...]:
         found = self._session.table(table)

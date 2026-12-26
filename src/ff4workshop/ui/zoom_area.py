@@ -22,6 +22,8 @@ class ZoomArea(QAbstractScrollArea):
         self._zooms: tuple[float, ...] = ZOOMS
         self._waiting: tuple[int, int] | None = None
         """The tile to centre on once the window has its size."""
+        self._pan: tuple[QPoint, QPoint] | None = None
+        """Where the mouse took hold of the map, and the scroll bars at that moment."""
 
     @property
     def zooms(self) -> tuple[float, ...]:
@@ -77,6 +79,25 @@ class ZoomArea(QAbstractScrollArea):
     def map_size(self) -> QSize:
         """The size of the whole map on the screen."""
         raise NotImplementedError
+
+    # Moving the map with the mouse
+
+    def take_hold(self, point: QPoint) -> None:
+        bars = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
+        self._pan = point, bars
+        self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
+
+    def pull(self, point: QPoint) -> bool:
+        """Follow the mouse. False if it does not hold the map."""
+        if self._pan is None:
+            return False
+        start, bars = self._pan
+        self.horizontalScrollBar().setValue(bars.x() + start.x() - point.x())
+        self.verticalScrollBar().setValue(bars.y() + start.y() - point.y())
+        return True
+
+    def let_go(self) -> None:
+        self._pan = None
 
     def update_scrollbars(self) -> None:
         view, size = self.viewport().size(), self.map_size()

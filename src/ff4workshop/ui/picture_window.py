@@ -1,177 +1,128 @@
 """The window for all graphics and colours of the game."""
 
-from pathlib import Path
+from collections.abc import Callable
+from functools import partial
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
-from PySide6.QtWidgets import (
-    QComboBox,
-    QDialog,
-    QFileDialog,
-    QHBoxLayout,
-    QLabel,
-    QMessageBox,
-    QPushButton,
-    QScrollArea,
-    QSplitter,
-    QStackedWidget,
-    QToolBar,
-    QVBoxLayout,
-    QWidget,
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QImage, QMouseEvent
+from PySide6.QtWidgets import QWidget
+
+from ff4workshop.model.data_refs import (
+    BACKDROP,
+    DataRef,
 )
-
-from ff4workshop.errors import WorkshopError
-from ff4workshop.model.data_refs import DataRef
-from ff4workshop.model.pictures import Colours
 from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.pictures.links import PictureLinks
-from ff4workshop.services.pictures.pages import Page, some_names
+from ff4workshop.services.pictures.pages import Page
+from ff4workshop.services.pictures.parts import Part, picture_of
 from ff4workshop.services.use import Use
-from ff4workshop.ui.colour_panel import ColourPanel
-from ff4workshop.ui.fields import ElidedLabel
-from ff4workshop.ui.kit import XL, L, M, WindowState, mark, set_margins
-from ff4workshop.ui.picture_files import ImportDialog, read_image, write_png
-from ff4workshop.ui.picture_list import PictureList
-from ff4workshop.ui.pixel_canvas import FILL, PENCIL, PICK, PixelCanvas
+from ff4workshop.ui.picture_colouring import Colouring
+from ff4workshop.ui.picture_exchange import PictureExchange, dropped_file
+from ff4workshop.ui.picture_frame import PictureFrame
+from ff4workshop.ui.picture_parts import PictureParts
+from ff4workshop.ui.pixel_canvas import Look
+from ff4workshop.ui.pixel_paint import drawing_image, picture_colours
+from ff4workshop.ui.visits import Visits
 
-_TOOLS = (
-    (PENCIL, "Pencil", "Draw with the chosen colour (B). The right button picks a colour", "B"),
-    (FILL, "Fill", "Fill everything of one colour that is connected (F)", "F"),
-    (PICK, "Pick", "Choose the colour you click (I)", "I"),
-)
-_PNG = "PNG image (*.png)"
+_LIST_WAIT = 400
+"""Milliseconds. Making small pictures would slow down drawing."""
+Spot = tuple[DataRef, int, int | None]
+"""A page, the way it is laid out, and the pose or tile that is open."""
 
 
-class PictureWindow(QDialog):
+class PictureWindow(PictureFrame):
     edited = Signal()
     show_use = Signal(object)
 
     def __init__(
         self, book: PictureBook, links: PictureLinks, parent: QWidget, shortcuts: list[QAction]
     ) -> None:
-        super().__init__(parent)
-        self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint)
-        self._book, self._links = book, links
-        self._state = WindowState("graphics")
-        self._shown: DataRef | None = None
-        self._which = 0
-        self._home: Use | None = None
-        self.setWindowTitle("Graphics and colours")
+        super().__init__(book, parent)
         self.addActions(shortcuts)
-        self.pictures = PictureList(book)
-        self.canvas = PixelCanvas()
-        self.colours = ColourPanel()
-        self.view = QComboBox(toolTip="How to lay out the pieces")
-        self.zoom = QComboBox(toolTip="Zoom (Ctrl+wheel on the picture)")
-        self.zoom.addItems([f"{zoom * 100}%" for zoom in self.canvas.zooms])
-        self.sharing = mark(ElidedLabel(), role="hint")
-        self.go = QPushButton("Show it", autoDefault=False)
-        self.export = QPushButton("Export PNG...", autoDefault=False)
-        self.import_ = QPushButton("Import PNG...", autoDefault=False)
-        self.restore = QPushButton("Restore picture", autoDefault=False)
-        self.restore.setToolTip("Draw everything on this page as in the original game")
-        self._build()
+        self._links = links
+        self._shown: DataRef | None = None
+        self.view_number = 0
+        self._home: Use | None = None
+        self._visits: Visits[Spot] = Visits()
+        self._moving = self._typed = False
+        self._looks: dict[tuple, Look] = {}
+        self._look_of: tuple | None = None
+        self.parts = PictureParts(self)
+        self.colouring = Colouring(self)
+        self.exchange = PictureExchange(self)
+        self._later = QTimer(self, singleShot=True, interval=_LIST_WAIT)
         self._connect()
-        self._state.restore(self, [self.split])
+        self._use_settings()
+        self.state.restore(self, [self.split])
         self.pictures.fill()
 
-    # Building
-
-    def _build(self) -> None:
-        middle = QWidget()
-        column = set_margins(QVBoxLayout(middle), 0, M)
-        column.setContentsMargins(M, 0, M, 0)
-        self.bar = QWidget()
-        self._build_bar(self.bar)
-        column.addWidget(self.bar)
-        nothing = mark(QLabel(
-            "The game mixes these colours into pictures that are already there,\n"
-            "so there is nothing to draw here. Change them on the right.",
-            alignment=Qt.AlignmentFlag.AlignCenter,
-        ), role="hint")  # fmt: skip
-        self.pages = QStackedWidget()
-        self.pages.addWidget(self.canvas)
-        self.pages.addWidget(nothing)
-        column.addWidget(self.pages, 1)
-        column.addWidget(self.sharing)
-        right = QScrollArea(widgetResizable=True)
-        right.setFrameShape(right.Shape.NoFrame)
-        right.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        right.setWidget(self.colours)
-        right.setMinimumWidth(300)
-        self.pictures.setMinimumWidth(180)
-        middle.setMinimumWidth(540)
-        self.split = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
-        for widget in (self.pictures, middle, right):
-            self.split.addWidget(widget)
-        self.split.setStretchFactor(1, 1)
-        self.split.setSizes([230, 640, 310])
-        buttons = set_margins(QHBoxLayout(), 0, M)
-        for button in (self.go, self.export, self.import_):
-            buttons.addWidget(button)
-        buttons.addStretch(1)
-        buttons.addWidget(self.restore)
-        layout = set_margins(QVBoxLayout(self), XL, L)
-        layout.addWidget(self.split, 1)
-        layout.addLayout(buttons)
-        self.setMinimumSize(1100, 560)
-        self.resize(1240, 780)
-
-    def _build_bar(self, holder: QWidget) -> None:
-        row, bar, right = set_margins(QHBoxLayout(holder), 0, M), QToolBar(), QToolBar()
-        self.tools = QActionGroup(self)
-        for tool, name, tip, key in _TOOLS:
-            action = QAction(name, self, checkable=True, checked=tool == PENCIL, toolTip=tip)
-            action.setShortcut(key)
-            action.triggered.connect(lambda _, tool=tool: self._use_tool(tool))
-            self.tools.addAction(action)
-            bar.addAction(action)
-        self.grid = QAction("Grid", self, checkable=True, checked=True)
-        self.grid.setToolTip("Lines around the pieces of 8 by 8 pixels (G)")
-        self.grid.setShortcut("G")
-        self.grid.toggled.connect(self._set_grid)
-        right.addAction(self.grid)
-        self.view.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
-        for widget in (bar, self.view):
-            row.addWidget(widget)
-        row.addStretch(1)
-        for widget in (right, self.zoom):
-            row.addWidget(widget)
-        for part in (bar, right):
-            part.setMinimumWidth(part.sizeHint().width())
-        for key, step in ((QKeySequence.StandardKey.ZoomIn, 1),
-                          (QKeySequence.StandardKey.ZoomOut, -1)):  # fmt: skip
-            action = QAction(self)
-            action.setShortcut(key)
-            action.triggered.connect(lambda _, step=step: self.canvas.step_zoom(step))
-            self.addAction(action)
-
     def _connect(self) -> None:
+        acts, tools, canvas, exchange = self.acts, self.tools, self.canvas, self.exchange
         self.pictures.chosen.connect(self._chosen)
-        self.view.activated.connect(lambda: self._show_picture(fit=True))
-        self.zoom.activated.connect(lambda i: self.canvas.set_zoom(self.canvas.zooms[i]))
-        self.canvas.zoom_changed.connect(
-            lambda zoom: self.zoom.setCurrentIndex(self.canvas.zooms.index(zoom))
-        )
-        self.canvas.drawn.connect(self._drawn)
-        self.canvas.picked.connect(self._picked)
-        self.canvas.blocked.connect(self._explain_blocked)
-        self.canvas.hovered.connect(self._hovered)
-        self.colours.colours_chosen.connect(self._choose_colours)
-        self.colours.chosen.connect(self._choose_colour)
-        self.colours.edited.connect(self._edit_colour)
-        self.colours.edit_finished.connect(self._book.session.end_merge)
-        self.colours.restore_wanted.connect(
-            lambda: self._do(lambda: self._book.restore_colours(self.page, self._palette))
-        )
+        self.top.view_chosen.connect(self.choose_view)
+        self.bar.zoom_chosen.connect(lambda z: canvas.zoom_to(z) if z else canvas.fit())
+        canvas.zoom_changed.connect(self.bar.show_zoom)
+        canvas.hovered.connect(self.parts.show_place)
+        canvas.double_clicked.connect(self._open_part_at)
+        self._later.timeout.connect(self._renew_list)
+        self.preview.settings_changed.connect(self._keep_settings)
+        tools.drawn.connect(self._drawn)
+        tools.blocked.connect(self.say)
+        tools.open_wanted.connect(self.parts.open_at)
+        tools.copied.connect(exchange.copy)
+        self.colours.restore_wanted.connect(lambda: self._do(
+            lambda: self.book.restore_colours(self.page, self.colouring.palette)))  # fmt: skip
+        self.part_bar.chosen.connect(self.choose_part)
+        self.part_bar.own_wanted.connect(lambda: self._do(self.parts.own_copy))
         self.go.clicked.connect(lambda: self.show_use.emit(self._home))
-        self.export.clicked.connect(self._export)
-        self.import_.clicked.connect(self._import)
-        self.restore.clicked.connect(
-            lambda: self._do(lambda: self._book.restore_picture(self.page))
-        )
+        for action, work in (
+            (acts.back, lambda: self._visit(-1)), (acts.forward, lambda: self._visit(1)),
+            (acts.paste, exchange.paste), (acts.paste_numbers, lambda: exchange.paste(True)),
+            (acts.export, exchange.export), (acts.import_, exchange.import_),
+            (acts.outside, exchange.edit_outside), (acts.program, exchange.choose_program),
+            (acts.restore, lambda: self._do(lambda: self.book.restore_picture(self.page))),
+            (acts.restore_part, lambda: self._do(
+                lambda: self.book.restore_picture(self.page, canvas.drawing.picture))),
+        ):  # fmt: skip
+            action.triggered.connect(lambda _=False, work=work: work())
+        acts.one.triggered.connect(self._one_at_a_time)
+        acts.grid.toggled.connect(self._set_grid)
+        self._key(partial(canvas.step_zoom, 1), "Ctrl++", "Ctrl+=")
+        self._key(partial(canvas.step_zoom, -1), "Ctrl+-")
+        self._key(canvas.fit, "Ctrl+0")
+        self._key(self.colours.only.click, "U")
+        self._key(partial(self.colouring.step, -1), ",")
+        self._key(partial(self.colouring.step, 1), ".")
+        self._key(self.colouring.back_to_last, "X")
+        for digit in range(10):
+            self._key(partial(self.colouring.choose_in_row, digit), str(digit))
 
-    # Showing
+    def _key(self, work: Callable[[], None], *keys: str) -> None:
+        action = QAction(self)
+        action.setShortcuts(list(keys))
+        action.triggered.connect(lambda: work() if self.page else None)
+        self.addAction(action)
+
+    def _use_settings(self) -> None:
+        """Go on as the window was last time."""
+        backs = [page for page in self.book.pages.values() if page.ref.kind == BACKDROP]
+        images = [partial(self._backdrop, page.ref) for page in backs]
+        self.preview.set_backs([page.name for page in backs], images)
+        self.preview.use(self.state.value("size", 1, int), self.state.value("behind", 1, int))
+        self.acts.grid.setChecked(self.state.value("grid", True, bool))
+        self._set_grid(self.acts.grid.isChecked())
+
+    def _keep_settings(self) -> None:
+        self.state.set_value("size", self.preview.size_.currentIndex())
+        self.state.set_value("behind", self.preview.back.currentIndex())
+        self.state.set_value("grid", self.canvas.show_grid)
+
+    def _backdrop(self, ref: DataRef) -> QImage:
+        page = self.book.pages[ref]
+        values = self.book.colour_values(page.colours[0])
+        return drawing_image(self.book.drawing(page, 0), picture_colours(values))
+
+    # What is shown
 
     @property
     def ref(self) -> DataRef | None:
@@ -179,203 +130,266 @@ class PictureWindow(QDialog):
 
     @property
     def page(self) -> Page | None:
-        return self._book.pages.get(self._shown) if self._shown else None
+        return self.book.pages.get(self._shown) if self._shown else None
 
     @property
-    def _palette(self) -> Colours:
-        return self.page.colours[self._which]
+    def part(self) -> Part | None:
+        """The pose or tile that is open alone."""
+        return self.parts.open
 
-    def show_one(self, ref: DataRef, number: int | None = None) -> None:
-        """Show a page, and choose colours by the number that the game has for them."""
+    @property
+    def shown_name(self) -> str:
+        """For files."""
+        name = f"{self.page.name} {self.part.name}" if self.part else self.page.name
+        return "".join(c if c.isalnum() or c in " -()" else " " for c in name).strip()
+
+    def size_of(self, part: Part | None) -> tuple[int, int]:
+        """In pixels. None is the whole picture."""
+        picture = self.page.views[self.view_number].picture
+        picture = picture_of(picture, part) if part else picture
+        return picture.width, picture.height
+
+    def show_one(
+        self, ref: DataRef, number: int | None = None, view: str = "", part: str = ""
+    ) -> None:
+        """Show a page, and choose colours by the number that the game has for them.
+
+        View and part are the names of a way to lay it out, and of a pose or tile.
+        """
         self.pictures.show_one(ref)
+        names = [each.name for each in self.page.views]
+        if view in names:
+            self.choose_view(names.index(view))
+        if part:
+            self.choose_part(self.parts.find(part))
         if number is not None:
             for which, colours in enumerate(self.page.colours):
                 if colours.number == number:
-                    self._choose_colours(which)
+                    self.colouring.choose_colours(which)
                     break
 
     def refresh(self) -> None:
         """Show the project as it is now, after undo or a change in another window."""
-        self.canvas.cancel()
+        self.tools.cancel()
+        self.thumbnails.forget()
         self.pictures.fill(self._shown)
 
     def _chosen(self) -> None:
-        ref = self.pictures.ref
-        new = ref != self._shown
+        ref, new = self.pictures.ref, self.pictures.ref != self._shown
         self._shown = ref
         self.split.widget(1).setEnabled(ref is not None)
         self.split.widget(2).setVisible(ref is not None)
-        for button in (self.go, self.export, self.import_, self.restore):
-            button.setEnabled(ref is not None)
         if ref is None:
-            self.canvas.show_drawing(None, [])
-            self.sharing.setText("")
+            self._look_of = None
+            self._show_nothing()
             return
         page = self.page
         if new:
-            self._which = 0
-        self._which = min(self._which, len(page.colours) - 1)
-        names = [view.name for view in page.views]
-        if new or names != [self.view.itemText(i) for i in range(self.view.count())]:
-            with QSignalBlocker(self.view):
-                self.view.clear()
-                self.view.addItems(names)
-        self.view.setEnabled(len(names) > 1)
+            self.view_number = page.start
+            self.parts.forget()
+            self.parts.number = 0 if page.by_parts else None
+        self.view_number = min(self.view_number, max(len(page.views) - 1, 0))
+        self.top.show_views([view.name for view in page.views], self.view_number)
         self._home = self._links.home_of(ref)
         self.go.setVisible(self._home is not None)
         self.go.setText(self._home.text if self._home else "")
-        has_picture = bool(names)
-        self.pages.setCurrentIndex(0 if has_picture else 1)
-        self.bar.setVisible(has_picture)
-        for button in (self.export, self.import_, self.restore):
-            button.setVisible(has_picture)
-        self._load_colours()
-        self._show_picture(fit=new)
+        self.pages.setCurrentIndex(0 if page.views else 1)
+        self.bar.setVisible(bool(page.views))
+        self.preview.setVisible(self.parts.has_preview)
+        self.colouring.show_page(new)
+        self._show_picture()
         if new:
-            self._pick_number(self._book.first_colour(page, self._palette))
+            # Typing in the search shows many pictures, but only the last one is worth keeping.
+            typing = self.pictures.search.hasFocus()
+            self._note_visit(same=typing and self._typed)
+            self._typed = typing
 
-    def _show_picture(self, fit: bool = False) -> None:
+    def _show_nothing(self) -> None:
+        self.canvas.show_drawing(None, [])
+        self.tools.load(None, [], lambda _: None, False, False)
+        self.parts.forget()
+        for action in (self.acts.one, self.acts.restore, self.acts.restore_part):
+            action.setEnabled(False)
+        self.part_bar.hide()
+        self.place.setText("")
+        self.sharing.setText("")
+
+    def _show_picture(self, same: bool = False) -> None:
+        """Same means that only the last stroke has changed it."""
         page = self.page
-        if page.views:
-            drawing = self._book.drawing(page, max(self.view.currentIndex(), 0))
-            self.canvas.show_drawing(drawing, self._book.colour_values(self._palette))
-            if fit:
+        if not page.views:
+            self._look_of = None
+            self._show_nothing()
+            self.colouring.show_use()
+            self.show_changed()
+            return
+        if self._look_of:
+            self._looks[self._look_of] = self.canvas.look
+        size = self.canvas.map_size() / self.canvas.zoom
+        self.parts.load()
+        key = self._shown, self.view_number, self.part is not None
+        part, values = self.part, self.colouring.values
+        whole = self.book.drawing(page, self.view_number)
+        drawing = self.book.drawing(page, self.view_number, part) if part else whole
+        self.canvas.blocks = self.parts.outlines()
+        split, looking = self.parts.all is not None and part is None, self.parts.is_preview
+        self.tools.by_tiles = self.parts.by_tiles
+        self.tools.load(drawing, values, self.parts.region, split, same, looking)
+        self.canvas.set_looking(looking)
+        self.column.setEnabled(not looking)
+        self.canvas.show_drawing(drawing, values)
+        if not same:
+            self.parts.show_place(None)
+        self.parts.show(whole)
+        resized = self.canvas.map_size() / self.canvas.zoom != size
+        if key != self._look_of:
+            self._look_of = key
+            if key in self._looks:
+                self.canvas.set_look(self._looks[key])
+            elif self.canvas.fitted or resized:
                 self.canvas.fit()
-        else:
-            self.canvas.show_drawing(None, [])
-        self.sharing.setText(self._book.sharing(page.ref))
-        self._show_changed()
-
-    def _show_changed(self) -> None:
-        self.restore.setEnabled(self._book.is_picture_changed(self._shown))
-        self.colours.restore.setEnabled(self._book.are_colours_changed(self._palette))
-
-    def _load_colours(self) -> None:
-        page, colours = self.page, self._palette
-        shown, clear = page.row_size, set()
-        if page.views:
-            picture = page.views[0].picture
-            shown = min(shown, picture.form.colours)
-            clear = {
-                row * page.row_size
-                for row in range(len(colours.places) // page.row_size)
-                if picture.is_clear(row, 0)
-            }
-        self.colours.load(
-            [one.name for one in page.colours], self._which, colours,
-            self._book.colour_values(colours), page.row_size, shown, clear,
-        )  # fmt: skip
-        self._show_colour_sharing()
-
-    def _show_colour_sharing(self) -> None:
-        names = self._book.also_coloured(self._shown, self._palette, [self.colours.number])
-        self.colours.show_sharing(
-            f"Changing this colour also changes: {some_names(names)}." if names else ""
+        elif self.canvas.fitted and resized:
+            self.canvas.fit()
+        self.sharing.setText(
+            self.parts.hint() or self.book.sharing(page.ref, drawing.picture if part else None)
         )
+        self.colouring.show_use()
+        self.show_changed()
+
+    def show_changed(self) -> None:
+        """What can be restored."""
+        changed = self.book.is_picture_changed(self._shown)
+        self.acts.restore.setEnabled(changed)
+        self.acts.restore_part.setVisible(self.part is not None)
+        self.acts.restore_part.setEnabled(
+            changed and self.part is not None
+            and self.book.is_part_changed(self.canvas.drawing.picture)
+        )  # fmt: skip
+        self.top.restore.setEnabled(changed)
+        self.colours.restore.setEnabled(self.book.are_colours_changed(self.colouring.palette))
+
+    def say(self, text: str) -> None:
+        """Something to know, until the next change."""
+        self.sharing.setText(text)
 
     def _set_grid(self, on: bool) -> None:
         self.canvas.show_grid = on
         self.canvas.viewport().update()
+        self._keep_settings()
 
-    # Colours
+    # Poses and tiles
 
-    def _use_tool(self, tool: int) -> None:
-        self.canvas.tool = tool
+    def choose_part(self, number: int | None) -> None:
+        self.tools.cancel()
+        self.parts.number = number
+        self.parts.near = number if number is not None else self.parts.near
+        self._show_picture()
+        self._note_visit(same=True)
+        self.canvas.setFocus()
 
-    def _choose_colours(self, which: int) -> None:
-        self._which = which
-        self._load_colours()
-        self.canvas.show_colours(self._book.colour_values(self._palette))
-        self._show_changed()
+    def _one_at_a_time(self, on: bool) -> None:
+        self.choose_part((self.parts.near or 0) if on else None)
 
-    def _choose_colour(self, number: int) -> None:
-        self._book.session.end_merge()
-        self.canvas.colour = number % self.page.row_size
-        self._show_colour_sharing()
+    def _open_part_at(self, x: int, y: int) -> None:
+        part = self.parts.at(x, y)
+        if part is not None and self.tools.may_open:
+            self.choose_part(part)
 
-    def _picked(self, row: int, colour: int) -> None:
-        self._pick_number(row * self.page.row_size + colour)
+    def choose_view(self, number: int) -> None:
+        self.tools.cancel()
+        if number != self.view_number:
+            self.view_number = number
+            self.parts.forget()
+            self.top.show_views([view.name for view in self.page.views], number)
+            self._show_picture()
+            self._note_visit(same=True)
 
-    def _pick_number(self, number: int) -> None:
-        self.colours.show_colour(number)
-        self._choose_colour(number)
+    # Going back and forward
 
-    def _hovered(self, at: object) -> None:
-        """Pieces keep to one row of colours, so show the one that a pencil would use here."""
-        row = self.canvas.drawing.row_at(*at) if at else None
-        if row is not None and self.canvas.tool != PICK:
-            number = row * self.page.row_size + self.canvas.colour
-            if number != self.colours.number:
-                self._pick_number(number)
+    def _note_visit(self, same: bool = False) -> None:
+        if not self._moving:
+            self._visits.note((self._shown, self.view_number, self.parts.number), same)
+        self._show_visits()
 
-    def _edit_colour(self, number: int, value: int) -> None:
-        page, colours = self.page, self._palette
-        self._book.set_colours(page, colours, {number: value}, ("colour", colours.places[number]))
-        self._load_colours()
-        self.canvas.show_colours(self._book.colour_values(colours))
-        self._after_edit()
+    def _show_visits(self) -> None:
+        self.acts.back.setEnabled(self._visits.can_go(-1))
+        self.acts.forward.setEnabled(self._visits.can_go(1))
+
+    def start_here(self) -> None:
+        """The window opened with this picture, so nothing comes before it."""
+        self._visits = Visits()
+        self._note_visit()
+
+    def _visit(self, step: int) -> None:
+        if not self._visits.can_go(step):
+            return
+        ref, view, part = self._visits.go(step)
+        self._moving = True
+        try:
+            if ref in self.book.pages:
+                self.pictures.show_one(ref)
+                self.choose_view(min(view, max(len(self.page.views) - 1, 0)))
+                self.choose_part(part)
+        finally:
+            self._moving = False
+            self._show_visits()
 
     # Changing
 
-    def _drawn(self) -> None:
-        self._book.save(self.page, self.canvas.drawing)
-        self._show_picture()
-        self._after_edit()
+    def _drawn(self, name: str, merge: object) -> None:
+        if merge is None:
+            self.book.session.end_merge()
+        self.book.save(self.page, self.canvas.drawing, name, merge)
+        self._show_picture(same=True)
+        self.after_edit()
 
-    def _after_edit(self) -> None:
+    def after_edit(self) -> None:
         self.pictures.show_changed()
-        self._show_changed()
+        self.show_changed()
+        self._later.start()
         self.edited.emit()
 
-    def _do(self, work) -> bool:
-        try:
-            work()
-        except (WorkshopError, OSError) as error:
-            box = QMessageBox(
-                QMessageBox.Icon.Warning, "FF4Workshop", "That did not work.", parent=self
-            )
-            box.setInformativeText(f"{error}.")
-            box.exec()
-            return False
+    def _renew_list(self) -> None:
+        self.thumbnails.forget()
+        self.pictures.renew_pictures()
+
+    def take_over(self) -> None:
+        """Show a change that was not drawn here."""
         self.refresh()
         self.edited.emit()
-        return True
 
-    def _explain_blocked(self) -> None:
-        self.sharing.setText("The game takes this piece from somewhere else, so it stays.")
+    def _do(self, work: Callable[[], object]) -> None:
+        self.tools.cancel()
+        if self.attempt(work):
+            self.take_over()
 
-    # Files
+    # The window
 
-    def _suggested(self) -> str:
-        name = "".join(c if c.isalnum() or c in " -()" else " " for c in self.page.name)
-        return str(Path(self._state.value("folder", str(Path.home()), str)) / f"{name.strip()}.png")
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:  # noqa: N802
+        if self.page and self.page.views and dropped_file(event.mimeData()):
+            event.acceptProposedAction()
 
-    def _export(self) -> None:
-        name, _ = QFileDialog.getSaveFileName(self, "Export PNG", self._suggested(), _PNG)
-        if name:
-            path = Path(name)
-            path = path if path.suffix else path.with_suffix(".png")
-            self._state.set_value("folder", str(path.parent))
-            values = self._book.colour_values(self._palette)
-            self._do(lambda: write_png(path, self.canvas.drawing, values))
+    def dropEvent(self, event: QDropEvent) -> None:  # noqa: N802
+        path = dropped_file(event.mimeData())
+        event.acceptProposedAction()
+        # Later, so that the other program does not wait for a question asked here.
+        QTimer.singleShot(0, self, lambda: self.exchange.take_file(path))
 
-    def _import(self) -> None:
-        name, _ = QFileDialog.getOpenFileName(self, "Import PNG", self._suggested(), _PNG)
-        if name:
-            self._state.set_value("folder", str(Path(name).parent))
-            self._do(lambda: self.import_file(Path(name)))
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
+        step = {Qt.MouseButton.BackButton: -1, Qt.MouseButton.ForwardButton: 1}.get(event.button())
+        self._visit(step) if step else super().mousePressEvent(event)
 
-    def import_file(self, path: Path) -> None:
-        dialog = ImportDialog(
-            self._book, self.page, self.view.currentIndex(), self._which, read_image(path), self
-        )
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            dialog.save()
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self.canvas.setFocus()
 
     def closeEvent(self, event) -> None:  # noqa: N802
-        self._state.save(self, [self.split])
+        self.tools.cancel()
+        self.exchange.outside.close()
+        self.state.save(self, [self.split])
         event.accept()
 
     def reject(self) -> None:
-        """Esc closes the window the same way as its button."""
-        self.close()
+        """Esc takes back what is going on, and never closes the window."""
+        if not self.tools.escape() and self.part is not None:
+            self.choose_part(None)

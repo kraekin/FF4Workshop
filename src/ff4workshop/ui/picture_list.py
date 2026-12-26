@@ -3,8 +3,8 @@
 from collections.abc import Iterable
 from typing import Protocol
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QIcon
 from PySide6.QtWidgets import (
     QComboBox,
     QLineEdit,
@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.services.data.books import Row
-from ff4workshop.ui.kit import ACCENT, M, set_margins
+from ff4workshop.ui.kit import ACCENT, M, S, set_margins
 
 _DATA = Qt.ItemDataRole.UserRole
 ALL, CHANGED = "All", "Changed"
@@ -29,18 +29,32 @@ class Book(Protocol):
     def groups(self) -> Iterable[str]: ...
 
 
+class Pictures(Protocol):
+    """Small pictures for the names. Making one takes a moment."""
+
+    def ready(self, ref: DataRef) -> QIcon | None: ...
+    def is_fresh(self, ref: DataRef) -> bool: ...
+    def of(self, ref: DataRef) -> QIcon: ...
+
+
 class PictureList(QWidget):
     chosen = Signal()
 
-    def __init__(self, book: Book) -> None:
+    def __init__(self, book: Book, pictures: Pictures | None = None, size: QSize | None = None):
         super().__init__()
-        self._book = book
+        self._book, self._pictures = book, pictures
+        self._later = QTimer(self, singleShot=True, interval=0)
+        self._later.timeout.connect(self._make_picture)
         self.search = QLineEdit(placeholderText="Find by name", clearButtonEnabled=True)
         self.group = QComboBox(toolTip="Which ones to list")
         self.group.addItems([ALL, *book.groups(), CHANGED])
         self.group.setMaxVisibleItems(20)
         self.list = QListWidget(uniformItemSizes=True)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        if pictures:
+            self.list.setIconSize(size)
+            self._row = QSize(0, size.height() + 2 * S)
+            self.list.verticalScrollBar().valueChanged.connect(self._later.start)
         layout = set_margins(QVBoxLayout(self), 0, M)
         layout.addWidget(self.search)
         layout.addWidget(self.group)
@@ -79,6 +93,10 @@ class PictureList(QWidget):
                     continue
                 item = QListWidgetItem(row.name, self.list)
                 item.setData(_DATA, row.ref)
+                if self._pictures:
+                    item.setSizeHint(self._row)
+                    if ready := self._pictures.ready(row.ref):
+                        item.setIcon(ready)
                 item.setToolTip(f"{row.name}, changed" if row.changed else row.name)
                 if row.changed:
                     item.setForeground(QColor(ACCENT))
@@ -89,7 +107,35 @@ class PictureList(QWidget):
             self.list.verticalScrollBar().setValue(place)
         if self.list.currentItem():
             self.list.scrollToItem(self.list.currentItem())
+        self._later.start()
         self.chosen.emit()
+
+    def _make_picture(self) -> None:
+        """Make one missing picture that can be seen, and come back for the next."""
+        if not self._pictures or not self.isVisible():
+            return
+        area = self.list.viewport().rect()
+        first = self.list.indexAt(area.topLeft()).row()
+        for index in range(max(first, 0), self.list.count()):
+            item = self.list.item(index)
+            if self.list.visualItemRect(item).top() > area.bottom():
+                return
+            if not self._pictures.is_fresh(item.data(_DATA)):
+                item.setIcon(self._pictures.of(item.data(_DATA)))
+                self._later.start()
+                return
+
+    def renew_pictures(self) -> None:
+        """Make the pictures again, after an edit."""
+        self._later.start()
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        self._later.start()
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._later.start()
 
     def show_changed(self) -> None:
         """Only colour the names again, after an edit."""

@@ -5,6 +5,7 @@ see-through. One piece can be at several places in a picture, and then all of th
 """
 
 from collections import defaultdict
+from collections.abc import Collection, Iterable
 
 from ff4workshop.codecs.graphics import (
     pack_linear4,
@@ -15,6 +16,10 @@ from ff4workshop.codecs.graphics import (
 from ff4workshop.model.pictures import AREA, FLIP_X, FLIP_Y, SIDE, Cell, Form, Picture
 from ff4workshop.services.pictures.store import Store
 
+Place = tuple[int, int]
+Pixel = tuple[int, int, int]
+"""x, y, and the colour within its row."""
+State = dict[int, bytes]
 _DEPTH = {Form.TWO_BITS: 2, Form.THREE_BITS: 3, Form.FOUR_BITS: 4}
 
 
@@ -50,7 +55,7 @@ class Drawing:
         self._stored = {at: store.is_stored(at, form.size) for at, form in self._forms.items()}
         self.pixels = bytearray(picture.width * picture.height)
         """The whole picture as colour numbers, row by row."""
-        self._changed: set[int] = set()
+        self._before = self.keep()
         self.redraw(range(len(picture.cells)))
 
     # Showing
@@ -104,40 +109,74 @@ class Drawing:
 
     def put(self, x: int, y: int, colour: int) -> list[int]:
         """Change one pixel. Return the cells that look different."""
-        if not self.can_change(x, y):
-            return []
-        cell = self.picture.cells[self.cell_at(x, y)]
-        if not 0 <= colour < self.picture.size_of(cell):
-            return []
-        place = place_in_piece(cell, x % SIDE, y % SIDE)
-        piece = self._pieces[cell.at]
-        if piece[place] == colour:
-            return []
-        piece[place] = colour
-        self._changed.add(cell.at)
-        cells = self.users[cell.at]
+        return sorted(self.paint([(x, y, colour)]))
+
+    def paint(self, pixels: Iterable[Pixel]) -> set[int]:
+        """Change many pixels. What the game or the piece does not allow is left out."""
+        picture, changed = self.picture, set()
+        for x, y, colour in pixels:
+            index = self.cell_at(x, y)
+            if index is None:
+                continue
+            cell = picture.cells[index]
+            if not self._stored[cell.at] or not 0 <= colour < picture.size_of(cell):
+                continue
+            place, piece = place_in_piece(cell, x % SIDE, y % SIDE), self._pieces[cell.at]
+            if piece[place] != colour:
+                piece[place] = colour
+                changed.add(cell.at)
+        return self._show(changed)
+
+    def _show(self, pieces: Iterable[int]) -> set[int]:
+        cells = {index for at in pieces for index in self.users[at]}
         self.redraw(cells)
         return cells
 
-    def area(self, x: int, y: int) -> list[tuple[int, int]]:
-        """The pixels of the same colour around one, as far as its row of colours goes."""
+    def area(self, x: int, y: int, cells: Collection[int] | None = None) -> list[Place]:
+        """The pixels of the same colour around one, as far as its row of colours goes.
+
+        With cells, it does not go on into others.
+        """
         start = self.colour_at(x, y), self.row_at(x, y)
         if start[1] is None:
             return []
+
+        def fits(x: int, y: int) -> bool:
+            return (self.colour_at(x, y), self.row_at(x, y)) == start and (
+                cells is None or self.cell_at(x, y) in cells
+            )
+
         found, waiting = {(x, y)}, [(x, y)]
         while waiting:
             x, y = waiting.pop()
             for near in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
-                if near not in found and (self.colour_at(*near), self.row_at(*near)) == start:
+                if near not in found and fits(*near):
                     found.add(near)
                     waiting.append(near)
         return sorted(found)
 
+    def keep(self) -> State:
+        """Everything as it is now, to come back to with go_back."""
+        return {at: bytes(piece) for at, piece in self._pieces.items()}
+
+    def go_back(self, state: State) -> set[int]:
+        """Return the cells that look different. The state can be from an older drawing."""
+        changed = [
+            at for at, piece in state.items() if self._stored.get(at) and piece != self._pieces[at]
+        ]
+        for at in changed:
+            self._pieces[at][:] = state[at]
+        return self._show(changed)
+
+    def follow(self, state: State) -> None:
+        """Show the pieces of another drawing where this one has the same."""
+        changed = [at for at, piece in state.items() if self._pieces.get(at, piece) != piece]
+        for at in changed:
+            self._pieces[at][:] = state[at]
+        self._show(changed)
+
     def set_piece(self, at: int, pixels: bytes) -> None:
-        if self._stored[at] and pixels != self._pieces[at]:
-            self._pieces[at][:] = pixels
-            self._changed.add(at)
-            self.redraw(self.users[at])
+        self.go_back({at: pixels})
 
     def is_own(self, at: int) -> bool:
         """False for a piece that the game takes from something else."""
@@ -148,4 +187,8 @@ class Drawing:
 
     def changes(self) -> dict[int, bytes]:
         """What to store, by place."""
-        return {at: pack(self._forms[at], bytes(self._pieces[at])) for at in sorted(self._changed)}
+        return {
+            at: pack(self._forms[at], bytes(piece))
+            for at, piece in sorted(self._pieces.items())
+            if piece != self._before[at]
+        }
