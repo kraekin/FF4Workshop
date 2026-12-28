@@ -333,6 +333,10 @@ and compares it with the editor.
   the map, then X and Y, and most have a world after that (`$171B`, `$171F`, `$1723`,
   `$1727`). `$00:9CB7` boards one on the same tile. (Simulator)
 - Switch 10 makes the Enterprise stand lava, 57 the Falcon. 48 opens the passage. (Code)
+- The pieces of a vehicle are in the table at `0x2BFB4`: 32 bytes for each direction (up, right,
+  down, left), two frames of four sprites (X, Y, piece, flags). Right is left mirrored. The
+  Enterprise adds `$78` to the piece (`0x2B984`), which is piece 72 of the vehicle graphics, and `$18`
+  to the flags, which is NPC palette 4. How fast the propellers turn is at `0x2BE37`. (Bytes, picture)
 
 **Speed.** `$AC` is one of four speeds: 0 on foot, 1 chocobo, hovercraft, ship and the fast steps of
 scenes, 2 black chocobo, 3 airships. (Code)

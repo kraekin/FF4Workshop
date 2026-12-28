@@ -1,9 +1,7 @@
 """The menus of the main window."""
 
 from PySide6.QtGui import QAction, QKeySequence
-from PySide6.QtWidgets import QMessageBox
 
-from ff4workshop import __version__
 from ff4workshop.services.pictures.battle_pages import (
     BACKDROPS,
     BOSSES,
@@ -24,6 +22,7 @@ from ff4workshop.services.pictures.map_pages import (
 from ff4workshop.services.pictures.screen_pages import SCREENS
 from ff4workshop.services.sound.book import GROUPS as SOUND_GROUPS
 from ff4workshop.ui import data_tool
+from ff4workshop.ui.about_window import AboutWindow
 from ff4workshop.ui.test_menu import TestMenu
 
 _LATER = "Not made yet. It comes in a later version."
@@ -119,10 +118,6 @@ class MainMenus:
         about.addAction(self._action("&About FF4Workshop", self._about, rom=False))
 
     def _about(self) -> None:
-        QMessageBox.about(
-            self,
-            "About FF4Workshop",
-            f"<b>FF4Workshop {__version__}</b><p>An editor for Final Fantasy IV on the SNES.</p>"
-            "<p>Its data definitions come from the everything8215/ff4 disassembly. "
-            "FF4Workshop is free software under the GPL, version 3.</p>",
-        )
+        window = AboutWindow(self.session, self)
+        window.exec()
+        window.deleteLater()

@@ -12,7 +12,6 @@ walk, and lists where every story switch is used. Items, spells, shops, characte
 battles, graphics, battle animations and music can all be edited, and new monsters can be added.
 
 Nothing is released yet. The first release will be 1.0, when every feature is done.
-See [PLAN.md](PLAN.md) for the roadmap.
 
 You need your own copy of the game. This project does not include or distribute ROMs or
 game data. Your ROM is never modified: edits are saved in a project, and exported to a
