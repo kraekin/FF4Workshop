@@ -102,11 +102,15 @@ class WorldTileSet:
         return self.animated
 
     def colours(self, time: int) -> list[tuple[int, int, int]]:
+        return [to_rgb(colour) for colour in self.game_colours(time)]
+
+    def game_colours(self, time: int) -> list[int]:
+        """The colours as the game stores them."""
         colours = list(self._colours)
         if self.world == 1:
             lava = unpack_palette(self._session.entries("lavaColours")[_LAVA_ORDER[time >> 4 & 7]])
             colours[_LAVA_AT : _LAVA_AT + len(lava)] = lava
-        return [to_rgb(colour) for colour in colours]
+        return colours
 
 
 class _Motion:

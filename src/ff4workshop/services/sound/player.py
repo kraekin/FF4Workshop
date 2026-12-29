@@ -31,6 +31,26 @@ class Piece:
     """Seconds after which it fades out, for something that never ends."""
 
 
+@dataclass(frozen=True)
+class Cue:
+    """Something that happens during a track, at a step of the sound program."""
+
+    step: int
+    effect: int | None = None
+    memory: bytes | None = None
+    """The memory with another song."""
+    fade: bool = False
+    """The song fades out."""
+
+
+@dataclass(frozen=True)
+class Track(Piece):
+    """The music and sounds of a whole scene, one after another. The start is a step."""
+
+    cues: tuple[Cue, ...] = ()
+    end: int = 0
+
+
 class Machine:
     """The sound chip with a piece in it. It goes on for as long as it is asked."""
 
@@ -61,6 +81,39 @@ class Machine:
             yield self.at, left, right
             loud = any(left[::16]) and max(map(abs, left)) + max(map(abs, right)) > 24
             quiet = 0 if self.sequencer.is_playing or loud else quiet + 8
+
+
+class TrackMachine:
+    def __init__(self, track: Track) -> None:
+        self._track = track
+        self.sequencer, self.mixer = Sequencer(track.memory), Mixer(track.memory)
+        songs = [cue.step for cue in track.cues if cue.memory and cue.step <= track.start]
+        self.at = max(songs, default=track.start)
+        # Go on in the middle of a song that has begun earlier.
+        while self.at < track.start:
+            self._begin(self.at)
+            self.sequencer.step()
+            self.at += 1
+
+    def _begin(self, step: int) -> None:
+        for cue in self._track.cues:
+            if cue.step != step:
+                continue
+            if cue.memory:
+                self.sequencer, self.mixer = Sequencer(cue.memory), Mixer(cue.memory)
+                self.sequencer.play_song()
+            if cue.effect is not None:
+                self.sequencer.play_effect(cue.effect)
+            if cue.fade:
+                self.sequencer.is_fading = True
+
+    def steps(self) -> Iterator[tuple[int, list[int], list[int]]]:
+        while self.at < self._track.end:
+            self._begin(self.at)
+            self.sequencer.step()
+            left, right = self.mixer.render(self.sequencer.registers)
+            yield self.at, left, right
+            self.at += 1
 
 
 def frames(left: list[int], right: list[int], volume: float = 1.0) -> bytes:
@@ -140,7 +193,8 @@ class _Playing(threading.Thread):
             self.join(1)
 
     def run(self) -> None:
-        machine = Machine(self.piece)
+        is_track = isinstance(self.piece, Track)
+        machine = TrackMachine(self.piece) if is_track else Machine(self.piece)
         most = self.piece.longest and int(self.piece.longest * RATE / STEP)
         fade = RATE // STEP
         chunk: list[bytes] = []

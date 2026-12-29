@@ -148,11 +148,15 @@ _ADDED = (
     Table("soundNames", "Your names of sounds", "array", None, 0, 128, blank=b"", layout=_NAME),
     Table("sampleNames", "Your names of instruments", "array", None, 0, 64, blank=b"",
           layout=_NAME),
+    Table("cutscenes", "Cutscenes", "array", None, 0, 255, blank=b"", layout={"type": "data"}),
+    Table("cutsceneNames", "Your names of cutscenes", "array", None, 0, 255, blank=b"",
+          layout=_NAME),
 )  # fmt: skip
 """Events 256 and up, animation scripts 79 and up and their pictures 361 and up, which need the
 2 MB ROM, numbers that are in the program's code (see services/data/item_rules.py), notes that
 stay in the project, instruments 23 and up with their settings, and music that is in the code (see
-services/sound/), and pictures that belong to one monster (see services/data/looks.py)."""
+services/sound/), pictures that belong to one monster (see services/data/looks.py), and cutscenes
+(see services/cutscenes/)."""
 
 NEW_MONSTERS = 31
 """The game has 224 monsters, and 255 stands for none."""

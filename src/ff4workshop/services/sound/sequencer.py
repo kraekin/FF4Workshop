@@ -17,7 +17,9 @@ STEP = 144
 RATE = 32000
 EFFECT_LIST = 0xFD00
 EFFECT_TEMPO, EFFECT_VOICES, VOICES = 0x78, (13, 14, 15), 16
-_NORMAL, _SONG_VOLUME = 0x48, 0xFF
+_NORMAL, _FULL = 0x48, 0xFFFF
+_SLOW_FADE = 0x70
+"""How much of the volume a slow fade takes away in each step. (Interrupt $85)"""
 KEY_ON, KEY_OFF, FLAGS, ECHO_ON = 0x4C, 0x5C, 0x6C, 0x4D
 FEEDBACK, ECHO_LEFT, ECHO_RIGHT, ECHO_DELAY, ECHO_PLACE = 0x0D, 0x2C, 0x3C, 0x7D, 0x6D
 NO_ECHO = 0x20
@@ -76,6 +78,7 @@ class Sequencer:
         self.echo_on = 0
         self.flags = NO_ECHO
         self.new_volume = self.new_pitch = 0
+        self.song_volume, self.is_fading = _FULL, False
         self.ticks = 0
         """Ticks of the song since it started."""
         self.effect_ticks = 0
@@ -98,6 +101,7 @@ class Sequencer:
         for voice in self.voices[8:]:
             voice.pointer = 0
         self.tempo, self.count, self.ticks = 1, 0xFF, 0
+        self.song_volume, self.is_fading = _FULL, False
         self.delay = 5
         self.update_noise()
         self.update_noise_clock()
@@ -172,8 +176,18 @@ class Sequencer:
         registers[ECHO_ON] = self.echo_on
         registers[KEY_OFF], registers[KEY_ON] = self.key_off, self.key_on
         self.key_on = self.key_off = 0
+        if self.is_fading:
+            self._fade()
         self._song()
         self._effects()
+
+    def _fade(self) -> None:
+        """The song goes on when nobody hears it any more."""
+        before = self.song_volume >> 8
+        self.song_volume = max(0, self.song_volume - _SLOW_FADE)
+        self.is_fading = self.song_volume > 0
+        if self.song_volume >> 8 != before:
+            self.new_volume = 0xFF
 
     def _song(self) -> None:
         self.count += self.tempo
@@ -327,7 +341,7 @@ class Sequencer:
             if voice.tremolo >> 8:
                 volume = volume * (voice.tremolo >> 8) >> 8
             if not voice.is_effect:
-                volume = volume * _SONG_VOLUME >> 8
+                volume = volume * (self.song_volume >> 8) >> 8
             volume = volume * _NORMAL >> 8
             pan = (voice.pan >> 8) + (voice.sweep >> 8) & 0xFF
             registers[voice.register] = volume * (pan ^ 0xFF) >> 8

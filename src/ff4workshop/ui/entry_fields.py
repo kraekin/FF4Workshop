@@ -6,6 +6,7 @@ from typing import Any
 from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
+    QDoubleSpinBox,
     QFormLayout,
     QGridLayout,
     QLabel,
@@ -15,7 +16,17 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.services.data.forms import CHECK, CHOICE, FLAGS, NUMBER, PRICE, TEXT, Entry
+from ff4workshop.model.cutscene import SCREENS
+from ff4workshop.services.data.forms import (
+    CHECK,
+    CHOICE,
+    FLAGS,
+    NUMBER,
+    PRICE,
+    TEXT,
+    TIME,
+    Entry,
+)
 from ff4workshop.ui.fields import GpSpin, SearchCombo, narrow_combo
 from ff4workshop.ui.kit import XL, L, M, S, set_margins
 from ff4workshop.ui.listening import ListenButton, beside
@@ -125,6 +136,14 @@ def _field(entry: Entry, put: Callable[[Any], None]) -> QWidget:
         spin.setMaximumWidth(_NARROW)
         spin.valueChanged.connect(put)
         return spin
+    if entry.shape == TIME:
+        time = QDoubleSpinBox(decimals=2, keyboardTracking=False)
+        time.setRange(entry.least / SCREENS, entry.most / SCREENS)
+        time.setSingleStep(0.1)
+        time.setSuffix(" s")
+        time.setMaximumWidth(_NARROW)
+        time.valueChanged.connect(lambda value: put(round(value * SCREENS)))
+        return time
     if entry.shape == CHOICE:
         combo = SearchCombo() if len(entry.choices) > _SHORT else narrow_combo()
         combo.setMaximumWidth(_WIDE)
@@ -176,6 +195,8 @@ def show_entry(field: QWidget, entry: Entry) -> None:
     with QSignalBlocker(field):
         if isinstance(field, QSpinBox):
             field.setValue(value)
+        elif isinstance(field, QDoubleSpinBox):
+            field.setValue(value / SCREENS)
         elif isinstance(field, QCheckBox):
             field.setChecked(bool(value))
         elif isinstance(field, QLineEdit):

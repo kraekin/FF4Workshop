@@ -1,0 +1,110 @@
+"""The cutscenes of a project: making, copying, changing and deleting them."""
+
+from collections.abc import Callable
+from functools import lru_cache
+from operator import is_
+
+from ff4workshop.codecs.cutscene import pack_cutscene, unpack_cutscene
+from ff4workshop.errors import DataError
+from ff4workshop.model.cutscene import CUTSCENE_COUNT, ORIGINAL_CUTSCENES, Cutscene
+from ff4workshop.model.data_refs import CUTSCENE, DataRef
+from ff4workshop.services.cutscenes.checks import Problem, problems
+from ff4workshop.services.cutscenes.editing import new_cutscene
+from ff4workshop.services.cutscenes.names import is_there, new_name, new_numbers, title
+from ff4workshop.services.cutscenes.picture import CutscenePictures
+from ff4workshop.services.cutscenes.zoom import Zoom, zoom_of
+from ff4workshop.services.events import Events
+from ff4workshop.services.use import Use
+
+_BARON = 102 * 16, 158 * 16
+"""A new cutscene begins above the Kingdom of Baron."""
+_SOURCES = ("eventScript", "moreEvents", "eventNames")
+_read = lru_cache(64)(unpack_cutscene)
+
+
+class CutsceneBook:
+    def __init__(self, events: Events) -> None:
+        self.events = events
+        self.session = events.maps.session
+        self.zoom: Zoom = zoom_of(self.session.rom)
+        self.pictures = CutscenePictures(self.session)
+        self._uses: dict[int, list[Use]] = {}
+        self._read_from: tuple = ()
+        self._checked: tuple[Cutscene, tuple[Problem, ...]] | None = None
+
+    # Reading
+
+    def numbers(self) -> list[int]:
+        return new_numbers(self.session)
+
+    def exists(self, number: int | None) -> bool:
+        return number is not None and number >= ORIGINAL_CUTSCENES and is_there(
+            self.session, number
+        )  # fmt: skip
+
+    def title(self, number: int) -> str:
+        return title(self.session, number)
+
+    def scene(self, number: int) -> Cutscene:
+        return _read(self.session.entries("cutscenes")[number])
+
+    def problems(self, scene: Cutscene) -> tuple[Problem, ...]:
+        if self._checked is None or self._checked[0] != scene:
+            self._checked = scene, problems(self.pictures, scene)
+        return self._checked[1]
+
+    def uses(self, number: int) -> list[Use]:
+        """The events that play a cutscene."""
+        sources = tuple(map(self.session.entries, _SOURCES))
+        if not self._read_from or not all(map(is_, sources, self._read_from)):
+            self._uses, self._read_from = {}, sources
+            for event in self.events.numbers:
+                played = {
+                    command.data[1]
+                    for command in self.events.commands(event, everything=True)
+                    if command.key == "cinematic"
+                }
+                for one in played:
+                    use = Use(self.events.name(event), event=event)
+                    self._uses.setdefault(one, []).append(use)
+        return self._uses.get(number, [])
+
+    # Changing
+
+    def put(self, number: int, scene: Cutscene, name: str, merge: object = None) -> None:
+        """Store another version. Changes with the same mark are one step for undo."""
+        merge = None if merge is None else (CUTSCENE, number, merge)
+        with self.session.step(name, DataRef(CUTSCENE, number), merge=merge):
+            self.session.set_entry("cutscenes", number, pack_cutscene(scene))
+
+    def change(self, number: int, work: Callable[[Cutscene], Cutscene], name: str) -> None:
+        self.put(number, work(self.scene(number)), name)
+
+    def rename(self, number: int, name: str) -> None:
+        name = name.strip()
+        text = "" if name == new_name(number) else name
+        with self.session.step("Rename a cutscene", DataRef(CUTSCENE, number)):
+            self.session.set_entry("cutsceneNames", number, text.encode("utf-8"))
+
+    def new(self, scene: Cutscene | None = None, name: str = "") -> int:
+        """Add a cutscene, and give its number."""
+        entries = self.session.entries("cutscenes")
+        free = (n for n in range(ORIGINAL_CUTSCENES, CUTSCENE_COUNT) if not entries[n])
+        number = next(free, None)
+        if number is None:
+            most = CUTSCENE_COUNT - ORIGINAL_CUTSCENES
+            raise DataError(f"There are {most} new cutscenes already, and no room for more")
+        with self.session.step("New cutscene", DataRef(CUTSCENE, number)):
+            self.put(number, scene or new_cutscene(*_BARON), "")
+            self.session.set_entry("cutsceneNames", number, name.encode("utf-8"))
+        return number
+
+    def copy(self, number: int) -> int:
+        return self.new(self.scene(number), f"{self.title(number)}, copy")
+
+    def delete(self, number: int) -> None:
+        if uses := self.uses(number):
+            raise DataError(f'The event "{uses[0].text}" still plays it. Remove that step first')
+        with self.session.step("Delete a cutscene", DataRef(CUTSCENE, number)):
+            self.session.set_entry("cutscenes", number, b"")
+            self.session.set_entry("cutsceneNames", number, b"")

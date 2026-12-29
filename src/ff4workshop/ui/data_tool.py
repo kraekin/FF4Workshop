@@ -11,6 +11,7 @@ from ff4workshop.model.data_refs import (
     AUTO,
     BATTLE,
     COMMAND,
+    CUTSCENE,
     GROUP,
     INN,
     ITEM,
@@ -52,6 +53,7 @@ class DataTool(QObject):
     picture_wanted = Signal(object)
     animation_wanted = Signal(object)
     music_wanted = Signal(object)
+    cutscene_wanted = Signal(object)
 
     def __init__(self, window: QWidget, view: MapView) -> None:
         super().__init__(window)
@@ -92,6 +94,9 @@ class DataTool(QObject):
             return
         if ref.kind in MUSIC:
             self.music_wanted.emit(ref)
+            return
+        if ref.kind == CUTSCENE:
+            self.cutscene_wanted.emit(ref)
             return
         self.open(next(kind for kind in KINDS if ref.kind in kind.kinds), ref)
 

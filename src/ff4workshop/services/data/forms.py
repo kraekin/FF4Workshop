@@ -12,9 +12,10 @@ from ff4workshop.errors import DataError
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.project.session import Session
 
-NUMBER, PRICE, CHOICE, FLAGS, CHECK, TEXT = (
-    "number", "price", "choice", "flags", "check", "text",
+NUMBER, PRICE, CHOICE, FLAGS, CHECK, TEXT, TIME = (
+    "number", "price", "choice", "flags", "check", "text", "time",
 )  # fmt: skip
+"""A time is counted in screens, of which there are 60 in a second, and shown in seconds."""
 Choices = tuple[tuple[int, str], ...]
 
 

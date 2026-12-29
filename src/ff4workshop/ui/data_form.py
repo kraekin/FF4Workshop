@@ -16,6 +16,7 @@ from ff4workshop.services.data.forms import (
     Section,
 )  # fmt: skip
 from ff4workshop.ui.behaviour_table import BehaviourTable
+from ff4workshop.ui.camera_map import CameraMap
 from ff4workshop.ui.entry_fields import LABELS, add_field, look_of, new_form, show_entry
 from ff4workshop.ui.formation_view import FormationView, MonsterView
 from ff4workshop.ui.kit import L, M, S, mark, set_margins
@@ -25,7 +26,7 @@ from ff4workshop.ui.spell_table import SpellTable
 
 _SHAPES = {
     "levels": LevelTable, "spells": SpellTable, "picture": MonsterView,
-    "formation": FormationView, "behaviour": BehaviourTable,
+    "formation": FormationView, "behaviour": BehaviourTable, "camera map": CameraMap,
 }  # fmt: skip
 
 
@@ -41,6 +42,8 @@ class DataForm(QScrollArea):
         self._fields: list[QWidget] = []
         self._entries: list[Entry] = []
         self._tables: list[QWidget] = []
+        self._heads: list[tuple[QLabel, QLabel]] = []
+        """The title and the note of each section."""
         self.technical = Technical()
 
     def show_sections(self, ref: object, sections: list[Section], numbers: list) -> None:
@@ -53,12 +56,17 @@ class DataForm(QScrollArea):
             self._key = key
             self._build(sections)
             self.verticalScrollBar().setValue(place)
+        for section, (title, note) in zip(sections, self._heads, strict=True):
+            title.setText(section.title)
+            note.setText(section.note)
+            note.setVisible(bool(section.note))
         for entry, field in zip(self._entries, self._fields, strict=True):
             show_entry(field, entry)
         tables = [section.data for section in sections if section.shape in _SHAPES]
         for table, data in zip(self._tables, tables, strict=True):
             table.load(data)
         self.technical.set_rows(tuple(numbers))
+        self.technical.setVisible(bool(numbers))
 
     def field(self, name: str, title: str | None = None) -> QWidget:
         """The field of a value. For tests."""
@@ -71,17 +79,18 @@ class DataForm(QScrollArea):
         return self._tables[number]
 
     def _build(self, sections: list[Section]) -> None:
-        self._fields, self._tables = [], []
+        self._fields, self._tables, self._heads = [], [], []
         body = QWidget()
         column = set_margins(QVBoxLayout(body), 0, L)
         column.setContentsMargins(0, 0, L, 0)
         for section in sections:
             part = set_margins(QVBoxLayout(), 0, M)
-            part.addWidget(mark(QLabel(section.title), role="heading"))
-            if section.note:
-                note = mark(QLabel(section.note, wordWrap=True), role="hint")
-                note.setTextFormat(Qt.TextFormat.PlainText)
-                part.addWidget(note)
+            title = mark(QLabel(), role="heading")
+            note = mark(QLabel(wordWrap=True), role="hint")
+            note.setTextFormat(Qt.TextFormat.PlainText)
+            part.addWidget(title)
+            part.addWidget(note)
+            self._heads.append((title, note))
             if section.shape in _SHAPES:
                 table = _SHAPES[section.shape]()
                 table.wanted.connect(self.wanted)
@@ -113,4 +122,4 @@ class DataForm(QScrollArea):
 
 def _look_of(section: Section) -> tuple:
     entries = tuple(map(look_of, section.entries))
-    return section.title, section.note, section.shape, entries
+    return section.shape, entries

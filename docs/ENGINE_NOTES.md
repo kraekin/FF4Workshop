@@ -76,6 +76,7 @@ Source: ROM, and the game's code run in the simulator (`tests/test_expansion.py`
 
 - Banks `$20`-`$3F` hold the moved tables. The old places are filled with `$FF`, and no code
   in the tests ever reads them. The map is at the top of `patches/expansion.asm`.
+- Some of the old places are used again: for monsters' own pictures and for cutscenes.
 - World layouts have a bank each: `$32`, `$33` and `$34`. World triggers are in `$2B`.
 - Map names are in `$35`. Three reads change, at `$00:B630`, `$B640` and `$B66B`.
 - Triggers, NPC placement and event scripts only needed a new bank number in each read.
@@ -276,6 +277,61 @@ Source: ROM and code, and edited events run in the simulator (`tests/test_events
   20, 48, 50, 54, 57, 61, 62, 66, 86 and 225. Only 225 is on when a game starts.
 - Trigger script 255 and character script 511 cannot be used: the pointer after them is
   data. Only events 64, 75 and 76 are free in the 1 MB ROM.
+
+## Cutscenes
+Found in the loading code. The player was proven in the simulator, which compares every screen
+of it with the preview (`tests/test_cutscenes_game.py`).
+
+- Command `$FD` calls `$00:C17C`, which uses a table of 65 addresses at `$00:C195`. Each cutscene
+  of the original game is a small program. It does not check the number: 65 and up run whatever
+  comes after the table.
+- 36 of them fly over a world map (0, 1, 3, 4, 14-24, 31-39, 41-45, 47, 48, 51, 53, 54, 59, 64),
+  9 are effects on a map (2, 5-8, 12, 30, 49, 58), 6 fill the screen (9, 50, 52, 55-57), and 14 only
+  change something (10, 11, 13, 25-29, 40, 46, 60-63).
+
+**The player for new cutscenes** (`patches/cutscenes.asm`, only in the 2 MB ROM, and only if the
+project has cutscenes)
+- Five bytes at `$00:C17F` jump to it, at `$20:8300`. It must end before `$20:9000`.
+- `$20:A000` has 256 addresses, 256 banks, the tables for the zoom at `$20:A300`, and the pictures of
+  the objects. `$FFFF` means a cutscene as in the original game.
+  Numbers from 65 without a cutscene do nothing.
+- The cutscenes are wherever there is room: `CUTSCENES` in `rom/space.py`. Except for the first, those
+  are places that the expanded ROM no longer uses. The form is explained in
+  `services/cutscenes/compiling.py`. While it reads commands, the data bank is the one of the
+  cutscene. All these banks (`$00`-`$3F`) have the same variables and hardware registers below `$8000`.
+- It moves things by adding a speed in 1/256 pixel on every screen. `legs.py` counts the same way.
+- Afterwards it puts back `$0600`-`$06FF`, `$0DDB`-`$0FDA` (colours and tile properties), `$7F4800`-`$7F4BFF` and
+  `$1700`-`$1707`, which it keeps at `$7FA000`-`$7FA7FF`. Its variables are at `$7FB000`-`$7FB224`.
+- It has 16 steps from one zoom level of the game to the next, because whole levels can be seen to jump
+  when they change slowly. It works out the size of every line itself, in two lists at `$7FA800` and
+  `$7FAA00`, and sets `$AD` so that the game's own interrupt finds the list. Half a list is done on each
+  screen, so a step takes two. `tests/test_cutscenes_game.py` compares every line with the preview.
+- It turns on the faster reading of banks `$80` and up (`$420D`) while it runs, from `$A0:8300`. The
+  sample with 20 ships needs at most 94% of the time of a screen.
+- Colours of characters on a map (`$0DDB`-`$0EDA`) are only loaded when a map opens, and
+  not when it is drawn again after a cutscene.
+
+**What the game does by itself**
+- Its routines need the high byte of A to be 0.
+- `$CA` = 2 fades the picture in during the interrupt. `$CA` = 1 makes the next map load fade in.
+- Going to a map opens the picture with the brightness in `$80`, which some original cutscenes leave at
+  0 (0, 1, 4, 14, 20, 23, 24, 39, 43, 50, 64). So the map stays black, unless the last byte of the step has bit `$20` (which sets `$CA`), or a
+  "Fade the screen" step (`$DA`) follows, as in the opening. (`$00:EEDF`, simulator)
+- Explosions make the first 32 sprites large, and change every 8 screens, in 4 steps. If switch
+  `$56` is on (`$128A` bit 6), their pictures are not loaded.
+- Shaking moves the picture by 1 pixel to the left or right at random.
+- A background is shown one line later than sprites.
+- A world map in memory is 64 by 64 tiles, of which 31 are left of and above the camera. On
+  the moon, `$7F5C71`-`$7F9C70` is used to unpack it.
+- Zoom tables: 0xA73CE for airships and 0xA74AE for the Lunar Whale, which sees more. The colours
+  for it are at 0xAC5A9 and 0xAC3E0. The game makes 16 lists for airships at `$7F0000` + `$200` for each
+  level, and 17 for the Lunar Whale from `$7F2200` on. On every screen it takes the one for `$AD` (`$10` is
+  the nearest).
+- Pictures: pieces `$020` from 0xDC680, `$030`-`$19F` from 0xE0000, `$1A0`-`$1FF` from 0xE1E00.
+- The sound program fades a song in steps of 4.5 ms: `$85` in 2.6 seconds, `$86` much faster.
+- Routines in bank `$00`: load the overworld `$8502`, underground `$853C`, moon `$8574`; load a map
+  `$83A4`, and again `$8452`; characters again `$BE67`; fade in `$8B92`, out `$8BB3`; reset sprites
+  `$8F59`; scroll a world map `$F3AB`; sprites of world maps `$92A2`; explosions `$DDED` and `$DE2F`.
 
 ## World maps
 

@@ -18,7 +18,7 @@ from ff4workshop.project.document import Project
 from ff4workshop.project.session import Session
 from ff4workshop.schema.tables import load_schema
 from ff4workshop.services import step_editing as steps
-from ff4workshop.services.cutscenes import CUTSCENES
+from ff4workshop.services.cutscenes.names import CUTSCENES
 from ff4workshop.services.event_editing import EventEditor, NoFreeEvent
 from ff4workshop.services.events import Events
 from ff4workshop.services.map_editing import MapEditor
@@ -116,7 +116,7 @@ def test_copying_and_deleting_several(codec):
 
 def test_what_the_game_would_misread_is_refused(codec):
     steps.check(script(codec, "F4 FF F8 01 FF FF"))
-    with pytest.raises(DataError, match="255"):
+    with pytest.raises(DataError, match="after a question"):
         steps.check(EventScript(((block(codec, "F7 D5"), block(codec, "F4 FF")),)))
     with pytest.raises(DataError, match="same time"):
         steps.check(EventScript(((Block(block(codec, "C0").commands * 64, 1),),)))
@@ -348,6 +348,19 @@ def test_a_sound_that_never_ends_gets_a_warning(editor, codec):
     assert warned("FB 37 FF") == warned("FB 47 E9 04 FB 00 FF") == warned("FB 47 FA 05 FF") == []
     assert warned("FB 47 F8 00 FB 00 FF FF") == [(0, 0)]
     assert warned("F8 00 FB 47 FF FB 00 FF") == [(0, 1)]
+
+
+def test_a_map_that_would_stay_black_gets_a_warning(editor, codec):
+    """After an original cutscene that ends in the dark."""
+
+    def warned(text: str) -> list:
+        return sorted(problems(editor.events, script(codec, text), BARON))
+
+    assert warned("FD 00 FE 00 90 1B 00 FF") == [(0, 1)]
+    assert warned("FD 00 FE 00 90 1B 20 FF") == warned("FD 00 FE 00 90 1B 00 C6 DA FF") == []
+    assert warned("FD 00 FF") == [(0, 0)]
+    # This one ends as bright as it began.
+    assert warned("FD 12 FE 00 90 1B 00 FF") == []
 
 
 def test_an_event_at_the_same_tile_of_another_map_counts(editor):

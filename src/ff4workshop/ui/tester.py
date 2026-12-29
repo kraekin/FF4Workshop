@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QWidget
 
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.texts import TextRef
+from ff4workshop.services.cutscenes.names import title
 from ff4workshop.services.emulator import launch
 from ff4workshop.services.events import Clause, Events, Script
 from ff4workshop.services.maps import Maps
@@ -85,6 +86,10 @@ class Tester(QObject):
 
     def text(self, ref: TextRef, number: int) -> bool:
         return self._start("Dialogue", lambda: self.service.text(self._options(), ref, number))
+
+    def cutscene(self, cutscene: int, number: int) -> bool:
+        name = title(self.service.session, cutscene)
+        return self._start(name, lambda: self.service.cutscene(self._options(), cutscene, number))
 
     def battle(self, battle: int, number: int) -> bool:
         name = self.service.battles()[battle]

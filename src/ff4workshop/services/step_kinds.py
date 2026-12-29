@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from ff4workshop.codecs.script import Command
 from ff4workshop.model.scripts import SONGS, SOUNDS
 from ff4workshop.services import step_fields as fields
-from ff4workshop.services.cutscenes import CUTSCENES, cutscene_name
 from ff4workshop.services.sound.tune import song_piece, sound_piece
 from ff4workshop.services.step_fields import Amount, Context, Field, Marks, Pick
 from ff4workshop.services.step_text import FIRST_WORLD, PARTY
@@ -122,8 +121,9 @@ KINDS: tuple[Kind, ...] = (
          (fields.pick("Against", 1, fields.battle_names, "Type the name of a monster"),),
          "The event goes on after a victory."),
     Kind("cinematic", "Play a cutscene", PLACES, _new(0xFD, 6), (
-        fields.pick("Cutscene", 1, fields.counted(lambda c, v: cutscene_name(v), CUTSCENES)),),
-         "Cutscenes cannot be changed. Most only look right on the map they were made for."),
+        fields.pick("Cutscene", 1, fields.cutscene_names),),
+         "You can make new ones in the cutscene window. Those of the original game cannot be "
+         "changed, and most only look right on the map they were made for."),
     Kind("door", "Open a secret door", PLACES, _new(0xD5),
          note="Opens a closed secret passage right next to the party, with a sound."),
     Kind("moon", "Fly between the worlds", PLACES, _new(0xD3),

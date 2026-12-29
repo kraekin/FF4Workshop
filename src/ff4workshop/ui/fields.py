@@ -10,10 +10,15 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QSpinBox,
+    QStyle,
+    QStyleOptionComboBox,
 )
 from shiboken6 import isValid
 
 from ff4workshop.services.records import MOST_GP, nearest_gp
+
+_LETTERS = 8
+"""How much of a name a narrow list shows at least."""
 
 
 def finish_typing() -> None:
@@ -26,21 +31,36 @@ def finish_typing() -> None:
             field.setFocus()
 
 
+class NarrowCombo(QComboBox):
+    """A list that may be narrower than its longest name.
+
+    It is as wide as with AdjustToMinimumContentsLengthWithIcon. But with that, Qt starts a timer
+    for each list, and complains in the terminal when a window has more than 16 of them.
+    """
+
+    def sizeHint(self) -> QSize:  # noqa: N802
+        metrics, icon = self.fontMetrics(), self.iconSize()
+        inside = QSize(
+            _LETTERS * metrics.horizontalAdvance("X") + icon.width() + 4,
+            max(metrics.lineSpacing(), 14, icon.height() + 2),
+        )
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        kind = QStyle.ContentsType.CT_ComboBox
+        return self.style().sizeFromContents(kind, option, inside, self)
+
+    minimumSizeHint = sizeHint  # noqa: N815
+
+
 def narrow_combo() -> QComboBox:
-    """A list that may be narrower than its longest name."""
-    combo = QComboBox()
-    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-    combo.setMinimumContentsLength(8)
-    return combo
+    return NarrowCombo()
 
 
-class SearchCombo(QComboBox):
+class SearchCombo(NarrowCombo):
     """A long list. Typing part of a name finds it."""
 
     def __init__(self) -> None:
         super().__init__(editable=True)
-        self.setSizeAdjustPolicy(self.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.setMinimumContentsLength(8)
         self.setInsertPolicy(self.InsertPolicy.NoInsert)
         self.completer().setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         self.completer().setFilterMode(Qt.MatchFlag.MatchContains)

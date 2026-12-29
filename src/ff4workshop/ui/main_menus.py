@@ -77,6 +77,7 @@ class MainMenus:
         data = self.menuBar().addMenu("&Game data")
         data.addAction(self._action("&Dialogue and text...", self.texts.open, "Ctrl+T"))
         data.addAction(self._action("S&witches and events...", self.switches.open, "Ctrl+K"))
+        data.addAction(self._action("C&utscenes...", lambda: self.cutscenes.open(), "Ctrl+L"))
         data.addSeparator()
         for kind, name, key in (
             (data_tool.ITEMS, "&Items", "Ctrl+I"),

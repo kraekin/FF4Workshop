@@ -36,6 +36,11 @@ from ff4workshop.rom.space import (
 )
 from ff4workshop.schema.tables import Table
 from ff4workshop.services.bps import apply_patch, create_patch
+from ff4workshop.services.cutscenes.exporting import (
+    CUTSCENE_ROOM,
+    cutscene_bytes,
+    cutscene_data,
+)
 from ff4workshop.services.data.item_rules import rule_changes
 from ff4workshop.services.data.summons import summon_changes
 from ff4workshop.services.sound.placing import sound_changes
@@ -89,7 +94,12 @@ def space_report(session: Session, expanded: bool | None = None) -> list[PoolUse
         for pool in pools(expanded)
         if pool.tables[0] not in MOVED_TABLES
     ]
-    return report if expanded else [*report, *_only_expanded(session)]
+    more = (
+        [PoolUse("Cutscenes", cutscene_bytes(session), CUTSCENE_ROOM)]
+        if expanded
+        else _only_expanded(session)
+    )
+    return [*report, *more]
 
 
 _MORE = {
@@ -98,6 +108,7 @@ _MORE = {
     "moreAnimationFrames": "Pictures of animations from 361 on",
     "moreSamples": "Instruments from 23 on",
     "monsterOwnGraphics": "Monsters' own pictures",
+    "cutscenes": "Cutscenes",
 }
 """Tables that only the expanded ROM has room for."""
 
@@ -215,11 +226,7 @@ def _expand(session: Session, writer: _Writer) -> None:
     """Double the ROM, make the game read the tables' new places, and blank the old ones."""
     writer.data += bytes([_FILLER]) * (EXPANDED_SIZE - len(writer.data))
     writer.write(SIZE_BYTE, bytes([SIZE_2MB]), "ROM size")
-    for change in load_patch("expansion"):
-        end = change.offset + len(change.before)
-        if writer.data[change.offset : end] != change.before:
-            raise ExportError(f"The code at 0x{change.offset:X} is not what it should be")
-        writer.write(change.offset, change.after, "Expansion code")
+    _patch(writer, "expansion", "Expansion code")
     ways_back = remembered_table(session) + bytes([_FILLER])
     if len(ways_back) > len(WAYS_BACK):
         raise ExportError("There are too many second entrances on the world maps")
@@ -234,6 +241,18 @@ def _expand(session: Session, writer: _Writer) -> None:
         writer.data[start : pool.end] = bytes([_FILLER]) * (pool.end - start)
     for table in map(session.table, MOVED_TABLES):
         writer.write(table.offset, bytes([_FILLER]) * table.length, f"Old {table.name}")
+    if cutscenes := cutscene_data(session):
+        _patch(writer, "cutscenes", "The code for cutscenes")
+    for offset, data in cutscenes:
+        writer.write(offset, data, "Cutscenes")
+
+
+def _patch(writer: _Writer, name: str, title: str) -> None:
+    for change in load_patch(name):
+        end = change.offset + len(change.before)
+        if writer.data[change.offset : end] != change.before:
+            raise ExportError(f"The code at 0x{change.offset:X} is not what it should be")
+        writer.write(change.offset, change.after, title)
 
 
 def _write_pool(session: Session, writer: _Writer, pool: Pool) -> list[tuple[Table, Entries]]:

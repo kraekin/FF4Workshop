@@ -17,6 +17,7 @@ from ff4workshop.project.document import Project
 from ff4workshop.project.session import Session
 from ff4workshop.rom.checksum import SIZE_2MB, SIZE_BYTE, has_valid_checksum
 from ff4workshop.rom.space import (
+    CUTSCENES,
     EXPANDED_POOLS,
     EXPANDED_SIZE,
     IN_CODE,
@@ -143,6 +144,17 @@ def test_nothing_overlaps_and_the_test_bank_is_free(built):
         assert first.stop <= second.start
     assert places[-1].stop <= TEST_BANK * 0x8000
     assert set(built[TEST_BANK * 0x8000 :]) == {0xFF}
+
+
+def test_cutscenes_only_take_what_is_empty(session):
+    """Nothing reads the old places, as the tests with Watched show."""
+    empty = old_areas(session)
+    for place in CUTSCENES[1:]:
+        assert place.start // 0x8000 == (place.stop - 1) // 0x8000
+        assert any(area.start <= place.start and place.stop <= area.stop for area in empty)
+    places = sorted(CUTSCENES, key=lambda place: place.start)
+    for first, second in zip(places, places[1:], strict=False):
+        assert first.stop <= second.start
 
 
 def test_every_entry_is_in_exactly_one_pool(session):

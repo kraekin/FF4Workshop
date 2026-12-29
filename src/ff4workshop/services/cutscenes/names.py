@@ -1,7 +1,11 @@
-"""Names for the cutscenes that are programmed into the game.
+"""Names for all cutscenes: those of the original game, and those made in the editor.
 
-What each one does comes from the everything8215/ff4 disassembly (field/special.asm, GPL-3.0).
+What the original ones do comes from the everything8215/ff4 disassembly (field/special.asm,
+GPL-3.0).
 """
+
+from ff4workshop.model.cutscene import CUTSCENE_COUNT
+from ff4workshop.project.session import Session
 
 _NAMES = (
     "Red Wings intro 1", "Red Wings intro 2", "Bomb Ring 1", "Red Wings attack Damcyan",
@@ -29,7 +33,33 @@ _NAMES = (
     "Prepare the party for the final battle", "The Giant of Bab-il is destroyed",
 )  # fmt: skip
 CUTSCENES = len(_NAMES)
+"""How many the original game has. The numbers from here on are for new ones."""
+DARK_AT_THE_END = frozenset({0, 1, 4, 14, 20, 23, 24, 39, 43, 50, 64})
+"""Those that leave the screen black, also for the map after them, unless a step says otherwise."""
 
 
-def cutscene_name(number: int) -> str:
-    return _NAMES[number] if number < CUTSCENES else f"Number {number}, which does not exist"
+def new_name(number: int) -> str:
+    """What a cutscene of the editor is called until it has a name."""
+    return f"New cutscene {number - CUTSCENES + 1}"
+
+
+def title(session: Session, number: int) -> str:
+    """The name of any cutscene."""
+    if number < CUTSCENES:
+        return _NAMES[number]
+    if not is_there(session, number):
+        return f"Cutscene {number}, which does not exist"
+    name = session.entries("cutsceneNames")[number].decode("utf-8", "replace")
+    return name or new_name(number)
+
+
+def is_there(session: Session, number: int) -> bool:
+    if number < CUTSCENES:
+        return True
+    return number < CUTSCENE_COUNT and bool(session.entries("cutscenes")[number])
+
+
+def new_numbers(session: Session) -> list[int]:
+    """The cutscenes that were made in the editor."""
+    entries = session.entries("cutscenes")
+    return [number for number in range(CUTSCENES, CUTSCENE_COUNT) if entries[number]]

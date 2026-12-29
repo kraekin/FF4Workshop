@@ -11,6 +11,8 @@ from typing import Any
 from ff4workshop.model.maps import is_high, world_of
 from ff4workshop.model.scripts import HALF, LAST_SWITCH, SILENCE
 from ff4workshop.project.session import Session
+from ff4workshop.services.cutscenes.names import CUTSCENES, new_numbers
+from ff4workshop.services.cutscenes.names import title as cutscene_title
 from ff4workshop.services.events import Events
 from ff4workshop.services.sound import names as sound_names
 from ff4workshop.services.sound.player import Piece
@@ -282,6 +284,13 @@ def battle_names(context: Context, data: bytes) -> Names:
     return names, list(range(HALF))
 
 
+def cutscene_names(context: Context, data: bytes) -> Names:
+    """Those that were made in the editor come first."""
+    session = context.maps.session
+    values = [*new_numbers(session), *range(CUTSCENES)]
+    return [cutscene_title(session, value) for value in values], values
+
+
 def price_names(context: Context, data: bytes) -> Names:
     prices = inn_prices(context.maps)
     return list(prices.values()), list(prices)
@@ -318,6 +327,11 @@ def place_of(data: bytes) -> tuple[int, int, int] | None:
         world = data[1] - FIRST_WORLD
         return (2 * HALF + world, data[2], data[3]) if world < 3 else None
     return data[1] + (HALF if data[4] & 0x80 else 0), data[2] & 0x3F, data[3]
+
+
+def fades_in(data: bytes) -> bool:
+    """Whether a map change brings the picture back by fading. Otherwise it opens as a window."""
+    return bool(data[4] & _FADE[1])
 
 
 def with_place(data: bytes, number: int, x: int, y: int, facing: int) -> bytes:

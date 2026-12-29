@@ -12,6 +12,7 @@ from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
 from ff4workshop.services import records
 from ff4workshop.services.animations.book import AnimationBook
+from ff4workshop.services.cutscenes.book import CutsceneBook
 from ff4workshop.services.data.books import DataBooks
 from ff4workshop.services.data.forms import Entry
 from ff4workshop.services.data.levels import Growth
@@ -27,6 +28,7 @@ from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.sample_animations import AnimationEdits
 from ff4workshop.services.sample_battles import BattleEdits
+from ff4workshop.services.sample_cutscenes import CutsceneEdits
 from ff4workshop.services.sample_music import MusicEdits
 from ff4workshop.services.sample_pictures import PictureEdits
 from ff4workshop.services.sound.book import SoundBook
@@ -205,6 +207,10 @@ class _Things:
         """Change songs, sounds or instruments. See sample_music.py."""
         getattr(MusicEdits(SoundBook(self.books)), what)(*values)
 
+    def cutscene(self, what: str, *values: Any) -> None:
+        """Make or change cutscenes. The first gets number 65. See sample_cutscenes.py."""
+        getattr(CutsceneEdits(CutsceneBook(self.books.events)), what)(*values)
+
     def data(self, kind: str, index: int, name: str, value: Any) -> None:
         """Change a value of an item, monster, battle and so on, by its name in the window."""
         self._entry(kind, index, name).set(value)
@@ -278,6 +284,7 @@ _THINGS = {
         "picture",
         "animation",
         "music",
+        "cutscene",
         "spells",
         "level",
     )

@@ -20,6 +20,7 @@ from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
 from ff4workshop.ui.animation_tool import AnimationTool
 from ff4workshop.ui.autosave import Autosave
+from ff4workshop.ui.cutscene_tool import CutsceneTool
 from ff4workshop.ui.data_tool import DataTool
 from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.main_menus import MainMenus
@@ -67,6 +68,8 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.music = MusicTool(self, self.view, self.data, self.switches)
         self.music.edited.connect(self._update)
         self.music.names_changed.connect(self._names_changed)
+        self.cutscenes = CutsceneTool(self, self.view, self.data, self.switches, self.tester)
+        self.cutscenes.edited.connect(self._update)
         self.start = StartPage()
         self.pages = QStackedWidget()
         self.pages.addWidget(self.start)
@@ -281,7 +284,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
     def _show_change(self, place: object) -> None:
         if self.pictures.show_place(place) or self.animations.show_place(place):
             self.texts.refresh()
-        elif self.music.show_place(place):
+        elif self.music.show_place(place) or self.cutscenes.show_place(place):
             self.texts.refresh()
         elif self.data.show_place(place):
             self.texts.refresh()
@@ -295,6 +298,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.pictures.refresh()
         self.animations.refresh()
         self.music.refresh()
+        self.cutscenes.refresh()
         self._update()
 
     def _text_edited(self) -> None:
@@ -309,6 +313,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
 
     def _pictures_edited(self) -> None:
         self.texts.refresh()
+        self.cutscenes.refresh()
         self._update()
 
     def _names_changed(self) -> None:
@@ -316,6 +321,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.view.texts_changed()
         self.data.refresh()
         self.animations.refresh()
+        self.cutscenes.refresh()
 
     def show_room(self) -> None:
         RoomDialog(self, self.session).exec()
@@ -343,6 +349,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         """Work on another project from now on."""
         self.view.close_windows()
         self.switches.close()
+        self.cutscenes.close()
         self.music.close()
         self.animations.close()
         self.pictures.close()
@@ -368,6 +375,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.tests.close_windows()
         self.view.close_windows()
         self.switches.close()
+        self.cutscenes.close()
         self.music.close()
         self.animations.close()
         self.pictures.close()

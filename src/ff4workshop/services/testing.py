@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from itertools import combinations
 
+from ff4workshop.codecs.cutscene import unpack_cutscene
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import EventTrigger, Facing, GameMap, Npc, is_high, world_of
 from ff4workshop.model.texts import TextRef
@@ -13,11 +14,14 @@ from ff4workshop.services.game_state import GameState
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.routes import Routes, beside
 from ff4workshop.services.saves import SavedGame, state_from
+from ff4workshop.services.step_fields import with_place
 from ff4workshop.services.story import Story, StoryPoint, matches
 from ff4workshop.services.test_rom import TestStart, build_test_rom, copy_of, replace_event
 from ff4workshop.services.world_rules import Vehicle
 
 _HALF = 256
+_CUTSCENE, _GO_TO = 0xFD, 0xFE
+"""Steps of events."""
 
 
 @dataclass(frozen=True)
@@ -90,16 +94,31 @@ class Testing:
         number = ref.index if ref.table == "mapDialog" else number
         if world_of(number) is not None or not self._maps.is_used(number):
             raise DataError("The game never uses this map, so its lines cannot be shown")
+        return self._with_event(options, number, bytes(_say(ref)))
+
+    def _with_event(self, options: Options, number: int, steps: bytes) -> bytes:
+        """Run steps as soon as a map appears."""
         maps = Maps(copy_of(self._session))
         copy = self.with_maps(maps)
         # The copy is only for this test, so any event that the map does not need will do.
         scripts = self._events.on_map(self._maps.get(number))
         needed = {clause.event for script in scripts for clause in script.clauses}
         event = next(event for event in range(1, _HALF) if event not in needed)
-        replace_event(maps.session, event, bytes((*_say(ref), 0xFF)))
+        replace_event(maps.session, event, steps + b"\xff")
         state = copy._state(options)
         copy._place(state, number, *copy._somewhere_to_stand(maps.get(number)))
         return copy._build(options, state, event=event)
+
+    def cutscene(self, options: Options, cutscene: int, number: int | None = None) -> bytes:
+        """Play a cutscene as soon as the map appears."""
+        if number is None or world_of(number) is not None or not self._maps.is_used(number):
+            number = 0
+        steps = bytes((_CUTSCENE, cutscene))
+        if unpack_cutscene(self._session.entries("cutscenes")[cutscene]).stays_dark:
+            # An event would go to another place. This one comes back.
+            x, y = self._somewhere_to_stand(self._maps.get(number))
+            steps += with_place(bytes((_GO_TO, 0, 0, 0, 0)), number, x, y, Facing.DOWN.value)
+        return self._with_event(options, number, steps)
 
     def battle(self, options: Options, battle: int, number: int | None = None) -> bytes:
         """Start a battle at once. The map decides the background."""

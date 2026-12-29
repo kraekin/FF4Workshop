@@ -8,7 +8,7 @@ from ff4workshop.codecs.script import Command
 from ff4workshop.model.maps import FIRST_WORLD_MAP, WORLD_COUNT, Npc, is_high, world_of
 from ff4workshop.model.scripts import ENDLESS_SOUNDS, HALF, SILENCE, EventScript, Spot
 from ff4workshop.model.texts import TextRef
-from ff4workshop.services.cutscenes import cutscene_name
+from ff4workshop.services.cutscenes.names import title as cutscene_title
 from ff4workshop.services.maps import WORLDS, Maps
 from ff4workshop.services.text_codes import CONTROL_CODES
 from ff4workshop.services.verify import split_strings
@@ -111,7 +111,7 @@ class StepText:
             "characterMP": lambda d, m: f"Restore {_amount(d[1])} MP to everyone",
             "characterParty": self._party,
             "characterStatus": self._status,
-            "cinematic": lambda d, m: f"Play cutscene: {cutscene_name(d[1])}",
+            "cinematic": lambda d, m: f"Play cutscene: {cutscene_title(self._session, d[1])}",
             "eventDialog": self._dialogue,
             "dialogYesNo": lambda d, m: f"Ask yes or no: {self._event_text(d[1] + HALF)}",
             "gp": lambda d, m: f"{'Give' if d[0] == 0xE5 else 'Take'} {d[1] * 100:,} GP",

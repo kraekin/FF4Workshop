@@ -289,8 +289,23 @@ IN_CODE = {
 of each kind loads what a monster does when it is attacked, the second what it does in its turn.
 (LoadAICounter and LoadAIScript in init.asm)"""
 
-WAYS_BACK = range(0x101000, 0x108000)
+WAYS_BACK = range(0x101000, 0x102000)
 """The entrances to remember, after the code in bank $20. See services/ways_out.py."""
+
+CUTSCENES = (
+    range(0x102000, 0x108000),
+    range(0x80400, 0x88000),
+    range(0x88300, 0x90000),
+    range(0x90200, 0x97000),
+    range(0xB8300, 0xC0000),
+    range(0xB0480, 0xB4400),
+    range(0x9A700, 0x9D200),
+    range(0x7E0B2, 0x80000),
+    range(0xB4480, 0xB6180),
+)
+"""The cutscenes of the project. The first has a list of them. The others were dialogue, event
+scripts, layouts of maps and pictures of animations, which the expanded ROM has elsewhere. Each is
+within one bank. See services/cutscenes/compiling.py."""
 
 TEST_BANK = 0x3F
 """Never used for tables, so that a test can put its saved game and code there."""

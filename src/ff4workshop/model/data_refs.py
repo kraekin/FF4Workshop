@@ -40,3 +40,6 @@ PICTURES = (
 SONG, SOUND, INSTRUMENT, MUSIC_PLACES = "song", "sound", "instrument", "music places"
 """Pages of the music window. The last are the rules for which music the program plays."""
 MUSIC = (SONG, SOUND, INSTRUMENT, MUSIC_PLACES)
+
+CUTSCENE = "cutscene"
+"""A page of the window for cutscenes."""

@@ -27,7 +27,7 @@ class Console:
         self.vram = bytearray(0x10000)
         self.colours = bytearray(0x200)
         self.sprites = bytearray(0x220)
-        """The memory for pictures, colours and sprites. Only writing to them works."""
+        """The memory for pictures, colours and sprites. Only that for pictures can be read."""
         self.fixed_colour = [0, 0, 0]
         """Red, green and blue that the hardware adds to the picture or takes away."""
         self.changed_video: set[int] = set()
@@ -35,6 +35,8 @@ class Console:
         self.count = 0
         self.tap_a = False
         """Press and release the A button all the time."""
+        self._video_ahead = bytes(2)
+        """Reading from the memory for pictures gives what was there one step before."""
         self._colour_at = self._sprite_at = self._wram = self._blank = self._m7a_high = 0
 
     def where(self) -> str:
@@ -67,6 +69,8 @@ class Console:
         if 0x2134 <= low <= 0x2136:
             first = signed(self.io[0x211B] | self._m7a_high << 8, 16)
             return first * signed(self.io[0x211C], 8) >> 8 * (low - 0x2134) & 0xFF
+        if low in (0x2139, 0x213A):
+            return self._read_video(low - 0x2139)
         return self.io[low]
 
     def write(self, address: int, value: int) -> None:
@@ -104,6 +108,8 @@ class Console:
         self.io[low] = value
         if low in (0x2118, 0x2119):
             self._write_video(low - 0x2118, value)
+        elif low in (0x2116, 0x2117):
+            self._video_ahead = self._video_word()
         elif low in (0x2102, 0x2103):
             self._sprite_at = (self.io[0x2102] | (self.io[0x2103] & 1) << 8) * 2
         elif low == 0x2104:
@@ -137,14 +143,29 @@ class Console:
     def _set_result(self, low: int, value: int) -> None:
         self.io[low], self.io[low + 1] = value & 0xFF, value >> 8 & 0xFF
 
+    def _video_word(self) -> bytes:
+        place = (self.io[0x2116] | self.io[0x2117] << 8) * 2 % 0x10000
+        return bytes(self.vram[place : place + 2])
+
+    def _read_video(self, half: int) -> int:
+        value = self._video_ahead[half]
+        if self.io[0x2115] >> 7 == half:
+            self._video_ahead = self._video_word()
+            self._next_video()
+        return value
+
+    def _next_video(self) -> None:
+        at = self.io[0x2116] | self.io[0x2117] << 8
+        at += (1, 32, 128, 128)[self.io[0x2115] & 3]
+        self.io[0x2116], self.io[0x2117] = at & 0xFF, at >> 8 & 0xFF
+
     def _write_video(self, half: int, value: int) -> None:
         at = self.io[0x2116] | self.io[0x2117] << 8
         place = (at * 2 + half) % 0x10000
         self.vram[place] = value
         self.changed_video.add(place >> 11)
         if self.io[0x2115] >> 7 == half:
-            at += (1, 32, 128, 128)[self.io[0x2115] & 3]
-            self.io[0x2116], self.io[0x2117] = at & 0xFF, at >> 8 & 0xFF
+            self._next_video()
 
     def _copy(self, at: int) -> None:
         """Copy a run of bytes to the picture hardware or to work RAM (DMA)."""

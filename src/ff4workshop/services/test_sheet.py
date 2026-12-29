@@ -21,7 +21,8 @@ class Check:
     name: str
     expect: str
     start: dict
-    """What to start: a tile, script, battle or story point, with ready-made edits or not."""
+    """What to start: a tile, script, cutscene, battle or story point, with ready-made
+    edits or not."""
 
     @property
     def map(self) -> int | None:
@@ -88,6 +89,8 @@ def build(testing: Testing, check: Check, point: StoryPoint | SavedGame | None =
         return testing.script(options, number, script, clause, run=start.get("run", False))
     if "text" in start:
         return testing.text(options, TextRef(*start["text"]), start.get("on_map", 0))
+    if "cutscene" in start:
+        return testing.cutscene(options, start["cutscene"], start.get("on_map"))
     if "battle" in start:
         return testing.battle(options, start["battle"], start.get("on_map"))
     return testing.story_point(options)

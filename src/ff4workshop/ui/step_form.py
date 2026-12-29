@@ -14,10 +14,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.data_refs import BATTLE, ITEM, MEMBER, SHOP, SONG, SOUND, SPELL, DataRef
+from ff4workshop.model.data_refs import (
+    BATTLE,
+    CUTSCENE,
+    ITEM,
+    MEMBER,
+    SHOP,
+    SONG,
+    SOUND,
+    SPELL,
+    DataRef,
+)
 from ff4workshop.model.maps import HALF, is_high
 from ff4workshop.model.scripts import Spot
 from ff4workshop.model.texts import TextRef
+from ff4workshop.services.cutscenes.names import CUTSCENES, is_there
 from ff4workshop.services.sound.player import Piece
 from ff4workshop.services.step_editing import MOST_TIMES, times_of
 from ff4workshop.services.step_fields import (
@@ -47,6 +58,7 @@ _DATA_OF = {
     "battle": ("battle", BATTLE, 1, 0),
     "song": ("song", SONG, 1, 0),
     "soundEffect": ("sound", SOUND, 1, 0),
+    "cinematic": ("cutscene", CUTSCENE, 1, 0),
 }
 """What a kind of step is about: its byte, and the first number of the list."""
 _SHORT = 12
@@ -176,7 +188,15 @@ class StepForm(QWidget):
                 less -= HALF
             self._about = DataRef(what, self._data[at] - less)
             self.show_data.setText(f"Open the {name}")
-            self.show_data.setEnabled(self._about.index >= 0)
+            why_not = self._why_no_cutscene() if kind == "cinematic" else ""
+            self.show_data.setEnabled(self._about.index >= 0 and not why_not)
+            self.show_data.setToolTip(why_not)
+
+    def _why_no_cutscene(self) -> str:
+        if self._about.index < CUTSCENES:
+            return "The cutscenes of the original game cannot be changed yet"
+        session = self._context.maps.session
+        return "" if is_there(session, self._about.index) else "This cutscene does not exist"
 
     def _show_bytes(self, data: bytes) -> None:
         self.technical.show()
