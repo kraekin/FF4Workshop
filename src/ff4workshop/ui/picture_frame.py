@@ -29,6 +29,8 @@ from ff4workshop.ui.pixel_canvas import PixelCanvas
 from ff4workshop.ui.pixel_tools import PixelTools
 from ff4workshop.ui.thumbnails import SIZE, Thumbnails
 
+_BESIDES_PREVIEW = 660
+"""How much of the window's height the colours below the preview need."""
 _NO_PICTURE = (
     "The game mixes these colours into pictures that are already there,\n"
     "so there is nothing to draw here. Change them on the right."
@@ -102,6 +104,10 @@ class PictureFrame(QDialog):
         right.setWidget(inside)
         right.setMinimumWidth(300)
         return right
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self.preview.use_height(self.height() - _BESIDES_PREVIEW)
 
     def attempt(self, work: Callable[[], object]) -> bool:
         try:

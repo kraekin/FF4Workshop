@@ -13,6 +13,7 @@ from ff4workshop.model.data_refs import (
     ATTACK_PICTURE,
     BACKDROP,
     BATTLER,
+    MONSTER_PICTURE,
     MOVING_PICTURE,
     SMALL_PICTURE,
     SPRITE_PICTURE,
@@ -796,6 +797,49 @@ def test_sheets_have_no_preview_of_themselves(pictures):
     for ref in ((SUMMON_PICTURE, 0), (SMALL_PICTURE, 3), (BATTLER, 0)):
         pictures.show_one(DataRef(*ref))
         assert not pictures.preview.isHidden()
+
+
+def test_the_preview_never_cuts_a_picture_off(pictures):
+    stage, pages = pictures.preview.stage, pictures.book.pages.values()
+    kinds = (MONSTER_PICTURE, SUMMON_PICTURE, BATTLER)
+    for size in (1, 3):
+        pictures.preview.size_.setCurrentIndex(size)
+        pictures.preview.size_.activated.emit(size)
+        for page in pages:
+            if page.ref.kind in kinds:
+                pictures.show_one(page.ref)
+                pictures.parts._show_preview()
+                area = stage.area
+                assert area.width() >= stage.image.width(), page.name
+                assert stage.rect().contains(area), page.name
+                small = max(stage.image.width() / 5, stage.image.height() / 3) <= 32
+                assert not small or area.height() >= stage.image.height() * 2, page.name
+
+
+def test_the_preview_goes_from_any_picture_to_any_other(pictures):
+    """A picture with fewer steps once followed one that was at its last step."""
+    preview, seen = pictures.preview, set()
+    order = [page.ref for page in pictures.book.pages.values() if page.views]
+    for ref in [*order, *reversed(order)]:
+        pictures.show_one(ref)
+        pictures.parts._show_preview()
+        for number in range(preview.motion.count()):
+            preview.motion.setCurrentIndex(number)
+            preview.motion.activated.emit(number)
+            steps = len(preview._motion.frames)
+            seen.add(steps)
+            assert len(preview._images) == steps
+            for _ in range(steps - 1):
+                preview._step()
+            assert preview._at == steps - 1
+    assert len(seen) > 2
+
+
+def test_the_preview_grows_with_the_window(pictures):
+    pictures.resize(1300, 700)
+    low = pictures.preview.stage.height()
+    pictures.resize(1300, 1100)
+    assert low < pictures.preview.stage.height()
 
 
 def test_a_called_monster_opens_with_its_first_pose(pictures):

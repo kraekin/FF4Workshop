@@ -324,7 +324,7 @@ def test_loose_pieces_have_the_colours_of_the_game(book):  # noqa: F811
 def test_loose_pieces_show_the_whole_picture(book):  # noqa: F811
     page = book.pages[DataRef(BACKDROP, 4)]
     (motion,) = preview_of(book.session, page, 1, None).motions
-    assert motion.whole and motion.frames[0].picture == page.views[0].picture
+    assert motion.frames[0].picture == page.views[0].picture
     names = [m.name for m in preview_of(
         book.session, book.pages[DataRef(BATTLER, 0)], 1, None).motions]  # fmt: skip
     assert "Running" in names

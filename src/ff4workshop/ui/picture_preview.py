@@ -14,11 +14,14 @@ from ff4workshop.ui.kit import M, S, set_margins
 from ff4workshop.ui.listening import play_icon
 from ff4workshop.ui.pixel_paint import drawing_image, paint_back, picture_colours
 
-_HEIGHT = 144
+_LOWEST, _HIGHEST = 192, 288
+"""Nearly every monster fits twice as large at the first height, and the largest at the second."""
+_STEPS = 4
+"""A picture that is too large for the chosen size gets the next quarter that fits."""
 _SECOND = 1000 / 60
 """Milliseconds of one frame of the console."""
 SIZES = (1, 2, 3, 4)
-_SIZE = "The size of the preview"
+_SIZE, _TOO_LARGE = "The size of the preview", "This picture is too large for more"
 _FLOOR = 0.62
 """How far down the middle of a fighter is in front of a background."""
 
@@ -26,23 +29,35 @@ _FLOOR = 0.62
 class _Stage(QWidget):
     def __init__(self) -> None:
         super().__init__()
-        self.setFixedHeight(_HEIGHT)
+        self.setFixedHeight(_LOWEST)
         self.image, self.back = QImage(), QImage()
         self.zoom, self.down = 2, 0
-        self.whole = False
-        """Show all of the image, even if it is large."""
 
     @property
     def largest(self) -> float:
         """The zoom that still shows the whole image."""
         size = self.image.size()
         fits = min(self.width() / max(size.width(), 1), self.height() / max(size.height(), 1))
-        return int(fits) if fits >= 1 else fits
+        return int(fits * _STEPS) / _STEPS if fits >= 1 else fits
+
+    @property
+    def shown_zoom(self) -> float:
+        return min(self.zoom, self.largest)
+
+    @property
+    def area(self) -> QRect:
+        """Where the image is."""
+        size = self.image.size() * self.shown_zoom
+        at = _centred(self.rect(), size)
+        if not self.back.isNull():
+            lower = round(self.height() * (_FLOOR - 0.5))
+            at += QPoint(0, min(lower, (self.height() - size.height()) // 2))
+        return QRect(at, size)
 
     def paintEvent(self, _: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)
         whole = self.rect()
-        zoom = min(self.zoom, self.largest) if self.whole else self.zoom
+        zoom = self.shown_zoom
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, zoom < 1)
         if self.back.isNull():
             paint_back(painter, whole)
@@ -51,12 +66,7 @@ class _Stage(QWidget):
             size = self.back.size() * zoom
             painter.drawImage(QRect(_centred(whole, size), size), self.back)
         if not self.image.isNull():
-            size = self.image.size() * zoom
-            at = _centred(whole, size)
-            if not self.back.isNull():
-                lower = round(self.height() * (_FLOOR - 0.5)) if size.height() < 80 else 0
-                at += QPoint(0, lower)
-            painter.drawImage(QRect(at + QPoint(0, round(self.down * zoom)), size), self.image)
+            painter.drawImage(self.area.translated(0, round(self.down * zoom)), self.image)
         painter.end()
 
 
@@ -99,6 +109,11 @@ class PicturePreview(QWidget):
         self.back.activated.connect(self._settings)
         self.play.toggled.connect(self._run)
 
+    def use_height(self, height: int) -> None:
+        """Be as high as there is room for."""
+        self.stage.setFixedHeight(min(max(height, _LOWEST), _HIGHEST))
+        self._show()
+
     def set_backs(self, names: Sequence[str], images: list[Callable[[], QImage]]) -> None:
         self.back.addItems(["Nothing behind it", *names])
         self._backs = images
@@ -114,6 +129,8 @@ class PicturePreview(QWidget):
         names = [motion.name for motion in preview.motions]
         now = self.motion.currentText()
         self._preview, self._make = preview, make
+        # Those of the last picture may have more steps than this one.
+        self._images = []
         with QSignalBlocker(self.motion):
             self.motion.clear()
             self.motion.addItems(names)
@@ -165,10 +182,10 @@ class PicturePreview(QWidget):
         if self._images:
             self.stage.image = self._images[self._at]
             self.stage.down = self._motion.frames[self._at].down
-            self.stage.whole = self._motion.whole
-            room = not self.stage.whole or self.stage.largest >= SIZES[1]
-            self.size_.setEnabled(room)
-            self.size_.setToolTip(_SIZE if room else f"{_SIZE}. This is too large for more")
+            largest = self.stage.largest
+            self.size_.setEnabled(largest > SIZES[0])
+            fits = self.stage.zoom <= largest
+            self.size_.setToolTip(_SIZE if fits else f"{_SIZE}. {_TOO_LARGE}")
         self.stage.update()
 
     def _settings(self) -> None:
@@ -180,7 +197,7 @@ class PicturePreview(QWidget):
         back = self.back.currentIndex() - 1
         shown = self._preview.in_battle and back >= 0
         self.stage.back = self._backs[back]() if shown else QImage()
-        self.stage.update()
+        self._show()
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)

@@ -55,8 +55,6 @@ class Motion:
     frames: tuple[Frame, ...]
     time: int = 0
     """Frames of the console, 60 each second, for each picture."""
-    whole: bool = False
-    """Something large, to be shown as a whole."""
 
 
 @dataclass(frozen=True)
@@ -77,7 +75,7 @@ def preview_of(session: Session, page: Page, view: int, chosen: Part | None) -> 
         first = parts.parts.index(chosen) // 4 * 4
         steps = [_repeated(picture_of(picture, p)) for p in parts.parts[first : first + 4]]
         return Preview((Motion("Moving", tuple(map(Frame, steps)), _TILE_TIME),))
-    motions = [Motion("As it is", (Frame(still),), whole=chosen is None)]
+    motions = [Motion("As it is", (Frame(still),))]
     if kind == SPRITE_PICTURE:
         motions = _walks(session, page.ref.index, picture) + motions
     elif kind == BATTLER and parts:
@@ -98,7 +96,7 @@ def _from_pieces(session: Session, page: Page) -> Preview:
     if page.ref.kind == BATTLER:
         return preview_of(session, page, 0, None)
     motions = [
-        Motion(view.name, (Frame(view.picture),), whole=True)
+        Motion(view.name, (Frame(view.picture),))
         for view in page.views if view.name != PIECES
     ]  # fmt: skip
     return Preview(tuple(motions), page.ref.kind in _BATTLE)
