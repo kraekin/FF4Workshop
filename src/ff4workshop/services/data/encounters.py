@@ -188,8 +188,8 @@ class Encounters:
                 self._session.set_entry(_SCRIPTS, index, data)
                 if (more := -room_for(self._session, _SCRIPTS).free) > 0:
                     raise DataError(
-                        f"All automatic battles together are {more} bytes too long. A step has "
-                        "two. Take one away from another of these battles first"
+                        f"There is not enough room: {more} bytes are missing, and a step takes "
+                        "2. Remove a step from another battle that runs by itself first"
                     )
 
         for place in range(min(len(steps) + 1, _MOST_STEPS)):

@@ -369,7 +369,7 @@ class MonsterScripts:
         for table in (SCRIPTS, *ACTIONS.values()):
             if (more := -room_for(self._session, table).free) > 0:
                 bigger = "" if self._session.expanded else ". The expanded 2 MB ROM has more"
-                raise DataError(f"This needs {more} bytes more than there is room for{bigger}")
+                raise DataError(f"There is not enough room: {more} bytes are missing{bigger}")
 
 
 @lru_cache(maxsize=4096)

@@ -173,7 +173,7 @@ class WorldForm(QScrollArea):
         ]
         self.group.setToolTip("\n".join(lines) if rate else "No battles start here")
         self.once.setText(
-            f"How often is the same in the whole {name}."
+            f"Battles start equally often in the whole {name}."
             if self._world >= UNDERGROUND
             else "Other areas can use the same monsters."
         )

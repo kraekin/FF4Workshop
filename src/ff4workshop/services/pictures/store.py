@@ -143,7 +143,7 @@ class Store:
             while data:
                 span = self._span(at)
                 if span is None:
-                    raise DataError("This part of the picture does not belong to it")
+                    raise DataError("This part of the picture cannot be changed")
                 key = span.table, span.index
                 if key not in entries:
                     entries[key] = bytearray(self.session.entries(span.table)[span.index])

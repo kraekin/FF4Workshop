@@ -138,7 +138,7 @@ class TextWindow(QDialog):
             self.remove.setEnabled(not only)
             self.remove.setToolTip(
                 "A map needs at least one line" if only
-                else "Only the last line of a map can go, because the game finds lines by counting"
+                else "Only the last line of a map can be removed. The others would get new numbers"
             )  # fmt: skip
             name = self._texts.maps.name(ref.index)
             self.add.setToolTip(f"Add a line for {name}. A character can say it.")

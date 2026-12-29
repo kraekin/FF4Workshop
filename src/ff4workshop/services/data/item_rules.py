@@ -15,11 +15,11 @@ TABLE = "itemRules"
 KINDS, KEPT, COMMANDS, MAGIC = range(4)
 GROUPS = ("Kinds of items", "Selling and throwing away", "Weapons for commands", "Menus and magic")
 GROUP_NOTES = (
-    "The game knows what kind an item is by its place in the list. Each kind goes from its first "
-    "item to the one before the next kind.",
+    "The place of an item in the list decides what kind it is. Each kind starts with the item "
+    "chosen here, and goes on until the next kind starts.",
     "Which items the party can lose, and what shops pay.",
     "Some commands can only be used with the right thing in hand.",
-    "Where the menus tell items and spells apart.",
+    "Where the items without a description and the black spells start.",
 )
 FIRST_SHIELD, LAST_GEAR, NO_ARMOR = 0x61, 0xAF, 0x60
 """Fixed: the game has records for 176 pieces of gear, and number $60 stands for no armor."""
@@ -99,12 +99,12 @@ class ItemRules:
     def set(self, place: int, value: int) -> None:
         rule = RULES[place]
         if not rule.least <= value <= rule.most:
-            raise DataError(f"{rule.name}: this one is not possible here")
+            raise DataError(f"{rule.name}: this cannot be chosen here")
         for keys in _ORDER:
             if rule.key in keys:
                 numbers = [value if key == rule.key else self[key] for key in keys]
                 if numbers != sorted(numbers):
-                    raise DataError("The kinds must stay in their order")
+                    raise DataError("The kinds have to stay in the same order")
         if rule.group == COMMANDS:
             others = [self.at(i) for i, r in enumerate(RULES) if r.group == COMMANDS and i != place]
             if value in (*others, _TWIN):

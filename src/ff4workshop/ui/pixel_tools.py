@@ -131,7 +131,7 @@ class PixelTools(SelectionTools):
         if index is None:
             return ""
         if not found.can_change(*at):
-            return "The game takes this piece from somewhere else, so it stays."
+            return "This piece cannot be changed, because it is not part of the graphics."
         most = found.picture.size_of(found.picture.cells[index])
         if self._number >= most:
             return f"This piece can only have the first {most} colours of its row."

@@ -96,7 +96,7 @@ class AnimationForms:
             self._entry(ref, "Colours", LOOKS, row, PALETTE, self.palettes()),
             self._entry(ref, "Graphics", LOOKS, row, GRAPHICS, graphics),
         ]
-        note = "This animation is built into the game, so it has no steps to change."
+        note = "This animation has no steps that can be changed."
         if effect not in WITHOUT_SCRIPT:
             note = ""
             entries.append(
@@ -104,10 +104,10 @@ class AnimationForms:
             )
         entries += [
             self._entry(ref, "Effect", LOOKS, row, EFFECT, effect_choices(effect),
-                        "What the game adds to the animation"),
+                        "A special effect that is shown with the animation"),
             replace(
                 self._entry(ref, "Sound", SOUNDS, row, 0, self._sounds(sounds),
-                            "The game or the animation decides when it starts"),
+                            "When it starts depends on the animation"),
                 listen=lambda number: sound_piece(self.session, number),
             ),
         ]  # fmt: skip
@@ -122,7 +122,7 @@ class AnimationForms:
             names = [(records[i][byte], self._book.name(DataRef(SWING, i))) for i in range(WEAPONS)]
             return self._named(names, word)
 
-        note = "How the party member and the weapon move is built into the game."
+        note = "The movements of the party member and the weapon cannot be changed."
         return Section("Look", (
             self._entry(ref, "Colours", SWINGS, ref.index, 0, self.palettes()),
             self._entry(ref, "Weapon", SWINGS, ref.index, 1, used(1, "Weapon")),

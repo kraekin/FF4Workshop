@@ -156,7 +156,7 @@ def test_battles_that_run_by_themselves(books, session):
     marked = lambda i: bool(session.entries("battleProperties")[i][6] & 0x20)  # noqa: E731
     entry(books, ref, "Battle").set(4)
     assert marked(4) and not marked(235)
-    with pytest.raises(DataError, match="too long"):
+    with pytest.raises(DataError, match="not enough room"):
         entry(books, ref, "Step 2").set(0xC0)
     with pytest.raises(DataError, match="already"):
         entry(books, ref, "Battle").set(245)

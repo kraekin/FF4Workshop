@@ -84,7 +84,7 @@ class Items:
         elif group in (SHIELDS, HELMETS, BODY, ARMS):
             result += self._armor(forms, index)
         elif group == USABLE:
-            note = "The original game never gives the party a chance to use this one."
+            note = "The party can never use this item in the original game."
             note = self._menu_use(index) or (note if self._is_dummy(index) else "")
             result += self._effects.sections(
                 forms, _USABLE_TABLE, index - FIRST_USABLE, "In a battle", note
@@ -104,7 +104,11 @@ class Items:
         spells = tuple((i, self._catalog.spell(i)) for i in summons.CALLS)
         entry = Entry("Teaches Rydia", CHOICE, lambda: summons.taught(self._session, index),
                       change, spells)  # fmt: skip
-        return Section("In the menu", (entry,), "It is used up. The name does not change with it.")
+        return Section(
+            "In the menu",
+            (entry,),
+            "The item is used up. Its name stays the same when you choose another spell.",
+        )
 
     def _is_dummy(self, index: int) -> bool:
         return self._catalog.labels.item(index) == "Dummy"

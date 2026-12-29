@@ -44,9 +44,9 @@ class Spells:
         forms = Forms(self._session, ref, "spell" if ref.kind == SPELL else "attack")
         note = ""
         if spell in _MENU_SPELLS:
-            note = "What it does in the menu is built into the game and cannot be changed."
+            note = "What it does outside of battle cannot be changed."
         elif ref.kind == SPELL and not called_by(spell):
-            note = "It can only be used in battle. The spells of the menu are built into the game."
+            note = "It can only be used in battle, and this cannot be changed."
         name = self._name(spell, forms)
         result = [Section("General", tuple(name), note)] if name else []
         if attacks := called_by(spell) if ref.kind == SPELL else ():
@@ -91,7 +91,7 @@ class Spells:
         # The same bits as for spells, in the first two bytes of the conditions.
         stopped = forms.flags("Cannot be used with", "commandDisabled", index, "status",
                               self._effects.conditions)  # fmt: skip
-        note = "What a command does is built into the game. Only these settings can be changed."
+        note = "What a command does cannot be changed, only the settings below."
         return [Section("General", tuple(entries), note), Section("Status", (stopped,))]
 
     def _delay(self, forms: Forms, index: int) -> Entry:

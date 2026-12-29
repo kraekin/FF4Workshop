@@ -40,8 +40,8 @@ def check(script: EventScript) -> None:
                     )
             if asked and any(_END in command.data[1:] for command in block.commands):
                 raise DataError(
-                    "This choice has the number 255. After a question the game takes that for the "
-                    "end of the event. Choose something else, or put the step before the question"
+                    "This choice does not work after a question, because the event would end here. "
+                    "Choose something else, or put the step before the question"
                 )
             asked = asked or block.key in SKIPS_TO_END
 

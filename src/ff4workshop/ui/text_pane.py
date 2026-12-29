@@ -24,8 +24,8 @@ from ff4workshop.ui.text_editor import InsertMenu, TextField
 from ff4workshop.ui.text_preview import TextPreview
 
 _USE = Qt.ItemDataRole.UserRole
-_NOWHERE = "Nothing in the game's data uses this text."
-_IN_BATTLE = "The game shows battle messages by itself, so it is not known where they are used."
+_NOWHERE = "Nothing in the game seems to use this text."
+_IN_BATTLE = "It is not known when the game shows this message."
 _ROW_HEIGHT, _FIELD_HEIGHT = 46, 110
 _NO_LIMIT = 16777215
 _SCROLL_ROWS = 10
@@ -175,7 +175,7 @@ class TextPane(QWidget):
             if kind.key == "message":
                 text = _IN_BATTLE
             elif kind.key == "menu":
-                text = "Shown in the menu that its name says."
+                text = "Shown in the menu that is named above."
             elif ref.table in _NAMES:
                 text = f"Shown wherever the game names this {kind.one.lower()}."
             item = QListWidgetItem(text, self.used)

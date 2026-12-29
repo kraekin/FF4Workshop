@@ -40,7 +40,7 @@ _CHECKS = (
     ("Always an attack from behind", _FIRST, 0x08, ""),
     ("The monsters fly", _MORE, 0x40, "They move up and down, with a shadow below"),
     ("The monsters are transparent", _MORE, 0x80, ""),
-    ("Dies like a boss", _FIRST, 0x10, "They disappear in the slower way that bosses have"),
+    ("Dies like a boss", _FIRST, 0x10, "They disappear slowly, like bosses do"),
 )
 _LISTS = (
     ("battleNoFanfare", "No music after winning", ""),
@@ -223,7 +223,9 @@ class Battles:
         found = [other for other in self._list(table) if other != battle]
         if on:
             if battle & 0xFF == _ENDS_LIST:
-                raise DataError(f"The game takes the number {battle} for the end of the list")
+                raise DataError(
+                    f"Battle {battle} cannot have this, because the game would misread its number"
+                )
             if len(found) >= room:
                 names = ", ".join(self.name(other).replace("  ", " ") for other in found)
                 raise DataError(

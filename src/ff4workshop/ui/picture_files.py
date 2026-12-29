@@ -91,8 +91,8 @@ def explain(result: Result, adapt: bool) -> list[str]:
         )
     if result.foreign:
         lines.append(
-            f"{_pieces_text(result.foreign)} cannot change, because the game takes them from "
-            "somewhere else."
+            f"{_pieces_text(result.foreign)} cannot be changed, because they are not "
+            "part of the graphics."
         )
     if result.is_empty:
         lines.append("The image looks like the picture that is already there.")

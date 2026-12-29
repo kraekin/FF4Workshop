@@ -175,7 +175,7 @@ class SharedSets:
         if number is None:
             raise DataError(
                 f"The game has room for {len(within)} combinations, and all are in use. "
-                "Choose one that something else has"
+                "Choose one that is already used by something else"
             )
         self._session.set_entry(self._table, number, wanted)
         return number

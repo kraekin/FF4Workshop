@@ -96,7 +96,7 @@ class MagicLists:
                   lambda value, k=kind: self.set_of_class(forms, job, k, value), tuple(names))
             for kind, name in enumerate(KINDS)
         )  # fmt: skip
-        note = "Each list is kept through the game. Two members with the same one share its spells."
+        note = "Characters with the same list share the spells in it."
         if sharing:
             note += f" This choice also counts for {', '.join(sharing)}."
         result = [Section("Magic", entries, note)]

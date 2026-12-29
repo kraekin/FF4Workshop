@@ -56,7 +56,7 @@ def check(cases: list[Case], counter: bool) -> None:
         if len(case.steps) >= MOST_BYTES:
             raise DataError("The steps of this case are too many. Move some to another case")
         if END in case.steps:
-            raise DataError("The game takes the value 255 for the end of the steps")
+            raise DataError("A step cannot have the number 255, because it would end the script")
         if not case.conditions and counter:
             raise DataError("What a monster does when attacked needs a condition")
         if bool(case.conditions) != (place < len(cases) - 1) and not counter:

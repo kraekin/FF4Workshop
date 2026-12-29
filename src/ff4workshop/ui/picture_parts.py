@@ -162,7 +162,7 @@ class PictureParts(QObject):
         part = self.at(*at)
         if part is not None:
             text = f"{self.all.parts[part].name}, {text}"
-        window.place.setText(f"{text}. The game has it at {count} places" if count > 1 else text)
+        window.place.setText(f"{text}. Used in {count} places" if count > 1 else text)
 
     # The strip below the picture
 

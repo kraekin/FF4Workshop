@@ -91,7 +91,8 @@ KINDS: tuple[Kind, ...] = (
     Kind("item", "Give or take an item", PARTY_GROUP, _new(0xE0, 0xCE), (
         fields.pick("Do", 0, fields.fixed(("Give", 0xE0), ("Take", 0xE1))),
         fields.pick("Item", 1, fields.item_names)),
-         "Says nothing by itself. Arrows come in tens. Taking an item takes all of that kind."),
+         "The player sees no message about it. Arrows come in tens. Taking an item takes all of "
+         "that kind."),
     Kind("gp", "Give or take GP", PARTY_GROUP, _new(0xE5, 1), (
         fields.pick("Do", 0, fields.fixed(("Give", 0xE5), ("Take", 0xE6))),
         Amount("Amount", fields.byte_get(1), fields.byte_put(1), "", 0, 254, 100, " GP"))),
@@ -122,7 +123,7 @@ KINDS: tuple[Kind, ...] = (
          "The event goes on after a victory."),
     Kind("cinematic", "Play a cutscene", PLACES, _new(0xFD, 6), (
         fields.pick("Cutscene", 1, fields.counted(lambda c, v: cutscene_name(v), CUTSCENES)),),
-         "Cutscenes are built into the game. Most only look right on the map they were made for."),
+         "Cutscenes cannot be changed. Most only look right on the map they were made for."),
     Kind("door", "Open a secret door", PLACES, _new(0xD5),
          note="Opens a closed secret passage right next to the party, with a sound."),
     Kind("moon", "Fly between the worlds", PLACES, _new(0xD3),

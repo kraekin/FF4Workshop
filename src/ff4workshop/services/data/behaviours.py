@@ -109,7 +109,7 @@ class Behaviours:
         names = ((_OWN, "Nobody, it has its own script"),
                  *(pair for pair in self.catalog.monsters() if pair[0] != monster))  # fmt: skip
         return Entry("Does the same as", CHOICE, now, change, names,
-                     tip="Changing the script below gives it its own again")  # fmt: skip
+                     tip="Changing the script below gives this monster its own again")  # fmt: skip
 
     def do_the_same(self, monster: int, other: int) -> None:
         """Give a monster its own copy of what another one does."""

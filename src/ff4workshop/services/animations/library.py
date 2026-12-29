@@ -142,7 +142,7 @@ class Library:
         """Give an attack its own copy of its script. It still has the same pictures."""
         script = self.script_of(attack)
         if script is None:
-            raise DataError("This animation is built into the game and cannot be copied")
+            raise DataError("This animation cannot be copied")
         with self.session.step("Copy the animation", place):
             free = self._free_script()
             self.change(free, self.animation(script), "", place)
