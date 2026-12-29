@@ -48,11 +48,10 @@ def middle_of(cutscenes, index: int) -> QPoint:
 
 
 def test_making_one(cutscenes, window):  # noqa: F811
-    assert cutscenes.number is None and cutscenes.empty.isVisible()
-    assert not cutscenes.stage.isVisible() and not cutscenes.try_it.isEnabled()
+    assert cutscenes.number == 0 and not cutscenes.delete.isEnabled()
     cutscenes.new.click()
     assert cutscenes.number == 65 and cutscenes.stage.isVisible()
-    assert not cutscenes.empty.isVisible() and cutscenes.list.count() == 1
+    assert cutscenes.delete.text() == "Delete" and cutscenes.delete.isEnabled()
     # An object, which then flies somewhere else.
     cutscenes.put_object(2)
     assert cutscenes.choice == Choice(ACTOR, 0)
@@ -292,3 +291,67 @@ def test_an_object_on_the_ground_follows_the_mouse(cutscenes):
     now = place_at(book.zoom, cutscenes.scene, cutscenes.scene.actors[2], 200)
     scale = cutscenes.stage.scale
     assert abs(now.x - place.x - 70 / scale) <= 2 and abs(now.y - place.y - 45 / scale) <= 2
+
+
+def test_changing_an_original(cutscenes, window):  # noqa: F811
+    """The game keeps its own version until something is different, and it can come back."""
+    entries = window.session.entries
+    cutscenes.refresh(54)
+    index = next(
+        i for i, effect in enumerate(cutscenes.scene.effects) if effect.kind is Kind.EXPLOSIONS
+    )
+    cutscenes.choose(Choice(EFFECT, index))
+    before = cutscenes.scene
+    assert not entries("cutscenes")[54] and cutscenes.delete.text() == "Put back"
+    spot = cutscenes.stage._spots()[1]
+    pull(cutscenes.stage, cutscenes.stage.point_of(spot.x, spot.y).toPoint(),
+         QPoint(9, 9), QPoint(60, 40))  # fmt: skip
+    assert cutscenes.scene != before and entries("cutscenes")[54]
+    assert cutscenes.scene.effects[index].values[:2] == before.effects[index].values[:2]
+    cutscenes.refresh()
+    assert cutscenes.delete.isEnabled()
+    cutscenes.delete.click()
+    assert cutscenes.scene == before and not entries("cutscenes")[54]
+    window._undo()
+    assert cutscenes.scene != before
+
+
+def test_choosing_tiles_with_the_mouse(cutscenes):
+    cutscenes.refresh(3)
+    cutscenes.put_effect(Kind.TILES)
+    index = cutscenes.choice.index
+    assert cutscenes.scene.effects[index].values[2:4] == (1, 1)
+    palette = cutscenes.form.table().palette_view
+    size = palette.width() // 8
+    pull(palette, QPoint(size // 2, size // 2), QPoint(size // 2, 0), QPoint(size * 2, size))
+    assert cutscenes.scene.effects[index].values[2:4] == (3, 2)
+
+
+def test_a_map_with_rooms(cutscenes):
+    cutscenes.refresh(8)
+    cutscenes.choose(Choice(CAMERA))
+    assert not cutscenes.point.isEnabled()
+    before = cutscenes.scene.camera[0]
+    stage = cutscenes.stage
+    pull(stage, stage.point_of(120, 20).toPoint(), QPoint(0, 10), QPoint(0, 100))
+    after = cutscenes.scene.camera[0]
+    assert after.y < before.y and after.y % 16 == 0 and len(cutscenes.scene.camera) == 1
+
+
+def test_what_a_map_cannot_have_is_grey(cutscenes):
+    def look(button) -> dict[str, bool]:
+        menu = button.menu()
+        menu.aboutToShow.emit()
+        return {one.text(): one.isEnabled() for one in menu.actions() if not one.isSeparator()}
+
+    cutscenes.refresh(3)
+    on_world = look(cutscenes.add_object)
+    assert on_world["Enterprise"] and all(on_world.values())
+    assert not look(cutscenes.add_effect)["Move map layer 2   (Only on a map with rooms)"]
+    cutscenes.refresh(8)
+    in_room = look(cutscenes.add_object)
+    assert not in_room["Enterprise   (Only on a world map)"] and in_room["Party"]
+    assert look(cutscenes.add_effect)["Move map layer 2"]
+    # And back.
+    cutscenes.refresh(3)
+    assert look(cutscenes.add_object) == on_world

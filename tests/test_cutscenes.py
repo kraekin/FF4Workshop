@@ -1,5 +1,6 @@
 """Cutscenes of the editor: storing them, changing them, and what is said about them."""
 
+import struct
 from dataclasses import replace
 from itertools import islice
 
@@ -7,24 +8,31 @@ import pytest
 from cutscene_game import random_scene
 from sound_program import load, play_song, step
 
+from ff4workshop.codecs import cutscene as codec
 from ff4workshop.codecs.cutscene import pack_cutscene, unpack_cutscene
 from ff4workshop.errors import DataError, ExportError
 from ff4workshop.model.cutscene import (
+    ROOM,
     WHOLE,
     Actor,
+    Angle,
     CameraKey,
     Cutscene,
     Effect,
+    End,
     Key,
     Kind,
+    Start,
+    Turn,
     Way,
 )
 from ff4workshop.project.session import Session
 from ff4workshop.services.cutscenes import editing
 from ff4workshop.services.cutscenes.book import CutsceneBook
+from ff4workshop.services.cutscenes.colour_names import kind_choices
 from ff4workshop.services.cutscenes.editing import ACTOR, CAMERA, EFFECT, Choice
 from ff4workshop.services.cutscenes.exporting import CUTSCENE_ROOM, cutscene_bytes
-from ff4workshop.services.cutscenes.motion import camera_at, place_at
+from ff4workshop.services.cutscenes.motion import camera_at, layer_at, place_at
 from ff4workshop.services.cutscenes.sections import CutsceneSections
 from ff4workshop.services.cutscenes.soundtrack import soundtrack, step_of
 from ff4workshop.services.cutscenes.tracks import rows
@@ -34,7 +42,7 @@ from ff4workshop.services.maps import Maps
 from ff4workshop.services.sample_cutscenes import _SCENES
 from ff4workshop.services.sound.memory import song_memory
 from ff4workshop.services.sound.player import TrackMachine
-from ff4workshop.services.sound.sequencer import Sequencer
+from ff4workshop.services.sound.sequencer import Fade, Sequencer
 
 
 @pytest.fixture
@@ -54,8 +62,23 @@ def scene_of(*actors: Actor, length: int = 100, **more) -> Cutscene:
 def test_scenes_are_stored_as_they_are(seed):
     scene = random_scene(seed)
     named = tuple(replace(actor, name=f"Schiff Ä {i}") for i, actor in enumerate(scene.actors))
-    for one in (scene, replace(scene, actors=named, stays_dark=True)):
+    for one in (scene, replace(scene, actors=named, end=End.DARK)):
         assert unpack_cutscene(pack_cutscene(one)) == one
+
+
+def test_scenes_of_the_first_version_can_be_read():
+    """Two objects, a fade and explosions, as version 0.1 of the format had them."""
+    head = struct.pack("<BBHBBBB", 1, 1, 300, 1 | 4 | 8, 1, 1, 2)
+    camera = codec._CAMERA.pack(0, 100, 200, 5, Way.SOFT)
+    actor = codec._ACTOR.pack(2, 6, WHOLE, 1, 16, 1, 1) + b"x" + codec._KEY.pack(9, 30, -40, 0, 2)
+    fade = codec._EFFECT.pack(Kind.FADE_IN, 0, 30)
+    blast = codec._EFFECT.pack(Kind.EXPLOSIONS, 40, 60) + bytes((120, 90, 4, 1, 2, 0, 1))
+    scene = unpack_cutscene(head + camera + actor + fade + blast)
+    assert (scene.world, scene.length, scene.end) == (1, 300, End.DARK)
+    assert scene.angle is Angle.WHALE
+    assert scene.actors == (Actor(2, 6, (Key(9, 30, -40, Way(0), Turn(2)),), WHOLE, True, 16, "x"),)
+    assert scene.effects[1] == Effect(Kind.EXPLOSIONS, 40, 60, (120, 90, 4, 1, 2, 0, 1))
+    assert unpack_cutscene(pack_cutscene(scene)) == scene
 
 
 @pytest.mark.parametrize("cut", [0, 1, 5, 20, -1])
@@ -91,7 +114,7 @@ def test_new_copy_rename_delete(book):
     for _ in range(2):
         book.session.undo()
     assert book.numbers() == [first, copy]
-    assert not book.exists(4) and not book.exists(None)
+    assert not book.exists(5) and not book.exists(None)
 
 
 def test_there_is_room_for_190(book):
@@ -218,8 +241,10 @@ def test_the_camera_always_begins_at_the_start():
 
 def test_the_other_view_looks_nearly_the_same():
     scene = replace(scene_of(), camera=(CameraKey(0, 0, 0, 12),))
-    far = editing.set_far(scene, True)
-    assert far.camera[0].zoom == 24 and editing.set_far(far, False) == scene
+    for angle in (Angle.WHALE, Angle.ABOVE):
+        other = editing.set_angle(scene, angle)
+        assert other.camera[0].zoom == 24
+        assert editing.set_angle(other, Angle.AIRSHIP) == scene
 
 
 def test_effects_stay_within_the_cutscene():
@@ -284,6 +309,34 @@ def test_the_timeline_shows_everything(book):
     assert "Red Wings airship 3" in names and "Enterprise" in names
 
 
+def test_objects_without_pictures_on_a_map_with_rooms(book):
+    """The game has the characters of the map where the pictures of ships would be."""
+    ship, party = Actor(1, 4, (Key(0, 9, 9),)), Actor(31, 0xF2, (Key(0, 9, 9),))
+    camera = (CameraKey(0, 128, 256),)
+    room = Cutscene(60, camera, ROOM, room=1, start=Start.HERE, end=End.STAY, actors=(party,))
+    assert not [one for one in book.problems(room) if one.stops]
+    for bad in (
+        replace(room, actors=(party, ship)),
+        replace(room, actors=(replace(party, shadow=9),)),
+        editing.add_effect(replace(room, actors=()), Kind.LIGHTS, 0, (0, 9, 9, 1, 4, 8, 9, 9, 1)),
+    ):
+        assert [one for one in book.problems(bad) if one.stops and "only on the worlds" in one.text]
+    assert "Enterprise" in dict(kind_choices(replace(room, world=0), 31)).values()
+    assert "Enterprise" not in dict(kind_choices(room, 31)).values()
+
+
+def test_layer_2_stays_where_it_was_moved():
+    camera = (CameraKey(0, 128, 256),)
+    scene = Cutscene(100, camera, ROOM, room=43, effects=(
+        Effect(Kind.LAYER, 10, 20, (0, 8, -40, 8, 0)), Effect(Kind.LAYER, 60, 0, (5, 5, 5, 5, 1)),
+    ))  # fmt: skip
+    assert layer_at(scene, 9) is None
+    found = [layer_at(scene, time) for time in (10, 20, 59, 60, 99)]
+    assert [(one.right, one.down, one.alone) for one in found] == [
+        (0, 8, False), (-20, 8, False), (-40, 8, False), (5, 5, True), (5, 5, True),
+    ]  # fmt: skip
+
+
 # Sound
 
 
@@ -295,10 +348,27 @@ def test_a_song_fades_out_as_in_the_game(rom, session):
     for number in range(1100):
         if number == 200:
             chip.send([(0x85, 0, 0, 0), (0, 0, 0, 0)])
-            player.is_fading = True
+            player.fade = Fade.OUT
         step(chip)
         player.step()
         if number not in (0, 200):
+            assert chip.dsp == player.registers, number
+
+
+def test_a_song_gets_quieter_and_loud_again_as_in_the_game(rom, session):
+    memory = song_memory(session, 24)
+    chip, player = load(rom.data, memory), Sequencer(memory)
+    play_song(chip)
+    player.play_song()
+    # The last two are before the one before them is done, and nothing is left to do.
+    orders = {200: Fade.HALF, 1000: Fade.UP, 1200: Fade.HALF, 1250: Fade.UP, 2000: Fade.UP}
+    for number in range(2300):
+        if fade := orders.get(number):
+            chip.send([({Fade.HALF: 0x87, Fade.UP: 0x89}[fade], 0, 0, 0), (0, 0, 0, 0)])
+            player.fade = fade
+        step(chip)
+        player.step()
+        if number and number not in orders:
             assert chip.dsp == player.registers, number
 
 

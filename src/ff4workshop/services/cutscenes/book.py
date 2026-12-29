@@ -9,8 +9,10 @@ from ff4workshop.errors import DataError
 from ff4workshop.model.cutscene import CUTSCENE_COUNT, ORIGINAL_CUTSCENES, Cutscene
 from ff4workshop.model.data_refs import CUTSCENE, DataRef
 from ff4workshop.services.cutscenes.checks import Problem, problems
+from ff4workshop.services.cutscenes.choice_lists import ChoiceLists
 from ff4workshop.services.cutscenes.editing import new_cutscene
-from ff4workshop.services.cutscenes.names import is_there, new_name, new_numbers, title
+from ff4workshop.services.cutscenes.names import is_own, is_there, new_name, new_numbers, title
+from ff4workshop.services.cutscenes.originals import ORIGINALS, original
 from ff4workshop.services.cutscenes.picture import CutscenePictures
 from ff4workshop.services.cutscenes.zoom import Zoom, zoom_of
 from ff4workshop.services.events import Events
@@ -28,6 +30,7 @@ class CutsceneBook:
         self.session = events.maps.session
         self.zoom: Zoom = zoom_of(self.session.rom)
         self.pictures = CutscenePictures(self.session)
+        self.lists = ChoiceLists(events)
         self._uses: dict[int, list[Use]] = {}
         self._read_from: tuple = ()
         self._checked: tuple[Cutscene, tuple[Problem, ...]] | None = None
@@ -35,18 +38,33 @@ class CutsceneBook:
     # Reading
 
     def numbers(self) -> list[int]:
+        """Those that were made in the editor."""
         return new_numbers(self.session)
 
+    @property
+    def originals(self) -> tuple[int, ...]:
+        """Those of the original game that can be changed."""
+        return ORIGINALS
+
+    def is_original(self, number: int) -> bool:
+        return number in ORIGINALS
+
+    def is_changed(self, number: int) -> bool:
+        """Whether an original one is different now."""
+        return self.is_original(number) and is_own(self.session, number)
+
     def exists(self, number: int | None) -> bool:
-        return number is not None and number >= ORIGINAL_CUTSCENES and is_there(
-            self.session, number
-        )  # fmt: skip
+        """Whether the window can show it."""
+        if number is None or number < ORIGINAL_CUTSCENES:
+            return number in ORIGINALS
+        return is_there(self.session, number)
 
     def title(self, number: int) -> str:
         return title(self.session, number)
 
     def scene(self, number: int) -> Cutscene:
-        return _read(self.session.entries("cutscenes")[number])
+        data = self.session.entries("cutscenes")[number]
+        return _read(data) if data else original(number)
 
     def problems(self, scene: Cutscene) -> tuple[Problem, ...]:
         if self._checked is None or self._checked[0] != scene:
@@ -74,8 +92,15 @@ class CutsceneBook:
     def put(self, number: int, scene: Cutscene, name: str, merge: object = None) -> None:
         """Store another version. Changes with the same mark are one step for undo."""
         merge = None if merge is None else (CUTSCENE, number, merge)
+        # The game plays its own version for as long as nothing is different.
+        same = self.is_original(number) and scene == original(number)
         with self.session.step(name, DataRef(CUTSCENE, number), merge=merge):
-            self.session.set_entry("cutscenes", number, pack_cutscene(scene))
+            self.session.set_entry("cutscenes", number, b"" if same else pack_cutscene(scene))
+
+    def put_back(self, number: int) -> None:
+        """Play the version of the original game again."""
+        with self.session.step("Put back the original cutscene", DataRef(CUTSCENE, number)):
+            self.session.set_entry("cutscenes", number, b"")
 
     def change(self, number: int, work: Callable[[Cutscene], Cutscene], name: str) -> None:
         self.put(number, work(self.scene(number)), name)
@@ -103,6 +128,8 @@ class CutsceneBook:
         return self.new(self.scene(number), f"{self.title(number)}, copy")
 
     def delete(self, number: int) -> None:
+        if self.is_original(number):
+            raise DataError("The cutscenes of the original game cannot be deleted")
         if uses := self.uses(number):
             raise DataError(f'The event "{uses[0].text}" still plays it. Remove that step first')
         with self.session.step("Delete a cutscene", DataRef(CUTSCENE, number)):

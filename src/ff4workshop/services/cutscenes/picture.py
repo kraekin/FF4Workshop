@@ -1,59 +1,62 @@
 """Drawing any moment of a cutscene as the game shows it.
 
-A picture has 256 by 224 colour numbers. The first 64 are the colours of the map, and from 128 on
+A picture has 256 by 224 colour numbers. The first 128 are the colours of the map, and from 128 on
 are the eight sets of colours for objects.
 """
 
-from collections import OrderedDict
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
-from operator import is_, itemgetter
+from operator import is_
 
 from ff4workshop.codecs.graphics import to_rgb, unpack_palette, unpack_tiles
-from ff4workshop.model.cutscene import Actor, Cutscene
-from ff4workshop.model.maps import FIRST_WORLD_MAP
+from ff4workshop.model.cutscene import BLUE, GREEN, RED, Actor, Angle, Cutscene
 from ff4workshop.project.session import Session
-from ff4workshop.services.cutscenes.explosions import blasts
+from ff4workshop.services.cutscenes.backdrop import LEADER, Backdrops, Room, World
+from ff4workshop.services.cutscenes.explosions import Box, blasts
 from ff4workshop.services.cutscenes.kinds import (
     BIG,
     EFFECTS,
+    FLASHING,
     FLIP,
+    PARTY,
     SHADOW_COLOURS,
     UPSIDE_DOWN,
+    WHITE,
     Picture,
     object_kinds,
-    shadow_of,
 )
+from ff4workshop.services.cutscenes.lights import lights
+from ff4workshop.services.cutscenes.map_tiles import MapTiles
 from ff4workshop.services.cutscenes.motion import (
     BRIGHT,
     CameraView,
     brightness_at,
     camera_at,
+    explosion_box,
     explosions_at,
     flashes_at,
+    is_shown,
+    jump_at,
+    picture_at,
     place_at,
+    shadow_at,
     shakes_at,
+    tiles_at,
+    tint_at,
 )
-from ff4workshop.services.cutscenes.rows import EXPLOSION_LOOKS, colour_rows
-from ff4workshop.services.cutscenes.zoom import CAMERA, LINES, MAP_MIDDLE, MIDDLE_X, STEPS, zoom_of
-from ff4workshop.services.maps import Maps
+from ff4workshop.services.cutscenes.rows import EXPLOSION_LOOKS, MAP_COLOURS, colour_rows
+from ff4workshop.services.cutscenes.zoom import LINES, STEPS, zoom_of
 from ff4workshop.services.pictures.store import Store
-from ff4workshop.services.world_tiles import WorldTileSet
 
 WIDTH, HEIGHT = 256, LINES
 FIRST_OBJECT_COLOUR = 128
-_TILE = 16
 _PIECES = ((0x20, 0xDC680, 16), (0x30, 0xE0000, 0x170), (0x1A0, 0xE1E00, 0x60))
 """Which pieces the game has in memory on a world map, where the ROM has them, and how many."""
 _PIECE_BYTES = 24
-_LOADED = 64
-"""The game has so many tiles of the map in memory, in each direction."""
-_BEFORE = 31
-"""And so many of them are to the left of the camera, or above it."""
-_ROWS_KEPT = 1500
 _SOURCES = (
     "worldTilesets", "worldPaletteAssignments", "worldPalettes", "lavaColours", "npcPalettes",
+    "mapSpriteGraphics", "playerPaletteNumbers",
 )  # fmt: skip
 
 _ZOOM_COLOURS = 0xAC5A9
@@ -68,6 +71,11 @@ _ZOOM_PLACES = (
 _ZOOM_FIRST = (15, 7, 0)
 _WHALE_COLOURS = 0xAC3E0
 _WHALE_ROW, _WHALE_COLOUR = 7, 6
+_ALL_COLOURS, _ALL_COUNT = 0x4C8B, 16
+"""The colours that the Lunar Whale has one after another."""
+_PEOPLE_COLOURS = 13
+"""The first of the sets that a map can choose for its characters."""
+_WHITE_COLOUR = 0x7FFF
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,8 +99,7 @@ class CutscenePictures:
     def __init__(self, session: Session) -> None:
         self._session = session
         self._zoom = zoom_of(session.rom)
-        self._maps = Maps(session)
-        self._worlds: dict[int, _World] = {}
+        self._backdrops = Backdrops(session)
         self._pieces: list[bytes] = []
         self._sources: tuple = ()
         self._refresh()
@@ -104,34 +111,41 @@ class CutscenePictures:
         if len(sources) == len(self._sources) and all(map(is_, sources, self._sources)):
             return
         self._sources = sources
-        self._worlds.clear()
+        self._backdrops.forget()
         _turned.cache_clear()
         self._pieces = [bytes(64)] * 512
+        leader = unpack_tiles(entries("mapSpriteGraphics")[LEADER], 3)
+        for i in range(len(leader) // 64):
+            self._pieces[i] = leader[i * 64 : i * 64 + 64]
         for first, start, count in _PIECES:
             pixels = unpack_tiles(store.read(start, count * _PIECE_BYTES), 3)
             for i in range(count):
                 self._pieces[first + i] = pixels[i * 64 : i * 64 + 64]
 
-    def world(self, number: int) -> "_World":
-        game_map = self._maps.get(FIRST_WORLD_MAP + number)
-        found = self._worlds.get(number)
-        if found is None or found.tiles != game_map.layer1:
-            tileset = WorldTileSet(self._session, number)
-            found = self._worlds[number] = _World(tileset, game_map.layer1, game_map.grid.width)
-        return found
+    def world(self, number: int) -> World:
+        return self._backdrops.world(number)
+
+    def room(self, number: int) -> Room:
+        return self._backdrops.room(number)
+
+    def map_tiles(self, scene: Cutscene) -> MapTiles:
+        return self._backdrops.tiles(scene)
 
     def draw(self, scene: Cutscene, time: int, actors: bool = True) -> Frame:
         self._refresh()
         camera = camera_at(scene, time)
-        world = self.world(scene.world)
+        ground = self._backdrops.of(scene)
         # The game shakes by one pixel to either side.
         shake = (time * 7 >> 1 & 1) * 2 - 1 if shakes_at(scene, time) else 0
-        pixels = world.ground(self._zoom.view(scene.far, camera.fine), camera, time, shake)
+        seen = camera
+        if jump := jump_at(scene, time):
+            seen = replace(camera, y=camera.y + jump)
+        pixels = ground.ground(self._zoom, scene, seen, time, shake, tiles_at(scene, time))
         if actors:
             shown = list(self.parts(scene, time))
             for part in reversed(shown):
                 self._draw_part(pixels, part)
-        return Frame(bytes(pixels), self._colours(scene, camera, world, time))
+        return Frame(bytes(pixels), self._colours(scene, camera, ground, time))
 
     # Objects
 
@@ -140,18 +154,29 @@ class CutscenePictures:
         rows = colour_rows(scene)
         if effect := explosions_at(scene, time):
             row = rows.index(EXPLOSION_LOOKS[effect.values[5]])
-            for x, y, picture in blasts(effect, time):
+
+            def box(born: int) -> Box:
+                return explosion_box(self._zoom, scene, effect, born)
+
+            for x, y, picture in blasts(effect, time, box):
                 for part in picture:
                     yield Shown(x + part.x & 0xFF, y + part.y & 0xFF, part.tile, part.look, row)
-        for actor in scene.actors:
-            place = place_at(self._zoom, scene, actor, time)
-            if place and (kind := object_kinds().get(actor.kind)):
-                row = rows.index(actor.colours)
-                yield from _on_screen(kind.picture(place.turn), place.x, place.y, row, time)
-        for actor in scene.actors:
-            if actor.shadow and (place := place_at(self._zoom, scene, actor, time)):
-                picture, row = shadow_of(actor.shadow), rows.index(SHADOW_COLOURS)
-                yield from _on_screen(picture, place.x, place.y + actor.shadow, row, time)
+        for light in lights(scene):
+            if place := light.place(time):
+                kind, row = object_kinds()[light.actor.kind], rows.index(light.actor.colours)
+                yield from _on_screen(kind.pictures[0], *place, row, time)
+        there = [
+            (actor, place) for actor in scene.actors
+            if actor.kind in object_kinds() and is_shown(actor, time)
+            and (place := place_at(self._zoom, scene, actor, time))
+        ]  # fmt: skip
+        for actor, place in there:
+            row = rows.index(actor.colours)
+            yield from _on_screen(picture_at(actor, place), place.x, place.y, row, time)
+        for actor, place in there:
+            if actor.shadow:
+                x, y, picture = shadow_at(self._zoom, scene, actor, place, time)
+                yield from _on_screen(picture, x, y, rows.index(SHADOW_COLOURS), time)
 
     def _draw_part(self, pixels: bytearray, part: Shown) -> None:
         number = part.tile | (part.look & EFFECTS) << 8
@@ -179,7 +204,7 @@ class CutscenePictures:
     # Colours
 
     def _colours(
-        self, scene: Cutscene, camera: CameraView, world: "_World", time: int
+        self, scene: Cutscene, camera: CameraView, world: World | Room, time: int
     ) -> tuple[tuple[int, int, int], ...]:
         level = camera.fine // STEPS
         data = self._session.rom.data
@@ -187,20 +212,22 @@ class CutscenePictures:
         before = max(time - 1, 0)
         ground = world.colours(before)
         step = min(level >> 1, _ZOOM_STEPS - 1)
-        for i, places in enumerate(_ZOOM_PLACES[scene.world], _ZOOM_FIRST[scene.world]):
-            at = _ZOOM_COLOURS + (i * _ZOOM_STEPS + step) * 2
-            for place in places:
-                ground[place] = int.from_bytes(data[at : at + 2], "little")
+        if not scene.is_room:
+            for i, places in enumerate(_ZOOM_PLACES[scene.world], _ZOOM_FIRST[scene.world]):
+                at = _ZOOM_COLOURS + (i * _ZOOM_STEPS + step) * 2
+                for place in places:
+                    ground[place] = int.from_bytes(data[at : at + 2], "little")
         if flashes_at(scene, time):
             ground = [(colour ^ 0x7FFF) & 0x7BDE for colour in ground]
             ground = [colour >> 1 for colour in ground]
+        ground = _tinted(ground, *tint_at(scene, time))
         objects: list[int] = []
-        sets, turning = self._session.entries("npcPalettes"), _turning(scene, time)
+        turning = _turning(scene, time)
         for row, number in enumerate(colour_rows(scene)):
-            colours = [0] * 8 if number is None else unpack_palette(sets[number])
+            colours = [0] * 8 if number is None else self._set(scene, number, time)
             if turning and number == turning.colours:
                 colours[1:8] = _turn(colours[1:8], turning.start, time)
-            if scene.far and row == _WHALE_ROW:
+            if scene.angle is Angle.WHALE and row == _WHALE_ROW:
                 at = _WHALE_COLOURS + (before >> 2 & 0x0E)
                 colours[_WHALE_COLOUR] = int.from_bytes(data[at : at + 2], "little")
             objects += [*colours, *[0] * 8]
@@ -208,9 +235,27 @@ class CutscenePictures:
         blank = [0] * (FIRST_OBJECT_COLOUR - len(ground))
         return _lit(tuple(ground + blank + objects), light)
 
+    def _set(self, scene: Cutscene | None, number: int, time: int = 0) -> list[int]:
+        """Eight colours of a set, or of one of the numbers that stand for something else."""
+        if number == WHITE:
+            return [_WHITE_COLOUR] * 8
+        if number == FLASHING:
+            data, first = self._session.rom.data, time + 1 >> 1
+            places = (_ALL_COLOURS + (first + i) % _ALL_COUNT * 2 for i in range(8))
+            return [int.from_bytes(data[at : at + 2], "little") for at in places]
+        if number == PARTY:
+            number = self._session.entries("playerPaletteNumbers")[LEADER][0]
+        if number in MAP_COLOURS:
+            i = MAP_COLOURS.index(number)
+            choice = self._backdrops.of(scene).npc_palettes[i // 2] if scene else 0
+            number = _PEOPLE_COLOURS + choice * 2 + i % 2
+        return unpack_palette(self._session.entries("npcPalettes")[number])
+
     # For lists and for the mouse
 
-    def object_picture(self, actor: Actor, picture: Picture) -> Frame:
+    def object_picture(
+        self, actor: Actor, picture: Picture, scene: Cutscene | None = None
+    ) -> Frame:
         """An object by itself. Colour 0 is transparent."""
         left, top, right, bottom = picture.box
         width, height = right - left, bottom - top
@@ -218,10 +263,23 @@ class CutscenePictures:
         for part in reversed(picture.frames[0]):
             self._draw_part(canvas, Shown(part.x - left, part.y - top, part.tile, part.look, 0))
         rows = (canvas[y * WIDTH : y * WIDTH + width] for y in range(height))
-        colours = unpack_palette(self._session.entries("npcPalettes")[actor.colours])
+        colours = self._set(scene, actor.colours)
         return Frame(
             b"".join(rows), _lit((*[0] * FIRST_OBJECT_COLOUR, *colours, *[0] * 120), BRIGHT)
         )
+
+
+def _tinted(colours: list[int], without: int, strength: int) -> list[int]:
+    """What is left of colours if the game takes some red, green or blue away."""
+    if not strength:
+        return colours
+    shifts = [shift for bit, shift in ((RED, 0), (GREEN, 5), (BLUE, 10)) if without & bit]
+    result = []
+    for colour in colours:
+        for shift in shifts:
+            colour -= min(colour >> shift & 31, strength) << shift
+        result.append(colour)
+    return result
 
 
 def _on_screen(picture: Picture, x: int, y: int, row: int, time: int) -> Iterator[Shown]:
@@ -237,13 +295,14 @@ def _turning(scene: Cutscene, time: int) -> Actor | None:
     found = [
         actor for actor in scene.actors
         if actor.kind in kinds and kinds[actor.kind].turns and actor.start <= time
+        and actor.colours < WHITE
     ]  # fmt: skip
     return max(found, key=lambda actor: actor.start, default=None)
 
 
 def _turn(colours: list[int], start: int, time: int) -> list[int]:
     """The game moves the colours on every 4 screens, in 6 steps."""
-    first = (time // 4 - (start - 1) // 4) % 6
+    first = ((time + 1) // 4 - start // 4) % 6
     return [*colours[first:], *colours[:first]]
 
 
@@ -271,57 +330,3 @@ def _turned(piece: bytes, size: int, look: int, row: int) -> list[tuple[bytes, b
     if look & UPSIDE_DOWN:
         rows.reverse()
     return [(one, all(one) if any(one) else None) for one in rows]
-
-
-class _World:
-    """A world map as rows of pixels, made when they are needed."""
-
-    def __init__(self, tileset: WorldTileSet, tiles: bytes, width: int) -> None:
-        self.tileset, self.tiles, self.width = tileset, tiles, width
-        self._rows: OrderedDict[int, bytes] = OrderedDict()
-        self._time = 0
-
-    def colours(self, time: int) -> list[int]:
-        return self.tileset.game_colours(time)
-
-    def ground(self, view, camera: CameraView, time: int, shake: int) -> bytearray:
-        if self.tileset.advance(time + 1):
-            self._rows.clear()
-        left = camera.x - CAMERA
-        middle_x = left + MIDDLE_X
-        middle_y = camera.y + MAP_MIDDLE
-        first_x, first_y = (camera.x >> 4) - _BEFORE, (camera.y >> 4) - _BEFORE
-        result = bytearray()
-        for line, down in enumerate(view.rows):
-            y = _loaded(middle_y + down, first_y)
-            row = self._row(y % (self.width * _TILE), first_x)
-            result.extend(
-                _offsets(view.sizes[line], (middle_x + shake - first_x * _TILE) % 1024)(row)
-            )
-        return result
-
-    def _row(self, y: int, first: int) -> bytes:
-        """The 1024 pixels that the game has in memory of a row, from a tile on."""
-        key = y << 16 | first & 0xFFFF
-        found = self._rows.get(key)
-        if found is None:
-            start, width = (y >> 4) * self.width, self.width
-            first %= width
-            tiles = self.tiles[start : start + width] * 2
-            behind, line = self.tileset.behind, y & 15
-            tiles = tiles[first : first + _LOADED]
-            found = self._rows[key] = b"".join([behind[tile][line] for tile in tiles])
-            if len(self._rows) > _ROWS_KEPT:
-                self._rows.popitem(last=False)
-        return found
-
-
-def _loaded(place: int, first: int) -> int:
-    """The game has only a part of the map in memory, and shows it over and over."""
-    start = first * _TILE
-    return (place - start) % (_LOADED * _TILE) + start
-
-
-@lru_cache(20_000)
-def _offsets(size: int, middle: int) -> itemgetter:
-    return itemgetter(*((middle + (size * (x - MIDDLE_X) >> 8)) % 1024 for x in range(WIDTH)))

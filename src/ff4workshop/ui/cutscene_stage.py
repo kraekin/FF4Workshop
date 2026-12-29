@@ -19,11 +19,11 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.cutscene import Actor, Cutscene, Kind
-from ff4workshop.services.cutscenes import editing
+from ff4workshop.model.cutscene import Actor, Cutscene
+from ff4workshop.services.cutscenes import editing, effect_places
 from ff4workshop.services.cutscenes.book import CutsceneBook
 from ff4workshop.services.cutscenes.editing import ACTOR, CAMERA, EFFECT, SCENE, Choice
-from ff4workshop.services.cutscenes.explosions import SPREADS
+from ff4workshop.services.cutscenes.effect_places import Spot
 from ff4workshop.services.cutscenes.kinds import object_kinds
 from ff4workshop.services.cutscenes.motion import (
     camera_at,
@@ -38,7 +38,6 @@ from ff4workshop.ui.map_picture import indexed_image
 ROOM = 44
 """Pixels of the game around the screen."""
 _DOT, _NEAR = 3.5, 7
-_RING = 68
 _ARROWS = {
     Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1),
     Qt.Key.Key_Down: (0, 1),
@@ -53,6 +52,8 @@ class _Drag:
     scene: Cutscene
     """As it was before."""
     start: tuple[int, int]
+    spot: int = 0
+    """Which place of an effect it is."""
     moves: bool = False
 
 
@@ -191,11 +192,11 @@ class CutsceneStage(QWidget):
         """An object by itself, for outside the screen."""
         actor = self.scene.actors[index]
         place = place_at(self._book.zoom, self.scene, actor, self.time)
-        key = actor.kind, actor.colours, place.turn
+        key = actor.kind, actor.colours, place.turn, self.scene.room
         if key not in self._things:
             picture = object_kinds()[actor.kind].picture(place.turn)
             left, top, right, bottom = picture.box
-            frame = self._book.pictures.object_picture(actor, picture)
+            frame = self._book.pictures.object_picture(actor, picture, self.scene)
             self._things[key] = frame_image(frame, right - left, bottom - top, clear=True)
         return self._things[key]
 
@@ -227,20 +228,23 @@ class CutsceneStage(QWidget):
             painter.drawRect(QRectF(a, b).adjusted(-2, -2, 2, 2))
 
     def _draw_effect(self, painter: QPainter) -> None:
-        effect = self.scene.effects[self.choice.index]
-        if effect.kind is not Kind.EXPLOSIONS:
-            return
-        x, y, _, across, down, _, ring = effect.values
-        right, below = (_RING, _RING) if ring else (SPREADS[across] // 2, SPREADS[down] // 2)
-        a, b = self.point_of(x - right, y - below), self.point_of(x + right, y + below)
-        middle = self.point_of(x, y)
         painter.setBrush(Qt.BrushStyle.NoBrush)
-        for pen in (QPen(QColor(0, 0, 0, 160), 3), QPen(QColor("white"), 1)):
-            painter.setPen(pen)
-            (painter.drawEllipse if ring else painter.drawRect)(QRectF(a, b))
-            for dx, dy in ((6, 0), (0, 6)):
-                step = QPointF(dx, dy)
-                painter.drawLine(middle - step, middle + step)
+        for spot in self._spots():
+            x, y, right, below = spot.x, spot.y, spot.right, spot.below
+            a, b = self.point_of(x - right, y - below), self.point_of(x + right, y + below)
+            middle = self.point_of(x, y)
+            for pen in (QPen(QColor(0, 0, 0, 160), 3), QPen(QColor("white"), 1)):
+                painter.setPen(pen)
+                (painter.drawEllipse if spot.is_round else painter.drawRect)(QRectF(a, b))
+                for dx, dy in ((6, 0), (0, 6)):
+                    step = QPointF(dx, dy)
+                    painter.drawLine(middle - step, middle + step)
+
+    def _spots(self) -> list[Spot]:
+        """Where the chosen effect is."""
+        if self.choice.what != EFFECT:
+            return []
+        return effect_places.spots(self._book.zoom, self.scene, self.choice.index, self.time)
 
     # The mouse
 
@@ -250,7 +254,7 @@ class CutsceneStage(QWidget):
         point = event.position()
         x, y = self._at(point)
         found = self._object_at(x, y)
-        if self._is_explosion(x, y):
+        if spot := self._spot_at(x, y):
             choice = self.choice
         elif found is not None:
             choice = Choice(ACTOR, found)
@@ -262,7 +266,7 @@ class CutsceneStage(QWidget):
         else:
             choice = Choice(SCENE)
         self.chosen.emit(choice)
-        self._drag = _Drag(choice, self.scene, (x, y))
+        self._drag = _Drag(choice, self.scene, (x, y), spot.at if spot else 0)
 
     def _dot_near(self, point: QPointF) -> int | None:
         near = [
@@ -271,15 +275,13 @@ class CutsceneStage(QWidget):
         ]  # fmt: skip
         return min(near)[1] if near else None
 
-    def _is_explosion(self, x: int, y: int) -> bool:
-        if self.choice.what != EFFECT:
-            return False
-        effect = self.scene.effects[self.choice.index]
-        if effect.kind is not Kind.EXPLOSIONS:
-            return False
-        left, top, _, across, down, _, ring = effect.values
-        right, below = (_RING, _RING) if ring else (SPREADS[across] // 2, SPREADS[down] // 2)
-        return abs(x - left) <= max(right, 8) and abs(y - top) <= max(below, 8)
+    def _spot_at(self, x: int, y: int) -> Spot | None:
+        """The place of the chosen effect below the mouse. If there are more, the nearest one."""
+        found = [
+            (max(abs(x - spot.x), abs(y - spot.y)), spot.at, spot) for spot in self._spots()
+            if abs(x - spot.x) <= max(spot.right, 8) and abs(y - spot.y) <= max(spot.below, 8)
+        ]  # fmt: skip
+        return min(found)[2] if found else None
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if self.scene is None:
@@ -307,9 +309,8 @@ class CutsceneStage(QWidget):
             scene = editing.drag_camera(zoom, before, time, drag.start, (x, y))
             self.changed.emit(scene, "Move the camera")
         elif drag.choice.what == EFFECT:
-            left, top = before.effects[index].values[:2]
-            scene = editing.drag_explosions(before, index, left + right, top + down)
-            self.changed.emit(scene, "Move explosions")
+            scene = effect_places.drag(zoom, before, index, drag.spot, time, right, down)
+            self.changed.emit(scene, "Move an effect")
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         if self._drag is not None:
@@ -336,7 +337,7 @@ class CutsceneStage(QWidget):
 
     def _show_cursor(self, x: int, y: int, point: QPointF) -> None:
         shapes = Qt.CursorShape
-        if self._is_explosion(x, y) or self._object_at(x, y) is not None:
+        if self._spot_at(x, y) or self._object_at(x, y) is not None:
             shape, tip = shapes.SizeAllCursor, "Pull it to where it is at this moment"
         elif self._dot_near(point) is not None:
             shape, tip = shapes.PointingHandCursor, "Go to this point"

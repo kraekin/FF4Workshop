@@ -3,22 +3,31 @@
 from dataclasses import replace
 
 from ff4workshop.model.cutscene import (
+    GREEN,
+    RED,
+    ROOM,
+    SPIRAL,
     Actor,
+    Angle,
     CameraKey,
     Cutscene,
     Effect,
+    End,
     Key,
     Kind,
+    Start,
     Turn,
     Way,
 )
 from ff4workshop.services.cutscenes.book import CutsceneBook
-from ff4workshop.services.cutscenes.kinds import object_kinds
+from ff4workshop.services.cutscenes.kinds import PARTY, object_kinds
 
 _ENTERPRISE, _RED_WING, _WHALE, _TANK, _GIANT = 1, 2, 5, 9, 13
 _SPARKLE = 21
+_PARTY, _PARTY_CHEERS = 31, 33
+_PARKED_ENTERPRISE = 1
 _AIRSHIP, _RED_WINGS, _MOON, _BATTLE, _TROUBLE = 24, 44, 49, 26, 31
-_BLAST = 47
+_BLAST, _BOOM = 47, 35
 
 
 def _tile(x: float, y: float) -> tuple[int, int]:
@@ -112,11 +121,11 @@ def moon() -> Cutscene:
         length,
         (CameraKey(0, *_tile(28, 22), 0, Way.SOFT), CameraKey(380, *_tile(28, 16), 32)),
         world=2,
-        far=True,
+        angle=Angle.WHALE,
         actors=(whale, stars),
         effects=(*_fades(length), Effect(Kind.SONG, 0, 0, (_MOON,)),
                  Effect(Kind.FADE_SONG, 260)),
-        stays_dark=True,
+        end=End.DARK,
     )  # fmt: skip
 
 
@@ -154,7 +163,76 @@ def giant() -> Cutscene:
     )  # fmt: skip
 
 
-_SCENES = {one.__name__: one for one in (arrival, ambush, tanks, moon, fleet, giant)}
+def village() -> Cutscene:
+    """After a battle, strange things happen in the Village Mist, where the party is."""
+    length = 420
+    places = 60, 60, 4, 2, 2, 0, 0, 190, 150, 2, 2
+    return Cutscene(
+        length, (CameraKey(0, *_tile(8, 16)),), ROOM, room=1, start=Start.HERE, end=End.STAY,
+        battle=0,
+        effects=(
+            Effect(Kind.LIGHTS, 0, 240, (SPIRAL, 112, 104, _SPARKLE, 31, 8, 100, 10, 2)),
+            Effect(Kind.TINT, 60, 180, (RED | GREEN, 0, 16, 0)),
+            Effect(Kind.TINT, 385, 30, (RED | GREEN, 16, 0, 0)), Effect(Kind.FLASH, 240, 3),
+            Effect(Kind.EXPLOSIONS, 240, 150, places), Effect(Kind.QUAKE, 240, 120, (0,)),
+            Effect(Kind.SOUND, 240, 0, (_BOOM,)), Effect(Kind.SOUND, 300, 0, (_BOOM,)),
+        ),
+    )  # fmt: skip
+
+
+def landing() -> Cutscene:
+    """The Enterprise comes down next to the party, and is still there afterwards."""
+    ship = _actor(
+        _ENTERPRISE, Key(0, 280, 80), Key(120, 144, 80, Way.WAIT, Turn.LEFT),
+        Key(140, 144, 80, turn=Turn.LEFT), Key(172, 144, 112, turn=Turn.LEFT),
+        shadow=38, shadow_stays=True,
+    )  # fmt: skip
+    return Cutscene(
+        200, (CameraKey(0, *_tile(100, 160)),), actors=(ship,), start=Start.HERE, end=End.STAY,
+        effects=(Effect(Kind.PARK, 199, 0, (_PARKED_ENTERPRISE, 1, 102, 160, 0, 0)),),
+    )  # fmt: skip
+
+
+def lookout() -> Cutscene:
+    """The party sees the world from above, with quiet music, until somebody presses a button."""
+    x, y = _tile(100, 160)
+    party = Actor(_PARTY, PARTY, (
+        Key(0, x, y, Way.WAIT, Turn.RIGHT), Key(30, x, y, Way.WAIT, Turn.LEFT),
+        Key(60, x, y, Way.WAIT, Turn.DOWN),
+    ), until=90, on_ground=True, name="Party looks around")  # fmt: skip
+    cheers = Actor(_PARTY_CHEERS, PARTY, (Key(90, x, y),), until=150, on_ground=True,
+                   name="Party cheers")  # fmt: skip
+    return Cutscene(
+        400,
+        (CameraKey(0, x, y), CameraKey(150, x, y, 0, Way.SOFT), CameraKey(260, x, y, 32),
+         CameraKey(270, x, y, 32, Way.SOFT), CameraKey(390, x, y)),
+        angle=Angle.ABOVE,
+        actors=(party, cheers),
+        effects=(Effect(Kind.VOLUME, 150, 0, (0,)), Effect(Kind.BUTTON, 262),
+                 Effect(Kind.VOLUME, 270, 0, (1,))),
+        start=Start.HERE, end=End.STAY,
+    )  # fmt: skip
+
+
+def floor() -> Cutscene:
+    """In Baron Castle the floor, which is map layer 2, moves away under the party."""
+    return Cutscene(
+        300, (CameraKey(0, *_tile(14, 5)),), ROOM, room=43, start=Start.HERE, end=End.DARK,
+        effects=(
+            Effect(Kind.LAYER, 40, 160, (0, 0, -300, 0, 0)),
+            Effect(Kind.QUAKE, 40, 160, (0,)), Effect(Kind.SOUND, 40, 0, (_BOOM,)),
+            Effect(Kind.LAYER, 200, 60, (-300, 0, -300, 0, 1)),
+            Effect(Kind.FADE_OUT, 260, 40),
+        ),
+    )  # fmt: skip
+
+
+_SCENES = {
+    one.__name__: one
+    for one in (
+        arrival, ambush, tanks, moon, fleet, giant, village, landing, lookout, floor,
+    )
+}  # fmt: skip
 
 
 class CutsceneEdits:
@@ -164,6 +242,18 @@ class CutsceneEdits:
     def make(self, what: str, name: str) -> int:
         """Add one of these cutscenes, and give its number."""
         return self._book.new(_SCENES[what](), name)
+
+    def like(self, original: int, name: str) -> int:
+        """The editor's version of an original cutscene, as a new one."""
+        number = self._book.copy(original)
+        self._book.rename(number, name)
+        return number
+
+    def whale_passes(self, original: int) -> None:
+        """Change an original cutscene: the Big Whale flies along."""
+        scene = self._book.scene(original)
+        whale = _actor(_WHALE, Key(80, -40, 150), Key(500, 280, 150), shadow=24)
+        self._book.put(original, replace(scene, actors=(*scene.actors, whale)), "Add the whale")
 
     def silent(self, number: int) -> None:
         """Without its music, so that the one of the map goes on."""

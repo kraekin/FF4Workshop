@@ -3,6 +3,8 @@
 The further away, the more the map lies on its back, as from an airship. For each line of the
 screen, the game has a table with how large the map is there. (InitZoomHDMA, UpdateZoomHDMA)
 
+Straight from above, all lines have the same size. The game does this when Sight is used.
+
 The game itself has 16 levels, which jump when the camera goes away slowly. The player of cutscenes
 has 16 steps in each level. It works out a table for two lines at a time, and does half of it on
 each screen, so there is a new one on every second screen at most.
@@ -13,6 +15,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 
+from ff4workshop.model.cutscene import Angle
 from ff4workshop.rom.image import RomImage
 
 LINES = 224
@@ -25,24 +28,27 @@ CAMERA = 112
 NEAR_LEVELS, FAR_LEVELS = 16, 32
 MAP_MIDDLE = 120 - CAMERA
 """And how far below the camera's place that is on the map."""
-_TABLES = {False: 0xA73CE, True: 0xA74AE}
+_TABLES = {Angle.AIRSHIP: 0xA73CE, Angle.WHALE: 0xA74AE}
 """Where the ROM has the sizes, for an airship and for the Lunar Whale."""
 STEPS = 16
 """How many steps there are from one level of the game to the next."""
 MOST_FINE = NEAR_LEVELS * STEPS
-"""How far away the camera can be, in these steps. It is the same for both views."""
+"""How far away the camera can be, in these steps. It is the same for all views."""
+_ABOVE = 11
+"""Straight from above, a map gets smaller by so much in four steps, up to 3.75 times. (Special_33
+multiplies $AD, from $20 to $78, by 8.)"""
 _FULL = 0x100
 """A map that is as large as on foot."""
 SPRITE_SIZE = 16
 
 
-def most_zoom(far: bool) -> int:
-    return FAR_LEVELS if far else NEAR_LEVELS
+def most_zoom(angle: Angle) -> int:
+    return NEAR_LEVELS if angle is Angle.AIRSHIP else FAR_LEVELS
 
 
-def fine(far: bool, zoom: int) -> int:
-    """The steps of a zoom as the user sees it. The Lunar Whale counts to 32."""
-    return zoom * MOST_FINE // most_zoom(far)
+def fine(angle: Angle, zoom: int) -> int:
+    """The steps of a zoom as the user sees it. Only an airship counts to 16, the others to 32."""
+    return zoom * MOST_FINE // most_zoom(angle)
 
 
 def as_the_game_can(wanted: Iterable[int]) -> Iterator[int]:
@@ -90,30 +96,34 @@ class View:
 class Zoom:
     def __init__(self, rom: RomImage) -> None:
         self._rom = rom
-        self._views: dict[tuple[bool, int], View] = {}
+        self._views: dict[tuple[Angle, int], View] = {}
 
-    def _slants(self, far: bool) -> bytes:
+    def _slants(self, angle: Angle) -> bytes:
         """For each line from the first one, how much smaller the map gets there."""
-        return self._rom.data[_TABLES[far] : _TABLES[far] + LINES]
+        return self._rom.data[_TABLES[angle] : _TABLES[angle] + LINES]
 
-    def view(self, far: bool, step: int) -> View:
-        found = self._views.get((far, step))
+    def view(self, angle: Angle, step: int) -> View:
+        found = self._views.get((angle, step))
+        if found is None and angle is Angle.ABOVE:
+            sizes = (_FULL + (step * _ABOVE >> 2),) * LINES
+            found = self._views[angle, step] = View(sizes)
         if found is None:
             sizes = []
             for line in range(_FIRST_LINE, _FIRST_LINE + LINES):
                 # Two lines share a size. The last one is below the screen.
-                slant = self._slants(far)[min(line, LINES - 1) & ~1]
+                slant = self._slants(angle)[min(line, LINES - 1) & ~1]
                 sizes.append((slant * step * 4 >> 8) + _FULL)
-            found = self._views[far, step] = View(tuple(sizes))
+            found = self._views[angle, step] = View(tuple(sizes))
         return found
 
     @cached_property
     def tables(self) -> bytes:
-        """What the player needs for both views, for every second line, as words: the slant times
-        256, and the sizes at 0, 4, 8, 12 and 16 levels. Two of these are next to each other."""
+        """What the player needs for the two views that lie on their back, for every second line,
+        as words: the slant times 256, and the sizes at 0, 4, 8, 12 and 16 levels. Two of these
+        are next to each other."""
         result = b""
-        for far in (False, True):
-            slants = self._slants(far)[::2]
+        for angle in _TABLES:
+            slants = self._slants(angle)[::2]
             words = [[slant << 8 for slant in slants]]
             words += [[_FULL + slant * quarter for slant in slants] for quarter in range(5)]
             for one, other in zip(words[::2], words[1::2], strict=True):

@@ -8,6 +8,8 @@ Voices 0 to 7 are the channels of a song. Voices 13 to 15 are sound effects, whi
 channels 5 to 7. Volumes and frequencies are 16-bit numbers, of which the high byte is used.
 """
 
+from enum import IntEnum
+
 from ff4workshop.codecs.song import SONG_START
 from ff4workshop.services.sound.commands import COMMANDS as RUN
 from ff4workshop.services.sound.commands import SIZES, note
@@ -18,12 +20,21 @@ RATE = 32000
 EFFECT_LIST = 0xFD00
 EFFECT_TEMPO, EFFECT_VOICES, VOICES = 0x78, (13, 14, 15), 16
 _NORMAL, _FULL = 0x48, 0xFFFF
-_SLOW_FADE = 0x70
-"""How much of the volume a slow fade takes away in each step. (Interrupt $85)"""
+_HALF = 0x8000
 KEY_ON, KEY_OFF, FLAGS, ECHO_ON = 0x4C, 0x5C, 0x6C, 0x4D
 FEEDBACK, ECHO_LEFT, ECHO_RIGHT, ECHO_DELAY, ECHO_PLACE = 0x0D, 0x2C, 0x3C, 0x7D, 0x6D
 NO_ECHO = 0x20
 SAMPLES = 0x5D
+
+
+class Fade(IntEnum):
+    """How the volume of a song changes: by how much in each step. (Interrupts $85, $87, $89)"""
+
+    NONE = 0
+    OUT = -0x70
+    HALF = -0x38
+    """Only down to half of the full volume."""
+    UP = 0x38
 
 
 class Voice:
@@ -78,7 +89,7 @@ class Sequencer:
         self.echo_on = 0
         self.flags = NO_ECHO
         self.new_volume = self.new_pitch = 0
-        self.song_volume, self.is_fading = _FULL, False
+        self.song_volume, self.fade = _FULL, Fade.NONE
         self.ticks = 0
         """Ticks of the song since it started."""
         self.effect_ticks = 0
@@ -101,7 +112,7 @@ class Sequencer:
         for voice in self.voices[8:]:
             voice.pointer = 0
         self.tempo, self.count, self.ticks = 1, 0xFF, 0
-        self.song_volume, self.is_fading = _FULL, False
+        self.song_volume, self.fade = _FULL, Fade.NONE
         self.delay = 5
         self.update_noise()
         self.update_noise_clock()
@@ -176,16 +187,21 @@ class Sequencer:
         registers[ECHO_ON] = self.echo_on
         registers[KEY_OFF], registers[KEY_ON] = self.key_off, self.key_on
         self.key_on = self.key_off = 0
-        if self.is_fading:
-            self._fade()
+        if self.fade:
+            self._change_volume()
         self._song()
         self._effects()
 
-    def _fade(self) -> None:
+    def _change_volume(self) -> None:
         """The song goes on when nobody hears it any more."""
         before = self.song_volume >> 8
-        self.song_volume = max(0, self.song_volume - _SLOW_FADE)
-        self.is_fading = self.song_volume > 0
+        now = self.song_volume + self.fade
+        if self.fade is Fade.HALF:
+            if now < _HALF:
+                now, self.fade = _HALF, Fade.NONE
+        elif not 0 <= now <= _FULL:
+            now, self.fade = max(0, min(now, _FULL)), Fade.NONE
+        self.song_volume = now
         if self.song_volume >> 8 != before:
             self.new_volume = 0xFF
 

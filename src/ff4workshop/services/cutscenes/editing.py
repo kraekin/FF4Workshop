@@ -3,9 +3,13 @@
 from dataclasses import dataclass, replace
 
 from ff4workshop.model.cutscene import (
+    BLUE,
+    GREEN,
     LONGEST,
+    SPIRAL,
     WHOLE,
     Actor,
+    Angle,
     CameraKey,
     Cutscene,
     Effect,
@@ -13,7 +17,7 @@ from ff4workshop.model.cutscene import (
     Kind,
     Way,
 )
-from ff4workshop.services.cutscenes.kinds import object_kinds
+from ff4workshop.services.cutscenes.kinds import EXPLOSION, object_kinds
 from ff4workshop.services.cutscenes.motion import (
     CameraView,
     camera_at,
@@ -21,16 +25,30 @@ from ff4workshop.services.cutscenes.motion import (
     to_map,
     to_screen,
 )
+from ff4workshop.services.cutscenes.room_editing import put_party
 from ff4workshop.services.cutscenes.zoom import MIDDLE_X, MIDDLE_Y, SPRITE_SIZE, Zoom, most_zoom
 
 SCENE, CAMERA, ACTOR, EFFECT = "scene", "camera", "actor", "effect"
 FADES = (Kind.FADE_IN, Kind.FADE_OUT)
-MOMENTS = (Kind.SOUND, Kind.SONG, Kind.FADE_SONG)
+MOMENTS = (
+    Kind.SOUND, Kind.SONG, Kind.FADE_SONG, Kind.VOLUME, Kind.TILES, Kind.PARK, Kind.SWITCH,
+    Kind.BUTTON,
+)  # fmt: skip
 """Effects without a length."""
 FULL_SCREEN = 256, 224
 _HALF = SPRITE_SIZE // 2
-_LENGTHS = {Kind.FADE_IN: 30, Kind.FADE_OUT: 30, Kind.SHAKE: 60, Kind.EXPLOSIONS: 120}
-_VALUES = {Kind.EXPLOSIONS: (120, 112, 4, 1, 1, 0, 0), Kind.SOUND: (1,), Kind.SONG: (1,)}
+_LENGTHS = {
+    Kind.FADE_IN: 30, Kind.FADE_OUT: 30, Kind.SHAKE: 60, Kind.EXPLOSIONS: 120, Kind.TINT: 60,
+    Kind.QUAKE: 60, Kind.LIGHTS: 180, Kind.LAYER: 60,
+}  # fmt: skip
+_SPARKLE = 21
+_VALUES = {
+    Kind.EXPLOSIONS: (120, 112, 4, 1, 1, 0, 0), Kind.SOUND: (1,), Kind.SONG: (1,),
+    Kind.TINT: (BLUE | GREEN, 0, 16, 0),
+    Kind.LIGHTS: (SPIRAL, 112, 104, _SPARKLE, EXPLOSION, 8, 0, 80, 2),
+    Kind.PARK: (1, 1, 102, 158, 0, 0), Kind.SWITCH: (0, 1), Kind.QUAKE: (0,),
+    Kind.VOLUME: (0,), Kind.LAYER: (0, 0, 0, 64, 0),
+}  # fmt: skip
 _NEXT_TO = 24
 """How far from the first object a copy of it is."""
 
@@ -241,40 +259,40 @@ def copy_actor(scene: Cutscene, index: int) -> Cutscene:
 def put_camera(scene: Cutscene, time: int, x: int, y: int, zoom: int | None = None) -> Cutscene:
     before = scene.camera[key_before(scene, Choice(CAMERA), time)]
     zoom = camera_at(scene, time).zoom if zoom is None else zoom
-    key = replace(before, time=time, x=x, y=y, zoom=max(0, min(zoom, most_zoom(scene.far))))
+    key = replace(before, time=time, x=x, y=y, zoom=max(0, min(zoom, most_zoom(scene.angle))))
     keys = [one for one in scene.camera if one.time != time]
     return replace(scene, camera=tuple(sorted([*keys, key], key=lambda one: one.time)))
 
 
 def drag_camera(zoom: Zoom, scene: Cutscene, time: int, place: tuple, to: tuple) -> Cutscene:
     """Pull the map along with the mouse, from one place of the screen to another."""
+    if scene.is_room:
+        key = scene.camera[0]
+        return put_party(scene, x=key.x + place[0] - to[0], y=key.y + place[1] - to[1])
     camera: CameraView = camera_at(scene, time)
     a, b = to_map(zoom, scene, camera, *place), to_map(zoom, scene, camera, *to)
     return put_camera(scene, time, camera.x + a[0] - b[0], camera.y + a[1] - b[1])
 
 
-def set_far(scene: Cutscene, far: bool) -> Cutscene:
-    """The two views count the zoom differently, so it changes with them."""
-    if scene.far == far:
-        return scene
-    most = most_zoom(far)
-    keys = tuple(
-        replace(key, zoom=min(key.zoom * 2 if far else key.zoom // 2, most)) for key in scene.camera
-    )
-    return replace(scene, far=far, camera=keys)
+def set_angle(scene: Cutscene, angle: Angle) -> Cutscene:
+    """Not all views count the zoom the same, so it changes with them."""
+    before, most = most_zoom(scene.angle), most_zoom(angle)
+    keys = tuple(replace(key, zoom=key.zoom * most // before) for key in scene.camera)
+    return replace(scene, angle=angle, camera=keys)
 
 
 # Effects
 
 
-def add_effect(scene: Cutscene, kind: Kind, time: int) -> Cutscene:
+def add_effect(
+    scene: Cutscene, kind: Kind, time: int, values: tuple[int, ...] | None = None
+) -> Cutscene:
+    values = _VALUES.get(kind, ()) if values is None else values
     length = min(_LENGTHS.get(kind, 0), scene.length - time)
     if kind is Kind.FADE_OUT and time + _LENGTHS[kind] > scene.length:
         # One wants the fade at the end, not one that is cut short.
         time, length = max(0, scene.length - _LENGTHS[kind]), min(_LENGTHS[kind], scene.length)
-    return replace(
-        scene, effects=(*scene.effects, Effect(kind, time, length, _VALUES.get(kind, ())))
-    )
+    return replace(scene, effects=(*scene.effects, Effect(kind, time, length, values)))
 
 
 def move_effect(scene: Cutscene, index: int, start: int) -> Cutscene:
@@ -285,7 +303,7 @@ def move_effect(scene: Cutscene, index: int, start: int) -> Cutscene:
 
 def resize_effect(scene: Cutscene, index: int, end: int) -> Cutscene:
     effect = scene.effects[index]
-    least = 0 if effect.kind in (*FADES, Kind.FLASH) else 1
+    least = 0 if effect.kind in (*FADES, Kind.FLASH, Kind.LAYER) else 1
     length = max(least, min(end, scene.length) - effect.start)
     return with_effect(scene, index, replace(effect, length=length))
 
@@ -293,12 +311,6 @@ def resize_effect(scene: Cutscene, index: int, end: int) -> Cutscene:
 def set_value(scene: Cutscene, index: int, place: int, value: int) -> Cutscene:
     effect = scene.effects[index]
     return with_effect(scene, index, replace(effect, values=_with(effect.values, place, value)))
-
-
-def drag_explosions(scene: Cutscene, index: int, x: int, y: int) -> Cutscene:
-    width, height = FULL_SCREEN
-    scene = set_value(scene, index, 0, max(0, min(x, width - 1)))
-    return set_value(scene, index, 1, max(0, min(y, height - 1)))
 
 
 # The whole

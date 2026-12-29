@@ -10,9 +10,16 @@ from functools import cache
 
 from ff4workshop.model.cutscene import Turn
 
+FIRE = 19
+"""The number of an object."""
+WHITE, FLASHING, PARTY = 0xF0, 0xF1, 0xF2
+"""Colours that are no set of the game: all white, the changing ones of the Lunar Whale, and those
+of the character that is seen on the map."""
 FLIP, UPSIDE_DOWN, EFFECTS, BIG = 0x40, 0x80, 0x01, 0x02
 """Looks of a part: mirrored, upside down, from the second half of the pictures, and 16 by 16."""
 _IN_FRONT = 0x20
+_FIRST_OF_CHARACTERS, _FIRST_OF_EFFECTS = 0x20, 0x1A0
+"""On a map with rooms, the pieces between these belong to its characters."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,13 +64,46 @@ class ObjectKind:
     turns: bool = False
     """Its colours go around, as in the whirlpool."""
     flies: bool = False
+    from_start: bool = False
+    """Its first picture is shown when it appears."""
+    standing: tuple[Picture, ...] = ()
+    """Other pictures for while it does not move."""
 
     @property
     def has_directions(self) -> bool:
         return len(self.pictures) > 1
 
-    def picture(self, turn: Turn) -> Picture:
-        return self.pictures[turn if self.has_directions and turn < 4 else 0]
+    @property
+    def in_rooms(self) -> bool:
+        """Whether the game has its pieces on a map with rooms. The others are for the worlds."""
+        parts = (part for one in self.pictures for frame in one.frames for part in frame)
+        return all(_is_in_rooms(part) for part in parts)
+
+    def picture(self, turn: Turn, start: int = 0, moves: bool = True) -> Picture:
+        pictures = self.pictures if moves or not self.standing else self.standing
+        found = pictures[turn if self.has_directions and turn < 4 else 0]
+        return _later(found, start) if self.from_start else found
+
+    @property
+    def all_pictures(self) -> tuple[Picture, ...]:
+        """Also those that begin at another time."""
+        if not self.from_start:
+            return self.pictures + self.standing
+        return tuple(
+            _later(one, i << one.speed) for one in self.pictures for i in range(len(one.frames))
+        )
+
+
+def _is_in_rooms(part: Part) -> bool:
+    piece = part.tile | (part.look & EFFECTS) << 8
+    return piece < _FIRST_OF_CHARACTERS or piece >= _FIRST_OF_EFFECTS
+
+
+@cache
+def _later(picture: Picture, start: int) -> Picture:
+    """The game counts all pictures with one clock, so this puts them in another order."""
+    count, first = len(picture.frames), start >> picture.speed
+    return Picture(tuple(picture.frames[(i - first) % count] for i in range(count)), picture.speed)
 
 
 VEHICLES_1, VEHICLES_2, VEHICLES_3, VEHICLES_4 = 4, 5, 6, 7
@@ -163,10 +203,10 @@ _WHIRL = (0xA0, 0xA2, 0xA8, 0xAA, 0xA4, 0xA6, 0xAC, 0xAE)
 """The upper half of the whirlpool. The lower half is the same, turned. (WhirlpoolSpriteTbl)"""
 
 
-def _whirlpool() -> tuple[Picture, ...]:
+def _whirlpool(*, back: bool = True, front: bool = True) -> tuple[Picture, ...]:
     upper = [(i % 4 * 16, i // 4 * 16, tile, 0) for i, tile in enumerate(_WHIRL)]
     lower = [(48 - x, 48 - y, tile, FLIP | UPSIDE_DOWN) for x, y, tile, _ in upper]
-    return (Picture((_big(*upper, *lower),)),)
+    return (Picture((_big(*upper * back, *lower * front),)),)
 
 
 def _blast() -> tuple[Picture, ...]:
@@ -193,6 +233,55 @@ def _blast() -> tuple[Picture, ...]:
 EXPLOSION_STAGES = _blast()[0].frames
 
 
+def _long_blast() -> tuple[Picture, ...]:
+    """It flares up twice. (_00e1b4)"""
+    return (Picture(tuple(EXPLOSION_STAGES[i] for i in (0, 1, 2, 3, 2, 3, 2, 3)), 3),)
+
+
+def _step() -> tuple[Picture, ...]:
+    """The Giant stands, or has a foot in the air."""
+    stands = Picture((_giant(_STANDING),))
+    return stands, Picture((_giant(_WALKING, FLIP),)), stands, Picture((_giant(_WALKING),))
+
+
+def _tail() -> tuple[Picture, ...]:
+    left, right = (Picture((_big((0, 0, 0x30, look)),)) for look in (0, FLIP))
+    return left, right, left, left
+
+
+_ABOVE_TILE = -3
+"""The party is drawn a bit higher than the tile where it stands."""
+_WALKS = (
+    ((4, 5, 6, 7), (4, 5, -7, -6)), ((-9, -8, -11, -10), (-13, -12, -15, -14)),
+    ((0, 1, 2, 3), (0, 1, -3, -2)), ((8, 9, 10, 11), (12, 13, 14, 15)),
+)  # fmt: skip
+"""The pieces of both steps for each direction. A minus means mirrored. (PlayerSpriteTiles)"""
+
+
+def _person(tiles: tuple[int, ...], higher: int = 0) -> tuple[Part, ...]:
+    return tuple(
+        Part(i % 2 * 8, i // 2 * 8 + _ABOVE_TILE - higher, abs(tile),
+             _IN_FRONT | (FLIP if tile < 0 else 0))
+        for i, tile in enumerate(tiles)
+    )  # fmt: skip
+
+
+def _walking() -> tuple[Picture, ...]:
+    """To the side, the second step is one pixel higher. (DrawPlayerWorld)"""
+    return tuple(
+        Picture((_person(first), _person(second, turn in (Turn.RIGHT, Turn.LEFT))), 3)
+        for turn, (first, second) in enumerate(_WALKS)
+    )
+
+
+def _standing() -> tuple[Picture, ...]:
+    return tuple(Picture((_person(first),)) for first, _ in _WALKS)
+
+
+def _pose(*firsts: int) -> tuple[Picture, ...]:
+    return (Picture(tuple(_person(tuple(range(at, at + 4))) for at in firsts), 3),)
+
+
 def _small_whale() -> tuple[Picture, ...]:
     return (Picture((_square(0x44),)),)
 
@@ -217,19 +306,32 @@ def object_kinds() -> dict[int, ObjectKind]:
         ObjectKind(11, "Black Chocobo", VEHICLES_2, _vehicle(0x90, 2), flies=True),
         ObjectKind(12, "Giant of Bab-il", GIANT, (Picture((_giant(_STANDING),)),)),
         ObjectKind(13, "Giant of Bab-il, walking", GIANT, (Picture(walk, 4),)),
-        ObjectKind(14, "Leviathan", SEA, (Picture((_big(
+        ObjectKind(14, "Leviatan", SEA, (Picture((_big(
             (0, 0, 0x30, 0), (16, 0, 0x32, 0), (32, 0, 0x34, 0), (48, 0, 0x36, 0)
         ),)),)),
-        ObjectKind(15, "Leviathan's tail", SEA, _one(0x30)),
+        ObjectKind(15, "Leviatan's tail", SEA, _tail()),
         ObjectKind(16, "Whirlpool", WHIRLPOOL, _whirlpool(), turns=True),
         ObjectKind(17, "Splashing water", SEA, _one(0xE4, 0xE6, speed=3)),
-        ObjectKind(18, "Explosion", EXPLOSION, _blast()),
-        ObjectKind(19, "Fire", EXPLOSION, _one(0xEC)),
+        ObjectKind(18, "Explosion", EXPLOSION, _blast(), from_start=True),
+        ObjectKind(FIRE, "Fire", EXPLOSION, _one(0xEC)),
         ObjectKind(20, "Bomb", EXPLOSION, _one(0xC4)),
         ObjectKind(21, "Sparkle", EXPLOSION, _one(0xC0, 0xC2, speed=2)),
         ObjectKind(22, "Mist", SEA, _one(0xC6)),
         ObjectKind(23, "Tent", 1, _one(0xE8)),
         ObjectKind(24, "Cabin", 2, _one(0xEA)),
+        ObjectKind(25, "Hook of the Enterprise", 0, (Picture((
+            (Part(4, 8, 0x2E, EFFECTS | _IN_FRONT),),
+        )),), flies=True),
+        ObjectKind(26, "Whirlpool, back half", WHIRLPOOL, _whirlpool(front=False), turns=True),
+        ObjectKind(27, "Whirlpool, front half", WHIRLPOOL, _whirlpool(back=False), turns=True),
+        ObjectKind(28, "Giant of Bab-il, step by step", GIANT, _step()),
+        ObjectKind(29, "Long explosion", EXPLOSION, _long_blast(), from_start=True),
+        ObjectKind(30, "Splashing water, second part", SEA, _one(0xE6, 0xE4, speed=3)),
+        ObjectKind(31, "Party", PARTY, _walking(), standing=_standing()),
+        ObjectKind(32, "Party, raises a hand", PARTY, _pose(0x14, 0x18)),
+        ObjectKind(33, "Party, holds a hand up high", PARTY, _pose(0x18)),
+        ObjectKind(34, "Party, looks down", PARTY, _pose(0x10)),
+        ObjectKind(35, "Party, lies on the ground", PARTY, _pose(0x1C)),
     )  # fmt: skip
     return {kind.number: kind for kind in kinds}
 
@@ -245,6 +347,24 @@ def shadow(size: int) -> Picture:
     return Picture(((left, Part(8, 0, tile, _IN_FRONT | FLIP)),))
 
 
+@cache
+def faint_shadow(size: int) -> Picture:
+    """A shadow that is only there on every second screen, so one can see through it."""
+    return Picture((shadow(size).frames[0], ()))
+
+
 def shadow_of(distance: int) -> Picture:
     """The shadow of something so many pixels above it."""
     return shadow(min(distance // 5, 3))
+
+
+def shadow_below(distance: int, usual: int) -> Picture:
+    """The shadow of something that rises or lands."""
+    if distance >= min(usual, _HIGH_UP):
+        return shadow(3)
+    return faint_shadow(min(max((distance - 6) // 4, 0), 3))
+
+
+_HIGH_UP = 22
+"""An airship of the original cutscenes is so far above its shadow."""
+ALL_SHADOWS = (*map(shadow, range(4)), *map(faint_shadow, range(4)))

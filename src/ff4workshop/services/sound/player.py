@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from ff4workshop.services.sound.mixer import Mixer
 from ff4workshop.services.sound.output import Output, WindowsOutput, why_not
-from ff4workshop.services.sound.sequencer import RATE, STEP, Sequencer
+from ff4workshop.services.sound.sequencer import RATE, STEP, Fade, Sequencer
 
 _CHUNK = 6
 """Steps that are sent to the speakers at once, 27 ms."""
@@ -39,8 +39,8 @@ class Cue:
     effect: int | None = None
     memory: bytes | None = None
     """The memory with another song."""
-    fade: bool = False
-    """The song fades out."""
+    fade: Fade = Fade.NONE
+    """The song gets quieter or louder."""
 
 
 @dataclass(frozen=True)
@@ -105,7 +105,7 @@ class TrackMachine:
             if cue.effect is not None:
                 self.sequencer.play_effect(cue.effect)
             if cue.fade:
-                self.sequencer.is_fading = True
+                self.sequencer.fade = cue.fade
 
     def steps(self) -> Iterator[tuple[int, list[int], list[int]]]:
         while self.at < self._track.end:

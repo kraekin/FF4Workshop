@@ -1,9 +1,10 @@
 """Finding steps that would go wrong in the game."""
 
 from ff4workshop.codecs.cutscene import unpack_cutscene
+from ff4workshop.model.cutscene import End
 from ff4workshop.model.maps import world_of
 from ff4workshop.model.scripts import ENDLESS_SOUNDS, Block, EventScript, Spot
-from ff4workshop.services.cutscenes.names import CUTSCENES, DARK_AT_THE_END, is_there
+from ff4workshop.services.cutscenes.names import DARK_AT_THE_END, is_own, is_there
 from ff4workshop.services.events import Events
 from ff4workshop.services.step_editing import everyone_once
 from ff4workshop.services.step_fields import fades_in
@@ -71,16 +72,16 @@ def _cutscenes(events: Events, script: EventScript) -> dict[Spot, str]:
             command = block.commands[0]
             if command.key != "cinematic":
                 continue
-            if command.data[1] in DARK_AT_THE_END:
-                found |= _still_dark(part, blocks, index)
-            if command.data[1] < CUTSCENES:
-                continue
-            if not is_there(session, command.data[1]):
+            number = command.data[1]
+            if not is_there(session, number):
                 found[part, index] = "This cutscene does not exist"
                 continue
-            scene = unpack_cutscene(session.entries("cutscenes")[command.data[1]])
+            data = session.entries("cutscenes")[number] if is_own(session, number) else b""
+            end = unpack_cutscene(data).end if data else None
+            if end is End.BLACK or (not data and number in DARK_AT_THE_END):
+                found |= _still_dark(part, blocks, index)
             later = (one.key for after in blocks[index + 1 :] for one in after.commands)
-            if scene.stays_dark and next(later, None) not in ("map", "cinematic"):
+            if end is End.DARK and next(later, None) not in ("map", "cinematic"):
                 found[part, index] = _STAYS_DARK
     return found
 

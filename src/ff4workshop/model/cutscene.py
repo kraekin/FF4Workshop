@@ -15,6 +15,43 @@ CUTSCENE_COUNT = 255
 WHOLE = 0xFFFF
 """An object that stays until the cutscene is over."""
 LONGEST = 0xFFFE
+ROOM = 3
+"""The number after the three worlds: a cutscene on a map with rooms, where the party is."""
+
+
+class Start(IntEnum):
+    """How a cutscene gets to its place."""
+
+    FADE = 0
+    """The screen gets dark, and then the world is there."""
+    CUT = 1
+    """The world is there at once."""
+    HERE = 2
+    """The map that is on the screen stays, and the camera begins where the party is."""
+
+
+class End(IntEnum):
+    """What is there after a cutscene."""
+
+    BACK = 0
+    """The map where it began."""
+    DARK = 1
+    """Nothing. The next map gets bright by itself."""
+    STAY = 2
+    """The map of the cutscene, and the party is where the camera is."""
+    BLACK = 3
+    """Nothing, and the next map is dark as well until a step of the event makes it bright. Most
+    of the original cutscenes end like this."""
+
+
+class Angle(IntEnum):
+    """From where the camera looks at a world map."""
+
+    AIRSHIP = 0
+    WHALE = 1
+    """The Lunar Whale flies higher."""
+    ABOVE = 2
+    """Straight down, so that nothing is smaller than the rest."""
 
 
 class Way(IntEnum):
@@ -72,6 +109,12 @@ class Actor:
     shadow: int = 0
     """How far below it its shadow is. 0 is none."""
     name: str = ""
+    shadow_stays: bool = False
+    """The shadow stays on its line of the screen when the object rises or lands."""
+    shadow_faint: bool = False
+    """The shadow is small, and one can see through it, as when the camera is near."""
+    blinks: bool = False
+    """It blinks when it appears, more and more often, until it is there all the time."""
 
     @property
     def start(self) -> int:
@@ -90,13 +133,44 @@ class Kind(IntEnum):
     SHAKE = 2
     FLASH = 3
     EXPLOSIONS = 4
-    """X, Y, how many at once (1 to 8), spread across and down (0 to 3), look (0 or 1), and 1 if
-    they are in a ring."""
+    """X, Y, how many at once (1 to 8), spread across and down (0 to 3), look (0 or 1), and RING and
+    ON_MAP. Up to three more places can follow, each with X, Y and the two spreads."""
     SOUND = 5
     """The number of the sound."""
     SONG = 6
     """The number of the song."""
     FADE_SONG = 7
+    TINT = 8
+    """The map gets a colour: which one (TINTS), how strong at the start and at the end (0 to 31),
+    and how many screens until it is back at the start, or 0."""
+    LIGHTS = 9
+    """Things that fly in a circle: how (SPIRAL or KNOT), X, Y, the number and the colours of the
+    object, how many, how far from the middle at the start and at the end, and how they turn."""
+    TILES = 10
+    """Other tiles on the map: X and Y in tiles, how many across and down, and all pieces of 8 by 8
+    pixels, row by row."""
+    PARK = 11
+    """Put a vehicle on a world map: which one, whether it can be seen, X and Y in tiles, the world,
+    and whether the party gets out of it."""
+    SWITCH = 12
+    """Turn a story switch on or off."""
+    QUAKE = 13
+    """The map jumps up and down: 0 for wildly, or 1 if it gets weaker, as after a heavy step."""
+    VOLUME = 14
+    """The music gets quiet (0), or as loud as before (1)."""
+    LAYER = 15
+    """Layer 2 of a map with rooms moves away from layer 1: how far right and down at the start and
+    at the end, and whether layer 1 disappears."""
+    BUTTON = 16
+    """Everything stands still until somebody presses a button."""
+
+
+RING, ON_MAP = 1, 2
+SPIRAL, KNOT = 0, 1
+PARKED = ("Hovercraft", "Enterprise", "Falcon", "Big Whale", "Ship")
+"""What can be parked, in the order of the game's variables."""
+BLUE, GREEN, RED = 0x80, 0x40, 0x20
+STRONGEST = 31
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,18 +190,28 @@ class Cutscene:
     length: int
     camera: tuple[CameraKey, ...]
     world: int = 0
-    far: bool = False
-    """The view of the Lunar Whale, from higher up."""
+    angle: Angle = Angle.AIRSHIP
     actors: tuple[Actor, ...] = ()
     """The first is in front of the others."""
     effects: tuple[Effect, ...] = ()
     vehicles: bool = False
     """Also show the vehicles that the party has left on the map."""
-    stays_dark: bool = False
-    """The screen stays dark, and the event has to go to a map. Otherwise the cutscene goes back
-    to where it began."""
+    end: End = End.BACK
     map_song: bool = True
-    """Going back also plays the music of the map again."""
+    """At the end, the music of the map plays again."""
+    start: Start = Start.FADE
+    room: int = 0
+    """The number of the map, if this is not on a world map."""
+    battle: int | None = None
+    """A battle that comes first."""
+
+    @property
+    def is_room(self) -> bool:
+        return self.world == ROOM
+
+    @property
+    def stays_dark(self) -> bool:
+        return self.end in (End.DARK, End.BLACK)
 
 
 def put_key[K: (Key, CameraKey)](keys: tuple[K, ...], key: K) -> tuple[K, ...]:
@@ -135,5 +219,16 @@ def put_key[K: (Key, CameraKey)](keys: tuple[K, ...], key: K) -> tuple[K, ...]:
     return tuple(sorted([*others, key], key=lambda one: one.time))
 
 
-VALUES = {Kind.EXPLOSIONS: 7, Kind.SOUND: 1, Kind.SONG: 1}
-"""How many values an effect has, if any."""
+_VALUES = {
+    Kind.EXPLOSIONS: (7, 11, 15, 19), Kind.SOUND: (1,), Kind.SONG: (1,), Kind.TINT: (4,),
+    Kind.LIGHTS: (9,), Kind.PARK: (6,), Kind.SWITCH: (2,),
+    Kind.QUAKE: (1,), Kind.VOLUME: (1,), Kind.LAYER: (5,),
+}  # fmt: skip
+
+
+def has_right_values(effect: Effect) -> bool:
+    """Whether an effect has as many values as it needs."""
+    if effect.kind is Kind.TILES:
+        size = effect.values[2:4]
+        return len(size) == 2 and len(effect.values) == 4 + 4 * size[0] * size[1]
+    return len(effect.values) in _VALUES.get(effect.kind, (0,))

@@ -293,7 +293,7 @@ WAYS_BACK = range(0x101000, 0x102000)
 """The entrances to remember, after the code in bank $20. See services/ways_out.py."""
 
 CUTSCENES = (
-    range(0x102000, 0x108000),
+    range(0x102000, 0x107600),
     range(0x80400, 0x88000),
     range(0x88300, 0x90000),
     range(0x90200, 0x97000),

@@ -261,6 +261,7 @@ QMenuBar::item:selected {{ background: {c['hover']}; }}
 QMenu {{ background: {c['panel']}; border: 1px solid {c['border_hi']}; padding: 4px; }}
 QMenu::item {{ padding: 6px 24px 6px 12px; border-radius: 4px; }}
 QMenu::item:selected {{ background: {c['hover']}; }}
+QMenu::item:disabled {{ color: {c['text_off']}; background: transparent; }}
 QMenu::separator {{ height: 1px; background: {c['border']}; margin: 4px 6px; }}
 QToolBar::handle {{ width: 0; height: 0; image: none; }}
 QToolBar {{ background: {c['window']}; border: none; border-bottom: 1px solid {c['border']};

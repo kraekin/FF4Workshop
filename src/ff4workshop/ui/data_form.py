@@ -23,10 +23,12 @@ from ff4workshop.ui.kit import L, M, S, mark, set_margins
 from ff4workshop.ui.level_table import LevelTable
 from ff4workshop.ui.side_panels import Technical
 from ff4workshop.ui.spell_table import SpellTable
+from ff4workshop.ui.tile_chooser import TileChooser
 
 _SHAPES = {
     "levels": LevelTable, "spells": SpellTable, "picture": MonsterView,
     "formation": FormationView, "behaviour": BehaviourTable, "camera map": CameraMap,
+    "tiles": TileChooser,
 }  # fmt: skip
 
 

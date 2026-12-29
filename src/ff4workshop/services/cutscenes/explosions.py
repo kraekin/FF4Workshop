@@ -3,10 +3,10 @@
 The game picks places at random, so they are different each time. These have the same rhythm.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from random import Random
 
-from ff4workshop.model.cutscene import Effect
+from ff4workshop.model.cutscene import RING, Effect
 from ff4workshop.services.cutscenes.kinds import EXPLOSION_STAGES, Part
 
 SPREADS = (0x7C, 0x3C, 0x1C, 0x0C)
@@ -22,14 +22,33 @@ _RING = (
 """Places on a circle. (ExplosionPosTbl)"""
 
 
+PLACE_TIME = 16
+"""With several places, the next one is used after so many screens."""
+Box = tuple[int, int, int, int]
+"""The middle of the explosions on the screen, and how far they spread across and down."""
+
+
+def places(effect: Effect) -> list[Box]:
+    """All places of a group of explosions."""
+    x, y, _, across, down, _, _, *more = effect.values
+    return [(x, y, across, down), *zip(*[iter(more)] * 4, strict=True)]
+
+
+def place_number(effect: Effect, time: int) -> int:
+    """Which of its places new explosions use at a time."""
+    return max(time - effect.start, 0) // PLACE_TIME % len(places(effect))
+
+
 def last_new(effect: Effect) -> int:
     """From this moment on, no explosion begins."""
     return max(effect.end - CALM_TIME, effect.start + 1)
 
 
-def blasts(effect: Effect, time: int) -> Iterator[tuple[int, int, tuple[Part, ...]]]:
-    """The explosions at a time: where each one is, and its parts."""
-    x, y, count, across, down, _, ring = effect.values
+def blasts(
+    effect: Effect, time: int, box_at: Callable[[int], Box]
+) -> Iterator[tuple[int, int, tuple[Part, ...]]]:
+    """The explosions at a time: where each one is, and its parts. Each stays where it began."""
+    count, ring = effect.values[2], effect.values[6] & RING
     ticks = time // _TICK - (effect.start - 1) // _TICK
     calm = last_new(effect)
     for number in range(count):
@@ -41,6 +60,7 @@ def blasts(effect: Effect, time: int) -> Iterator[tuple[int, int, tuple[Part, ..
         born = ((time // _TICK) - stage) * _TICK
         if born >= calm:
             continue
+        x, y, across, down = box_at(max(born, effect.start))
         if ring:
             right, below = _RING[(turn * count + number) % len(_RING)]
         else:

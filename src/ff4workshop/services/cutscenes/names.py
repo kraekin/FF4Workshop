@@ -59,6 +59,15 @@ def is_there(session: Session, number: int) -> bool:
     return number < CUTSCENE_COUNT and bool(session.entries("cutscenes")[number])
 
 
+def is_own(session: Session, number: int) -> bool:
+    """Whether the project has the cutscene as a timeline: a new one, or a changed original."""
+    return number < CUTSCENE_COUNT and bool(session.entries("cutscenes")[number])
+
+
+def own_numbers(session: Session) -> list[int]:
+    return [number for number, data in enumerate(session.entries("cutscenes")) if data]
+
+
 def new_numbers(session: Session) -> list[int]:
     """The cutscenes that were made in the editor."""
     entries = session.entries("cutscenes")

@@ -5,10 +5,20 @@ from itertools import combinations
 
 from ff4workshop.codecs.cutscene import unpack_cutscene
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import EventTrigger, Facing, GameMap, Npc, is_high, world_of
+from ff4workshop.model.cutscene import End, Start
+from ff4workshop.model.maps import (
+    FIRST_WORLD_MAP,
+    EventTrigger,
+    Facing,
+    GameMap,
+    Npc,
+    is_high,
+    world_of,
+)
 from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
 from ff4workshop.services.battle_places import BattlePlaces
+from ff4workshop.services.cutscenes.originals import original
 from ff4workshop.services.events import Clause, Events, Script
 from ff4workshop.services.game_state import GameState
 from ff4workshop.services.maps import Maps
@@ -22,6 +32,12 @@ from ff4workshop.services.world_rules import Vehicle
 _HALF = 256
 _CUTSCENE, _GO_TO = 0xFD, 0xFE
 """Steps of events."""
+_GETS_BRIGHT = 0x20
+_TILE = 16
+
+
+def _go_to(number: int, x: int, y: int, flags: int = 0) -> bytes:
+    return with_place(bytes((_GO_TO, 0, 0, 0, flags)), number, x, y, Facing.DOWN.value)
 
 
 @dataclass(frozen=True)
@@ -113,11 +129,19 @@ class Testing:
         """Play a cutscene as soon as the map appears."""
         if number is None or world_of(number) is not None or not self._maps.is_used(number):
             number = 0
-        steps = bytes((_CUTSCENE, cutscene))
-        if unpack_cutscene(self._session.entries("cutscenes")[cutscene]).stays_dark:
+        data = self._session.entries("cutscenes")[cutscene]
+        scene = unpack_cutscene(data) if data else original(cutscene)
+        steps = b""
+        if scene.is_room or scene.start is Start.HERE:
+            # It begins on the map that is there, so go to the right one first.
+            camera = scene.camera[0]
+            place = scene.room if scene.is_room else FIRST_WORLD_MAP + scene.world
+            steps += _go_to(place, camera.x // _TILE, camera.y // _TILE)
+        steps += bytes((_CUTSCENE, cutscene))
+        if scene.stays_dark:
             # An event would go to another place. This one comes back.
             x, y = self._somewhere_to_stand(self._maps.get(number))
-            steps += with_place(bytes((_GO_TO, 0, 0, 0, 0)), number, x, y, Facing.DOWN.value)
+            steps += _go_to(number, x, y, _GETS_BRIGHT if scene.end is End.BLACK else 0)
         return self._with_event(options, number, steps)
 
     def battle(self, options: Options, battle: int, number: int | None = None) -> bytes:

@@ -2,14 +2,12 @@
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMenu,
     QMessageBox,
     QPushButton,
@@ -27,6 +25,7 @@ from ff4workshop.services.cutscenes.book import CutsceneBook
 from ff4workshop.services.cutscenes.checks import when
 from ff4workshop.services.cutscenes.editing import ACTOR, CAMERA, EFFECT, SCENE, Choice
 from ff4workshop.services.cutscenes.sections import CutsceneSections
+from ff4workshop.ui.cutscene_list import CutsceneList
 from ff4workshop.ui.cutscene_menus import effect_menu, object_menu
 from ff4workshop.ui.cutscene_player import CutscenePlayer
 from ff4workshop.ui.cutscene_stage import CutsceneStage
@@ -36,7 +35,6 @@ from ff4workshop.ui.kit import XL, L, M, WindowState, mark, set_margins
 from ff4workshop.ui.room import make_room
 from ff4workshop.ui.use_tree import UseTree
 
-_NUMBER = Qt.ItemDataRole.UserRole
 _LABELS = 100
 _ICON = 24
 
@@ -52,23 +50,18 @@ class CutsceneWindow(QDialog):
         self.addActions(shortcuts)
         self.book = book
         self._state = WindowState("cutscenes")
-        self.number: int | None = None
+        self.number = 0
         self.choice = Choice()
         self._on_key = False
         """Whether a point was chosen, so that Delete means the point and not the object."""
-        self.list = QListWidget()
-        self.new = QPushButton("New", autoDefault=False)
-        self.copy = QPushButton("Copy", autoDefault=False)
-        self.delete = QPushButton("Delete", autoDefault=False)
+        self.list = CutsceneList(book)
+        self.new, self.copy, self.delete = self.list.new, self.list.copy, self.list.delete
         self.uses = UseTree()
         self.stage = CutsceneStage(book)
         self.player = CutscenePlayer(book.session)
         self.timeline = Timeline(book.events.labels)
         self.form = DataForm(_LABELS)
         self.problem = mark(QLabel(wordWrap=True), role="error")
-        self.empty = mark(QLabel(
-            "There are no new cutscenes yet.\nClick New to make the first one."
-        ), role="hint")  # fmt: skip
         self.add_object = QToolButton(text="Add object")
         self.add_effect = QToolButton(text="Add effect")
         self.copy_object = QPushButton("Copy object", autoDefault=False)
@@ -87,8 +80,8 @@ class CutsceneWindow(QDialog):
         for widget in (self._build_left(), self._build_middle(), self.form):
             self.split.addWidget(widget)
         self.split.setStretchFactor(1, 1)
-        self.split.setSizes([215, 805, 345])
-        self.form.setMinimumWidth(335)
+        self.split.setSizes([260, 770, 345])
+        self.form.setMinimumWidth(360)
         self.try_it.setToolTip("Start the game right before this cutscene")
         buttons = set_margins(QHBoxLayout(), 0, M)
         buttons.addWidget(self.problem, 1)
@@ -97,23 +90,17 @@ class CutsceneWindow(QDialog):
         layout.addWidget(self.split, 1)
         layout.addLayout(buttons)
         self._splitters = [self.split, self.centre, self.left]
-        self.setMinimumSize(1235, 760)
+        self.setMinimumSize(1300, 760)
         self.resize(1400, 960)
 
     def _build_left(self) -> QWidget:
-        top, below = QWidget(), QWidget()
-        column = set_margins(QVBoxLayout(top), 0, M)
-        column.addWidget(self.list, 1)
-        row = set_margins(QHBoxLayout(), 0, M)
-        for button in (self.new, self.copy, self.delete):
-            row.addWidget(button)
-        column.addLayout(row)
+        below = QWidget()
         column = set_margins(QVBoxLayout(below), 0, M)
         column.addWidget(mark(QLabel("Played by"), role="heading"))
         column.addWidget(self.uses, 1)
         column.addWidget(self.uses.go, 0, Qt.AlignmentFlag.AlignLeft)
         self.left = QSplitter(Qt.Orientation.Vertical, childrenCollapsible=False)
-        self.left.addWidget(top)
+        self.left.addWidget(self.list)
         self.left.addWidget(below)
         self.left.setSizes([600, 200])
         self.left.setMinimumWidth(215)
@@ -123,12 +110,14 @@ class CutsceneWindow(QDialog):
         top, below = QWidget(), QWidget()
         column = set_margins(QVBoxLayout(top), 0, M)
         column.addWidget(self.stage, 1)
-        column.addWidget(self.empty, 1, Qt.AlignmentFlag.AlignCenter)
         column.addWidget(self.player)
-        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        def now() -> Cutscene:
+            return self.scene
+
         for button, menu in (
-            (self.add_object, object_menu(self, self.book.pictures, self.put_object)),
-            (self.add_effect, effect_menu(self, self.put_effect)),
+            (self.add_object, object_menu(self, self.book.pictures, self.put_object, now)),
+            (self.add_effect, effect_menu(self, self.put_effect, now)),
         ):
             button.setMenu(menu)
             button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -152,14 +141,14 @@ class CutsceneWindow(QDialog):
         holder = QWidget()
         set_margins(QVBoxLayout(holder), 0, 0).addWidget(self.centre)
         holder.layout().setContentsMargins(M, 0, M, 0)
-        holder.setMinimumWidth(640)
+        holder.setMinimumWidth(670)
         return holder
 
     def _connect(self) -> None:
-        self.list.currentItemChanged.connect(self._list_chosen)
+        self.list.chosen.connect(self._open_other)
         self.new.clicked.connect(lambda: self._add(self.book.new))
         self.copy.clicked.connect(lambda: self._add(lambda: self.book.copy(self.number)))
-        self.delete.clicked.connect(lambda: self._do(lambda: self.book.delete(self.number)))
+        self.delete.clicked.connect(self._put_back_or_delete)
         for widget in (self.stage, self.timeline):
             widget.changed.connect(self._pull)
             widget.released.connect(self._pulled)
@@ -189,12 +178,12 @@ class CutsceneWindow(QDialog):
     # Showing
 
     @property
-    def ref(self) -> DataRef | None:
-        return None if self.number is None else DataRef(CUTSCENE, self.number)
+    def ref(self) -> DataRef:
+        return DataRef(CUTSCENE, self.number)
 
     @property
-    def scene(self) -> Cutscene | None:
-        return None if self.number is None else self.book.scene(self.number)
+    def scene(self) -> Cutscene:
+        return self.book.scene(self.number)
 
     def show_one(self, ref: DataRef) -> None:
         if self.book.exists(ref.index):
@@ -202,44 +191,27 @@ class CutsceneWindow(QDialog):
 
     def refresh(self, number: int | None = None) -> None:
         """Show the project as it is now, after undo or a change in another window."""
-        numbers = self.book.numbers()
         wanted = self.number if number is None else number
-        if wanted not in numbers:
-            wanted = min(numbers, key=lambda one: abs(one - (wanted or 0)), default=None)
-        with QSignalBlocker(self.list):
-            self.list.clear()
-            for one in numbers:
-                item = QListWidgetItem(self.book.title(one), self.list)
-                item.setData(_NUMBER, one)
-                item.setToolTip(item.text())
-                if one == wanted:
-                    self.list.setCurrentItem(item)
+        if not self.book.exists(wanted):
+            wanted = min(self.list.numbers(), key=lambda one: abs(one - wanted))
+        self.list.show_all(wanted)
         self._open(wanted)
 
-    def _list_chosen(self) -> None:
-        item = self.list.currentItem()
-        self._open(item.data(_NUMBER) if item else None)
+    def _open_other(self, number: int) -> None:
+        self.refresh(number)
 
-    def _open(self, number: int | None) -> None:
+    def _open(self, number: int) -> None:
         if number != self.number:
             self.player.set_playing(False)
             self.player.time, self.choice, self._on_key = 0, Choice(), False
             self.timeline.scale = None
         self.number = number
-        scene = self.scene
-        if scene is None or not editing.chosen_exists(scene, self.choice):
+        if not editing.chosen_exists(self.scene, self.choice):
             self.choice = Choice()
-        self.stage.setVisible(scene is not None)
-        self.empty.setVisible(scene is None)
-        self.form.setVisible(scene is not None)
-        for button in (self.copy, self.delete, self.add_object, self.add_effect, self.try_it):
-            button.setEnabled(scene is not None)
-        self.uses.show_uses({"Events": self.book.uses(number)} if self._uses(number) else {})
+        uses = self.book.uses(number)
+        self.uses.show_uses({"Events": uses} if uses else {})
         self.stage.forget_pictures()
         self._show_scene()
-
-    def _uses(self, number: int | None) -> bool:
-        return number is not None and bool(self.book.uses(number))
 
     def _show_scene(self) -> None:
         self.player.load(self.scene)
@@ -247,7 +219,9 @@ class CutsceneWindow(QDialog):
         self._show_problems()
 
     def _show_problems(self) -> None:
-        found = self.book.problems(self.scene) if self.scene else ()
+        # The events of the game take care of what is unusual in the original ones.
+        own = not self.book.is_original(self.number) or self.book.is_changed(self.number)
+        found = self.book.problems(self.scene) if own else ()
         self.problem.setText("\n".join(map(when, found)))
         mark(self.problem, role="error" if any(one.stops for one in found) else "hint")
 
@@ -264,17 +238,19 @@ class CutsceneWindow(QDialog):
         self._show_buttons()
 
     def _show_form(self) -> None:
-        if self.scene is not None:
-            sections = CutsceneSections(self.book, self.number, self.choice, self.player.time)
-            self.form.show_sections((self.ref, self.choice), sections.all(), [])
+        sections = CutsceneSections(self.book, self.number, self.choice, self.player.time)
+        self.form.show_sections((self.ref, self.choice), sections.all(), [])
 
     def _show_buttons(self) -> None:
         scene, what = self.scene, self.choice.what
-        has_points = scene is not None and what in (ACTOR, CAMERA)
+        has_points = what == ACTOR or (what == CAMERA and not scene.is_room)
         self.copy_object.setEnabled(what == ACTOR)
         self.point.setEnabled(False)
         self.point.setText("Add point")
-        self.point.setToolTip("Choose an object or the camera first")
+        self.point.setToolTip(
+            "On this map, the camera stays where the party is" if what == CAMERA
+            else "Choose an object or the camera first"
+        )  # fmt: skip
         if has_points:
             keys = editing.keys_of(scene, self.choice)
             at = editing.key_at(scene, self.choice, self.player.time)
@@ -342,7 +318,10 @@ class CutsceneWindow(QDialog):
 
     def put_effect(self, kind: Kind) -> None:
         self.player.set_playing(False)
-        scene = editing.add_effect(self.scene, kind, self.player.time)
+        values = None
+        if kind is Kind.TILES:
+            values = self.book.pictures.map_tiles(self.scene).at_camera(self.scene.camera[0])
+        scene = editing.add_effect(self.scene, kind, self.player.time, values)
         self._change(scene, "Add an effect", Choice(EFFECT, len(scene.effects) - 1))
 
     def _copy_object(self) -> None:
@@ -393,6 +372,10 @@ class CutsceneWindow(QDialog):
     def _pulled(self) -> None:
         self.book.session.end_merge()
         self.edited.emit()
+
+    def _put_back_or_delete(self) -> None:
+        book, number = self.book, self.number
+        self._do(lambda: (book.put_back if book.is_original(number) else book.delete)(number))
 
     def _add(self, make: Callable[[], int]) -> None:
         def work() -> None:

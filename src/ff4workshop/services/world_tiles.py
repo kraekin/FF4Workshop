@@ -73,6 +73,10 @@ class WorldTileSet:
 
     # Parts, for editing a tileset
 
+    def corners(self, tile: int) -> tuple[int, ...]:
+        """The four graphics of a tile."""
+        return self._corners[tile]
+
     @property
     def graphic_count(self) -> int:
         return GRAPHIC_COUNT

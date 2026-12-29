@@ -12,6 +12,7 @@ from cutscene_game import (
     WORLDS,
     begin,
     moments,
+    on_screen,
     play,
     random_scene,
     with_scene,
@@ -19,7 +20,7 @@ from cutscene_game import (
 from drawn_screen import HEIGHT, WIDTH, drawn
 
 from ff4workshop.codecs.cutscene import pack_cutscene
-from ff4workshop.model.cutscene import Actor, CameraKey, Cutscene, Effect, Key, Kind, Way
+from ff4workshop.model.cutscene import Actor, Angle, CameraKey, Cutscene, Effect, Key, Kind, Way
 from ff4workshop.project.session import Session
 from ff4workshop.rom.space import CUTSCENES
 from ff4workshop.services.cutscenes import exporting
@@ -34,7 +35,7 @@ from ff4workshop.services.cutscenes.motion import (
     shakes_at,
 )
 from ff4workshop.services.cutscenes.picture import CutscenePictures
-from ff4workshop.services.cutscenes.zoom import LINES, STEPS, zoom_of
+from ff4workshop.services.cutscenes.zoom import LINES, STEPS, most_zoom, zoom_of
 from ff4workshop.services.event_editing import event_place
 from ff4workshop.services.events import Events
 from ff4workshop.services.export import build_rom
@@ -64,7 +65,7 @@ def test_everything_is_where_the_preview_shows_it(rom, seed):
         across, down = cpu.word(VARIABLES + 4), cpu.word(VARIABLES + 7)
         assert ((across - view.x) % size, (down - view.y) % size) == (0, 0), time
         assert cpu.ram[VARIABLES + 13] == view.fine // STEPS, time
-        assert sizes_shown(cpu) == zoom.view(scene.far, view.fine).sizes[:-1], time
+        assert sizes_shown(cpu) == zoom.view(scene.angle, view.fine).sizes[:-1], time
         for index, actor in enumerate(scene.actors):
             at, place = OBJECTS + index * 16, place_at(zoom, scene, actor, time)
             found = (cpu.word(at + 1), cpu.word(at + 4)) if cpu.word(at + 10) else None
@@ -101,16 +102,8 @@ def test_every_bank_can_have_cutscenes(rom, monkeypatch, bank):
     assert cpu.go(CONTROL, 40_000_000), cpu.where()
 
 
-def _on_screen(ram) -> list[tuple[int, int, int, int, int]]:
-    found = []
-    for i in range(128):
-        x, y, tile, look = ram[0x300 + i * 4 : 0x304 + i * 4]
-        more = ram[0x500 + i // 4] >> (i % 4 * 2) & 3
-        if y != 0xF0 and not (more & 1 and x == 240):
-            x -= 256 * (more & 1)
-            y -= 256 * (y >= 224)
-            found.append((x, y, tile, look & 0xF1 | more & 2, look >> 1 & 7))
-    return found
+def _anywhere(born: int) -> tuple[int, int, int, int]:
+    return 0, 0, 0, 0
 
 
 @pytest.mark.parametrize("seed", [20, 22, 24, 26, 25, 29])
@@ -121,10 +114,10 @@ def test_the_same_pieces_are_on_the_screen(rom, seed):
     pictures, count = CutscenePictures(session), 0
     cpu = play(bytes(build_rom(session)))
     for time in moments(cpu):
-        found = _on_screen(cpu.ram)
+        found = on_screen(cpu.ram)
         wanted = [(p.x, p.y, p.tile, p.look, p.row) for p in pictures.parts(scene, time)]
         effect = explosions_at(scene, time)
-        fire = sum(len(parts) for _, _, parts in blasts(effect, time)) if effect else 0
+        fire = sum(len(parts) for _, _, parts in blasts(effect, time, _anywhere)) if effect else 0
         if fire:
             rest = len(wanted) - fire
             found, wanted = found[len(found) - rest :], wanted[fire:]
@@ -275,10 +268,10 @@ def test_the_town_is_bright_after_an_original_cutscene(rom):
     assert cpu.ram[0x680] == 15
 
 
-@pytest.mark.parametrize("far", [False, True])
-def test_a_slow_zoom_has_no_jumps(rom, far):
+@pytest.mark.parametrize("angle", Angle)
+def test_a_slow_zoom_has_no_jumps(rom, angle):
     """The screen hardly changes from one moment to the next, and points can also jump."""
-    most = 32 if far else 16
+    most = most_zoom(angle)
     keys = (
         CameraKey(0, 1600, 1600, 0, Way.SOFT),
         CameraKey(200, 1700, 1600, most, Way.WAIT),
@@ -286,19 +279,20 @@ def test_a_slow_zoom_has_no_jumps(rom, far):
         CameraKey(230, 1700, 1600, 3),
         CameraKey(231, 1700, 1600, most),
     )
-    cpu, zoom = play(bytes(build_rom(with_scene(rom, Cutscene(240, keys, far=far))))), zoom_of(rom)
+    scene, zoom = Cutscene(240, keys, angle=angle), zoom_of(rom)
+    cpu = play(bytes(build_rom(with_scene(rom, scene))))
     before = None
     # As much as the first line changes from one level of the game to the next.
-    jump = zoom.view(far, STEPS).sizes[0] - zoom.view(far, 0).sizes[0]
+    jump = zoom.view(angle, STEPS).sizes[0] - zoom.view(angle, 0).sizes[0]
     for time in moments(cpu):
-        sizes, view = sizes_shown(cpu), camera_at(Cutscene(240, keys, far=far), time)
-        assert sizes == zoom.view(far, view.fine).sizes[:-1], time
+        sizes, view = sizes_shown(cpu), camera_at(scene, time)
+        assert sizes == zoom.view(angle, view.fine).sizes[:-1], time
         if before and time < 200:
             assert all(
                 0 <= now - old <= jump // 3 for old, now in zip(before, sizes, strict=True)
             ), time
         before = sizes
-    assert zoom.view(far, 256).sizes[:-1] == before
+    assert zoom.view(angle, 256).sizes[:-1] == before
 
 
 def test_the_player_is_only_in_the_expanded_rom(rom, session):

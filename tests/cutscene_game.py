@@ -6,9 +6,11 @@ from cpu import Cpu
 
 from ff4workshop.codecs.cutscene import pack_cutscene
 from ff4workshop.model.cutscene import (
+    ROOM,
     SCREENS,
     WHOLE,
     Actor,
+    Angle,
     CameraKey,
     Cutscene,
     Effect,
@@ -19,6 +21,7 @@ from ff4workshop.model.cutscene import (
 )
 from ff4workshop.project.session import Session
 from ff4workshop.services.cutscenes.kinds import object_kinds
+from ff4workshop.services.cutscenes.zoom import most_zoom
 from ff4workshop.services.event_editing import event_place
 
 FIRST = 65
@@ -114,16 +117,30 @@ def moments(cpu: Screen):
         assert cpu.go(frozenset([STEP_DONE, WAIT]), 4_000_000), cpu.where()
         if cpu.where().endswith(f"{STEP_DONE:04X}") or cpu.is_over:
             return
-        if cpu.ram[0x6D3] == 1 and cpu.time != last and cpu.time >= 0:
+        ready = cpu.ram[0x6D3] == 1 or cpu.ram[VARIABLES + 0x16] == ROOM
+        if ready and cpu.time != last and cpu.time >= 0:
             last = cpu.time
             yield last
+
+
+def on_screen(ram, sprites: int = 128) -> list[tuple[int, int, int, int, int]]:
+    """All parts of objects, the first one in front."""
+    found = []
+    for i in range(sprites):
+        x, y, tile, look = ram[0x300 + i * 4 : 0x304 + i * 4]
+        more = ram[0x500 + i // 4] >> (i % 4 * 2) & 3
+        if y != 0xF0 and not (more & 1 and x == 240):
+            x -= 256 * (more & 1)
+            y -= 256 * (y >= 224)
+            found.append((x, y, tile, look & 0xF1 | more & 2, look >> 1 & 7))
+    return found
 
 
 def random_scene(seed: int, longest: int = 220) -> Cutscene:
     """Objects, camera and effects that go anywhere. Every world and view gets its turn."""
     r = random.Random(seed)
-    world, far = seed % 3, bool(seed & 4)
-    size, length, most = WORLDS[world], r.randint(100, longest), 32 if far else 16
+    world, angle = seed % 3, Angle(seed // 3 % 3)
+    size, length, most = WORLDS[world], r.randint(100, longest), most_zoom(angle)
     camera_ways = Way.STEADY, Way.SOFT
 
     def times(count: int) -> list[int]:
@@ -163,5 +180,5 @@ def random_scene(seed: int, longest: int = 220) -> Cutscene:
         start = r.randint(0, length - SCREENS)
         effects.append(Effect(Kind.EXPLOSIONS, start, r.randint(20, 200), (*blast, *looks)))
     return Cutscene(
-        length, tuple(camera), world, far, tuple(actors), tuple(effects), map_song=bool(seed & 8)
+        length, tuple(camera), world, angle, tuple(actors), tuple(effects), map_song=bool(seed & 8)
     )

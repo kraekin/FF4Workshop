@@ -93,6 +93,10 @@ class TileSet:
 
     # Parts, for editing a tileset
 
+    def corners(self, tile: int) -> tuple[int, ...]:
+        """The four pieces of a tile, with their colours and directions, as the game has them."""
+        return self._words[tile]
+
     @property
     def graphic_count(self) -> int:
         """How many 8 by 8 graphics the game loads for this tileset."""
@@ -106,20 +110,21 @@ class TileSet:
     # Drawing
 
     def _draw(self, tile: int, priority: int) -> Rows:
-        corners = []
-        for word in self._words[tile]:
-            if word >> 13 & 1 != priority:
-                corners.append(_BLANK)
-                continue
-            rows = self._tiles[word & 0x3FF]
-            if word & 0x8000:
-                rows = rows[::-1]
-            if word & 0x4000:
-                rows = tuple(row[::-1] for row in rows)
-            table = _PALETTE_ROWS[word >> 10 & 7]
-            corners.append(tuple(row.translate(table) for row in rows))
+        corners = [self.piece(word, priority) for word in self._words[tile]]
         top = tuple(a + b for a, b in zip(corners[0], corners[1], strict=True))
         return top + tuple(a + b for a, b in zip(corners[2], corners[3], strict=True))
+
+    def piece(self, word: int, priority: int) -> Rows:
+        """A quarter of a tile, or nothing if it belongs to the other part of the layer."""
+        if word >> 13 & 1 != priority:
+            return _BLANK
+        rows = self._tiles[word & 0x3FF]
+        if word & 0x8000:
+            rows = rows[::-1]
+        if word & 0x4000:
+            rows = tuple(row[::-1] for row in rows)
+        table = _PALETTE_ROWS[word >> 10 & 7]
+        return tuple(row.translate(table) for row in rows)
 
     # Animation
 

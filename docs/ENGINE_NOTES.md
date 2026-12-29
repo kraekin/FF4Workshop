@@ -301,7 +301,9 @@ project has cutscenes)
   cutscene. All these banks (`$00`-`$3F`) have the same variables and hardware registers below `$8000`.
 - It moves things by adding a speed in 1/256 pixel on every screen. `legs.py` counts the same way.
 - Afterwards it puts back `$0600`-`$06FF`, `$0DDB`-`$0FDA` (colours and tile properties), `$7F4800`-`$7F4BFF` and
-  `$1700`-`$1707`, which it keeps at `$7FA000`-`$7FA7FF`. Its variables are at `$7FB000`-`$7FB224`.
+  `$1700`-`$1707`, which it keeps at `$7FA000`-`$7FA7FF`. Its variables are at `$7FAC00`-`$7FB2C6`.
+  Nothing in the disassembly uses `$7FA000`-`$7FBFFF`.
+- A second block of its code is at `$20:F600`.
 - It has 16 steps from one zoom level of the game to the next, because whole levels can be seen to jump
   when they change slowly. It works out the size of every line itself, in two lists at `$7FA800` and
   `$7FAA00`, and sets `$AD` so that the game's own interrupt finds the list. Half a list is done on each
@@ -310,6 +312,26 @@ project has cutscenes)
   sample with 20 ships needs at most 94% of the time of a screen.
 - Colours of characters on a map (`$0DDB`-`$0EDA`) are only loaded when a map opens, and
   not when it is drawn again after a cutscene.
+
+**The original cutscenes** (`services/cutscenes/originals/`, compared with the game's own programs in
+the simulator, in `tests/test_originals_game.py`)
+- 40 of them can be rebuilt as timelines. The others are the flying of the Lunar Whale (32, 45, 47, 48)
+  and the tent or cabin (5).
+- Sight and the dwarven bread (51, `$00:C710`) show the world straight from above. `$AD` goes from `$20` to `$78`,
+  and all lines get the size `$AD` * 8, so from 1 to 3.75 times. The disassembly says 2 to 7.5, but the
+  registers of the console show the half of it.
+- What still differs: pictures of propellers, explosions and lights change with a clock (`$7A`) that runs
+  on from the map before, so they can be one picture further. Places of explosions are random. Places
+  in circles differ by up to 5 pixels, because the game calculates them more roughly.
+- Where they play is in `BEFORE` in `tests/original_game.py`, from the steps of the events. 33 to 41, 53
+  and 64 follow each other in the events 157, 158, 230 and 231.
+- After a battle (`BattleSub`, `$00:86F8`), the first cutscene of Mist (4) goes on in the dark. The battle has
+  replaced the map, its graphics, colours and hardware registers, so our player loads all of them again.
+  `tests/test_cutscene_places_game.py` plays a real battle for this.
+- The party's colours are only loaded with a map. If a cutscene has replaced them and its map stays, our
+  player loads them when the game draws the party again (`$15:B311`), not before, because
+  objects of the cutscene are still on the screen until then.
+- Leviatan rises between the two halves of the whirlpool: the front half is in front of him.
 
 **What the game does by itself**
 - Its routines need the high byte of A to be 0.
@@ -323,6 +345,30 @@ project has cutscenes)
 - A background is shown one line later than sprites.
 - A world map in memory is 64 by 64 tiles, of which 31 are left of and above the camera. On
   the moon, `$7F5C71`-`$7F9C70` is used to unpack it.
+- Explosions (`$DDED` starts them, `$DE2F` moves them on): how many times 4 (`$0ACF`), the row of colours
+  (`$0ACD`), the other look (`$0ACE`), in a ring (`$C7`), the place (`$0AD4`, `$0AD5`), and how far they spread
+  across and down (`$0AD0`, `$0AD1`, a higher number is narrower). A long one has the stages
+  0, 1, 2, 3, 2, 3, 2, 3 (`_00e1b4`). Their places have 8 bits, so those at the edge come back at the other side.
+- A colour over the map is taken away from its colours: `$2131` = `$83`, `$212D` = 0, and `$2132` gets the
+  strength (`$81`) and which of red, green and blue to lower (`$83`, `$20`, `$40`, `$80`). It stays until `$E7A6` or
+  the next map. After the second Bomb Ring, an event ends it.
+- This strength must be written right after the wait for the next screen. In the middle of a picture, a few
+  lines without it can be seen.
+- On a map with rooms, the sprite tiles `$20`-`$19F` are the characters of the map. Only the party
+  (`$00`-`$1F`) and what is from `$1A0` on (explosions, fire, water, whirlpool, tent) can be shown there.
+- After a step that goes to a map, nobody is drawn until the next step that waits.
+- The colours of the one who is seen as the party: the subroutine `$15:C881` finds the member, and
+  `$15:B2FA` has the row for each character.
+- Sound orders in `$1E00`, sent with `$04:8004`: `$85` fades the music out, `$87` lowers it to half of its volume, `$89` brings it
+  back. They change the volume by `$70`, `$38` and `$38` in each step of the sound program, of `$FFFF`.
+- Layer 2 of a map with rooms follows `$5E` and `$60` instead of its own way if `$C9` is 1 (crushing corridor, 25-27),
+  and `$212C` without its first bit hides layer 1.
+- Vehicles that are parked: 4 bytes each from `$1718` for hovercraft, Enterprise, Falcon, Big Whale and ship:
+  there or not, X, Y, world. To get out of one: `$1704`, `$06AC` and `$067B` = 0, `$1705` = 2, `$1A02` = 1.
+- `$D3` = 1 hides the party on a map with rooms. A step that goes to a map with the bit `$20` sets `$CA` to 1,
+  which is 2 once the map is there. Then `$80` goes up by 1 on each screen, until 15.
+- The tile at X, Y of a world map is at column X mod 64 and row Y mod 64 of the map in video memory.
+- The whirlpool changes its colours when the clock plus 1 is a multiple of 4.
 - Zoom tables: 0xA73CE for airships and 0xA74AE for the Lunar Whale, which sees more. The colours
   for it are at 0xAC5A9 and 0xAC3E0. The game makes 16 lists for airships at `$7F0000` + `$200` for each
   level, and 17 for the Lunar Whale from `$7F2200` on. On every screen it takes the one for `$AD` (`$10` is

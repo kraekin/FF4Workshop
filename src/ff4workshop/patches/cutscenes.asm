@@ -2,7 +2,8 @@
 ; Assemble with: uv run python tools/assemble_patches.py
 ;
 ; Bank $20, from $A000 on, holds 256 pointers and their banks, tables for the zoom, the pictures
-; of the objects, and cutscenes. Others are in other banks. services/cutscenes/compiling.py writes them and explains the commands.
+; of the objects, and cutscenes. Others are in other banks. The modules compiling.py, commands.py and
+; object_commands.py in services/cutscenes write them, and the names of the commands are there.
 ; An event plays one with $FD and its number. The original cutscenes are 0 to 64. They play as
 ; before if their pointer is $FFFF.
 ;
@@ -38,6 +39,13 @@ lorom
 !PlayMapSong = $8B3F
 !ZoomColours = $15C50B          ; UpdateZoomPal
 !FlashColours = $15C6DB         ; InvertPal
+!Battle = $86F8                 ; BattleSub
+!StopTint = $E7A6               ; the end of _00ea14
+!Quake = $EB6E                  ; _00edf6
+!PartyColours = $15C82D         ; LoadPlayerPal
+!Leader = $15C881               ; GetTopCharPtr
+!LeaderColours = $15B2FA        ; PlayerPalTbl
+!Sound = $048004                ; ExecSound_ext
 
 !Pointers = $20A000
 !Zooms = $A300                  ; for airships, and $540 later for the Lunar Whale
@@ -49,9 +57,15 @@ lorom
 !KeptTileset = $7FA200          ; how the map's tiles are put together
 !KeptPlace = $7FA600            ; $1700 to $1707
 !Bank = $7FA610                 ; of the cutscene
-!Header = $7FA611               ; its first 18 bytes
+!Header = $7FA611               ; its first 20 bytes
+!Here = $7FA626                 ; 1 if the map on the screen stays
+!Repaint = $7FA627              ; 1 if the colours of the party come back when it is next drawn
+!OffX = $7FA628                 ; how far from the usual place the party was, in pixels
+!OffY = $7FA62A
+!OwnColours = $7FAC00           ; of the characters, as the map of the cutscene has them
 !KeptColours = $7FA700          ; of the characters, $0DDB to $0EDA
 !Sizes = $A800                  ; in $7F: how large the map is on each line, twice $200 bytes
+!Rainbow = $00CC8B              ; 16 colours
 !Objects = $7FB000              ; 32 objects of 16 bytes
 ; Object: +0 X as fraction, low, high. +3 Y. +6 speed of X, +8 of Y in 1/256 of a pixel.
 ;         +10 picture, 0 if hidden. +12 set of colours, already in its place.
@@ -68,8 +82,8 @@ lorom
 !Phase = $7FB212
 !Time = $7FB214
 !World = $7FB216
-!View = $7FB217                 ; 0 airship, 1 Lunar Whale
-!Flags = $7FB218                ; 1 vehicles of the map, 2 stay dark, 4 music of the map again
+!View = $7FB217                 ; 0 airship, 1 Lunar Whale, 2 straight from above
+!Flags = $7FB218                ; see below
 !Over = $7FB219
 !Used = $7FB21A                 ; the end of the objects that were ever shown
 !ZoomTo = $7FB21C               ; 0 to 256, for the list that was worked out last
@@ -77,7 +91,29 @@ lorom
 !ZoomPage = $7FB21F             ; which of the two lists of sizes is on the screen
 !ZoomNow = $7FB220              ; as in an object: where it is on the way
 !ZoomSpeed = $7FB223
-!Last = $7FB224
+!Shining = $7FB225              ; which set of colours has all colours one after another, plus 1
+!Quaking = $7FB226              ; 1 if the map jumps up and down, or $80 and the screens left
+!Tiles = $7FB227                ; the change of the map for the next screen, or 0
+!Groups = $7FB240               ; 4 groups of lights, of 32 bytes
+; Group: +0 how many lights, +2 their first object, +4 how far from the middle and +6 its speed,
+;        +8 the angle across, +12 the angle down, +16 how much further each light has turned than
+;        the one before, each with its speed. +20 the middle, +24 two angles for each light.
+!MiddleX = $7FB2C0
+!MiddleY = $7FB2C2
+!Tint = $7FB2C4                 ; 1 if the colour of the map changes with the next screen
+!Layers = $7FB2C5               ; which layers are seen from the next screen on, or 0
+!Last = $7FB2C6
+
+; Flags
+!HasVehicles = $01              ; those of the map can be seen
+!Dark = $02                     ; the screen stays dark, and the next map gets brighter by itself
+!Song = $04                     ; the music of the map again
+!FromHere = $08                 ; the map on the screen stays, if it is the right one
+!AtOnce = $10                   ; no fade before it
+!Stay = $20                     ; the map stays afterwards
+!Black = $40                    ; the screen stays dark, and so does the next map
+!SongFirst = $80                ; the music of the map after the battle
+!Room = $03                     ; the "world" of all other maps
 
 macro near(address)
         phk
@@ -92,6 +128,10 @@ org $00C17F
         jml     Choose|$800000  ; The same place, but it can be read faster from there.
         nop
 Original:
+
+; Where the game draws the party on a world map
+org $15B311
+        jsl     DrawParty
 
 org $208300
 Choose:
@@ -110,6 +150,7 @@ Choose:
         pla
         cmp     #$41
         bcs     .nothing
+        jsr     BeforeOriginal
         stz     $3E
         asl
         rol     $3E
@@ -128,25 +169,38 @@ Choose:
         pla
         tyx
         phx
+        jsr     BeforeAny
+        jsr     ReadHeader
+        jsr     Fight
         lda     $CA
         cmp     #$02            ; The map may still be getting brighter by itself.
         bne     .steady
         stz     $CA
+        lda.l   !Here
+        beq     .steady
+        lda.l   !Header+9
+        cmp     #$0F
+        bne     .steady
+        jsr     Keep
+        lda     #$02            ; It goes on with that if the cutscene is bright anyway.
+        sta     $CA
+        bra     .kept
 .steady
         jsr     Keep
         stz     $CA
-        lda     $80
-        beq     .dark
-        lda     #$00
-        %near(!FadeOut)
-.dark
+.kept
+        jsr     Leave
         plx
         jsr     Begin
 .frame
         %near(!Wait)
         lda     $80
         sta     $2100
+        jsr     ChangeTiles
+        jsr     Tint
+        jsr     Shake
         jsr     Move
+        jsr     Lights
         jsr     Camera
         lda.l   !Left
         dec
@@ -190,8 +244,7 @@ Keep:
         bne     .place
         rts
 
-; X is where the cutscene is. It starts with: world, view, flags, X and Y of the camera, zoom,
-; brightness, and eight sets of colours. The zoom has two bytes, as X and Y.
+; X is where the cutscene is, after its header.
 Begin:
         phx
         ldx     #$0000
@@ -201,26 +254,8 @@ Begin:
         inx
         cpx.w   #!Last-!Objects+1
         bne     .clear
-        plx
-        phx
-        jsr     InScene
-        ldy     #$0000
-.header
-        lda.w   $0000,x
-        phx
-        tyx
-        sta.l   !Header,x
-        plx
-        inx
-        iny
-        cpy     #$0012
-        bne     .header
-        jsr     InGame
-        lda     #$00
-        ldx     #$0000
         lda.l   !Header
         sta.l   !World
-        sta     $1700
         lda.l   !Header+1
         sta.l   !View
         lda.l   !Header+2
@@ -230,47 +265,23 @@ Begin:
         lda     #$80            ; the middle of a pixel
         sta.l   !CamX
         sta.l   !CamY
-        rep     #$20
-        lda.l   !Header+3
-        sta.l   !CamX+1
-        lsr
-        lsr
-        lsr
-        lsr
-        sep     #$20
-        sta     $1706
-        rep     #$20
-        lda.l   !Header+5
-        sta.l   !CamY+1
-        lsr
-        lsr
-        lsr
-        lsr
-        sep     #$20
-        sta     $1707
+        lda.l   !Here
+        beq     .elsewhere
+        jsr     StayHere
+        bra     .there
+.elsewhere
+        jsr     GoThere
+.there
+        ldx     #$0000
+.own
+        lda     $0DDB,x
+        sta.l   !OwnColours,x
+        inx
+        cpx     #$0100
+        bne     .own
         lda.l   !World
-        cmp     #$02
-        bne     .large
-        lda     $1706
-        and     #$3F
-        sta     $1706
-        lda     $1707
-        and     #$3F
-        sta     $1707
-.large
-        phx
-        jsr     Vehicle
-        lda     $128A           ; switch $56 leaves out pictures of explosions
-        pha
-        and     #$BF
-        sta     $128A
-        jsr     LoadWorld
-        pla
-        sta     $128A
-        plx
-        lda     #$01            ; do not draw the party
-        sta     $D3
-        phx
+        cmp     #!Room
+        beq     .no_sizes
         rep     #$20
         lda.l   !Header+7
         sta.l   !ZoomNow+1
@@ -283,9 +294,14 @@ Begin:
         sta.l   !Zoom           ; so that the colours change in any case
         jsr     Sizes
         jsr     Sizes
-        plx
+        jsr     Scroll
+.no_sizes
+        lda     $CA
+        bne     .gets_brighter
         lda.l   !Header+9
         sta     $80
+.gets_brighter
+        ldx     #$0000
         ldy     #$0000
 .colours
         phx
@@ -305,16 +321,16 @@ Begin:
         bne     .colours
         rep     #$20
         pla
-        clc
-        adc     #$0012
         sta.l   !At
         lda     #$0000
         sep     #$20
-        stz     $E3
         stz     $C7
-        jsr     Scroll
+        lda.l   !Here
+        bne     .ready
+        stz     $E3
         %near(!ResetSprites)
         stz     $2100
+.ready
         lda     #$FF            ; The game's clocks are 0 at the first screen.
         sta     $7A
         sta     $7C
@@ -327,9 +343,12 @@ Begin:
 ; The Lunar Whale sees more of the world.
 Vehicle:
         lda.l   !View
-        beq     .airship
+        cmp     #$01
+        beq     .whale
+        stz     $1704
+        rts
+.whale
         lda     #$06
-.airship
         sta     $1704
         rts
 
@@ -349,7 +368,9 @@ LoadWorld:
 
 ; A set of colours from $20 to the place in A, of eight for the sprites
 LoadColours:
+        jsr     LeaderSet
         rep     #$20
+        stz     $24
         and     #$0007
         asl
         asl
@@ -359,6 +380,10 @@ LoadColours:
         tay
         lda     $20
         and     #$00FF
+        cmp     #$00F0          ; This number stands for white.
+        bne     .colours
+        dec     $24
+.colours
         asl
         asl
         asl
@@ -368,6 +393,7 @@ LoadColours:
         sta     $22
 .next
         lda.l   !Colours,x
+        ora     $24
         sta     $0DDB,y
         inx
         inx
@@ -401,6 +427,11 @@ Sizes:
         pea.w   $2020           ; the tables, the work RAM and the registers
         plb
         plb
+        lda.l   !View
+        cmp     #$02
+        bne     .slanted
+        jmp     Flat
+.slanted
         rep     #$20
         lda.l   !ZoomTo
         asl
@@ -463,6 +494,7 @@ Sizes:
         iny
         cpy     $2E
         bne     .lines
+.all_lines
         lda     #$0000
         sep     #$20
         plb
@@ -498,7 +530,8 @@ Sizes:
 ; Whale. So this finds the lists of the player.
 ShowSizes:
         lda.l   !View
-        bne     .whale
+        cmp     #$01
+        beq     .whale
         lda.l   !ZoomPage
         clc
         adc     #$64
@@ -622,6 +655,11 @@ Scroll:
 
 ; Load one more row or column of the map if the camera has come to another tile.
 Camera:
+        lda.l   !World
+        cmp     #!Room
+        bne     .world
+        rts
+.world
         jsr     Scroll
         stz     $AB
         lda.l   !CamY+1
@@ -777,7 +815,8 @@ Commands:
 .list
         dw      DoEnd, DoWait, DoPut, DoHide, DoGo, DoLook, DoCamera, DoZoom, DoLight, DoShake
         dw      DoFlash, DoSound, DoSong, DoFadeSong, DoExplode, DoCalm, DoClear, DoTurn, DoColours
-        dw      DoGlide
+        dw      DoGlide, DoAim, DoTint, DoTiles, DoSet, DoShine, DoQuake, DoLights, DoLightsOff
+        dw      DoVolume, DoLayer, DoButton
 
 ; Each command finds its data at the place below its return address. It returns the place after
 ; its data in X, and the carry if nothing else happens on this screen.
@@ -867,6 +906,10 @@ DoPut:                          ; object, X, Y, speed of X and Y, picture, colou
         lda     #$80
         sta.l   !Objects,x
         sta.l   !Objects+3,x
+        lda     $20
+        bpl     .on_screen
+        jsr     FromParty
+.on_screen
         rep     #$20
         lda     $21
         sta.l   !Objects+1,x
@@ -1001,30 +1044,22 @@ DoFadeSong:
         jsr     InScene
         %finish(0)
 
-DoExplode:                      ; X, Y, four times how many, spread, colours, kind, ring
+DoExplode:                      ; four times how many, colours, 2 for the other ones, ring
         %begin()
         lda.w   $0000,x
-        sta     $0AD4
-        lda.w   $0001,x
-        sta     $0AD5
-        lda.w   $0002,x
         sta     $0ACF
-        lda.w   $0003,x
-        sta     $0AD0
-        lda.w   $0004,x
-        sta     $0AD1
-        lda.w   $0005,x
+        lda.w   $0001,x
         sta     $0ACD
-        lda.w   $0006,x
+        lda.w   $0002,x
         sta     $0ACE
-        lda.w   $0007,x
+        lda.w   $0003,x
         sta     $C7
         lda     #$01
         sta.l   !Exploding
         jsr     InGame
         %near(!StartExplosions)
         jsr     InScene
-        %finish(8)
+        %finish(4)
 
 DoCalm:                         ; no more new explosions
         lda     #$01
@@ -1061,10 +1096,19 @@ DoColours:                      ; place, set
         jsr     LoadColours
         %finish(2)
 
-; The same as ResetSprites, but with less time for each sprite.
+; The same as ResetSprites, but with less time for each sprite. The second half belongs to the
+; characters of a map with rooms.
 ClearSprites:
-        rep     #$20
+        ldy     #$0200
         ldx     #$001E
+        lda.l   !World
+        cmp     #!Room
+        bne     .all
+        ldy     #$0100
+        ldx     #$000E
+.all
+        sty     $20
+        rep     #$20
 .high
         stz     $0500,x
         dex
@@ -1098,7 +1142,7 @@ ClearSprites:
         tax
         lda     #$00F0
         sep     #$20
-        cpx     #$0200
+        cpx     $20
         bne     .next
         lda     #$00
         rts
@@ -1123,9 +1167,14 @@ Show:
         jsr     ShowSizes
 .no_vehicles
         jsr     Draw
-        jsr     Sizes
         jsr     Turn
+        jsr     Shine
+        lda.l   !World
+        cmp     #!Room
+        beq     .no_world
+        jsr     Sizes
         %near(!MoveWater)
+.no_world
         rep     #$20
         lda.l   !Time
         inc
@@ -1139,6 +1188,7 @@ Turn:
         lda.l   !Turning
         beq     .done
         lda.l   !Time
+        inc
         and     #$03
         bne     .done
         lda.l   !Phase
@@ -1255,6 +1305,7 @@ Draw:
         sep     #$20
         lda.w   $0000,x
         bmi     .careful
+        beq     .empty
         sta     $27
         inx
         cmp     #$04
@@ -1290,6 +1341,10 @@ Draw:
         iny
         cpy     #$0200
         bcc     .part
+        bra     .full
+.empty                          ; Something that blinks has no parts now.
+        plx
+        jmp     .next
 .full
         plx
         plb
@@ -1314,6 +1369,7 @@ Draw:
         rol     $25
         asl     $25             ; 2 for large parts
         lsr
+        beq     .empty
         sta     $27
 .piece
         lda     $0301,y
@@ -1473,12 +1529,693 @@ Draw:
         plb
         jmp     ClearA
 
-End:
-        lda     $80             ; how bright it was at the end
+FirstEnd:
+assert pc() <= $209000
+
+; There was no more room, so the rest is behind the cutscenes of this bank.
+org $20F600
+
+; The header is: world, view, flags, X and Y of the camera, zoom, brightness, eight sets of colours,
+; and a battle or $FFFF. X, Y and the zoom have two bytes. X is where it is, and then what follows.
+ReadHeader:
+        rep     #$20
+        lda     $03,s
+        tax
+        clc
+        adc     #$0014
+        sta     $03,s
+        lda     #$0000
+        sep     #$20
+        jsr     InScene
+        ldy     #$0000
+.header
+        lda.w   $0000,x
+        phx
+        tyx
+        sta.l   !Header,x
+        plx
+        inx
+        iny
+        cpy     #$0014
+        bne     .header
+        jsr     InGame
+        lda     #$00
+        sta.l   !Here
+        lda.l   !Header+2
+        and     #!FromHere
+        beq     .done
+        lda.l   !Header
+        cmp     #!Room
+        beq     .here
+        lda     $1700           ; From a map with rooms, the world has to be loaded after all.
+        cmp     #!Room
+        beq     .done
+        sta.l   !Header         ; Any world will do.
+.here
+        lda     #$01
+        sta.l   !Here
+.done
+        lda     #$00
+        rts
+
+; The battle that comes first
+Fight:
+        rep     #$20
+        lda.l   !Header+18
+        cmp     #$FFFF
+        beq     .peace
+        sta     $1800
+        lda     #$0000
+        sep     #$20
+        lda     $0FDB
+        and     #$8F
+        sta     $1802
+        %near(!Battle)
+        stz     $80             ; The screen is dark now, and the battle has replaced the map.
+        jsl     !InitHardware
+        lda.l   !Here
+        beq     .peace
+        lda     $1700
+        cmp     #$03
+        beq     .room
+        jsr     LoadWorld
+        bra     .there
+.room
+        %near(!ReloadSubMap)
+        jsl     !DrawPlayer
+        %near(!DrawNPCs)
+.there
+        cli
+        lda     #$81
+        sta     $4200
+        lda.l   !Header+2
+        bpl     .peace          ; !SongFirst
+        %near(!PlayMapSong)
+.peace
+        rep     #$20
+        lda     #$0000
+        sep     #$20
+        rts
+
+; The way from the map to the cutscene
+Leave:
+        lda.l   !Here
+        bne     .done
+        lda     $80
+        beq     .done
+        lda.l   !Header+2
+        and     #!AtOnce
+        bne     .done
+        lda     #$00
+        %near(!FadeOut)
+.done
+        rts
+
+; Load the world map of the cutscene.
+GoThere:
+        lda.l   !World
+        sta     $1700
+        rep     #$20
+        lda.l   !Header+3
+        sta.l   !CamX+1
+        lsr
+        lsr
+        lsr
+        lsr
+        sep     #$20
+        sta     $1706
+        rep     #$20
+        lda.l   !Header+5
+        sta.l   !CamY+1
+        lsr
+        lsr
+        lsr
+        lsr
+        sep     #$20
+        sta     $1707
+        lda.l   !World
+        cmp     #$02
+        bne     .large
+        lda     $1706
+        and     #$3F
+        sta     $1706
+        lda     $1707
+        and     #$3F
+        sta     $1707
+.large
+        lda     #$00
+        xba
+        lda     #$00
+        sta.l   !OffX
+        sta.l   !OffX+1
+        sta.l   !OffY
+        sta.l   !OffY+1
+        jsr     Vehicle
+        lda     $128A           ; switch $56 leaves out pictures of explosions
         pha
+        and     #$BF
+        sta     $128A
+        jsr     LoadWorld
+        pla
+        sta     $128A
+        lda     #$01            ; do not draw the party
+        sta     $D3
+        rts
+
+; The map stays, and the camera begins at the party.
+StayHere:
+        lda.l   !World
+        cmp     #!Room
+        bne     .world
+        jsl     !DrawPlayer     ; Right after a map is loaded, nobody has been drawn yet.
+        %near(!DrawNPCs)
+        rts
+.world
+        lda     #$01            ; do not draw the party
+        sta     $D3
+        jsr     Vehicle
+        rep     #$20
+        lda     $1706
+        and     #$00FF
+        asl
+        asl
+        asl
+        asl
+        sta.l   !CamX+1
+        sec
+        sbc.l   !Header+3
+        sta.l   !OffX
+        lda     $1707
+        and     #$00FF
+        asl
+        asl
+        asl
+        asl
+        sta.l   !CamY+1
+        sec
+        sbc.l   !Header+5
+        sta.l   !OffY
+        lda     #$0000
+        sep     #$20
+.done
+        rts
+
+; The place in $21 and $23 is right if the party is at the usual place.
+FromParty:
+        rep     #$20
+        lda     $21
+        sec
+        sbc.l   !OffX
+        sta     $21
+        lda     $23
+        sec
+        sbc.l   !OffY
+        sta     $23
+        lda     #$0000
+        sep     #$20
+        rts
+
+; Right after the wait, while the console does not draw
+ChangeTiles:
+        lda.l   !Layers
+        beq     .same_layers
+        sta     $212C
+        lda     #$00
+        sta.l   !Layers
+.same_layers
+        rep     #$20
+        lda.l   !Tiles
+        bne     .some
+        sep     #$20
+        rts
+.some
+        tax
+        lda     #$0000
+        sta.l   !Tiles
+        sep     #$20
+        jsr     InScene
+.row
+        lda.w   $0000,x         ; how to count, where, how many, and the pieces
+        cmp     #$FF
+        beq     .done
+        sta     $2115
+        ldy.w   $0001,x
+        sty     $2116
+        lda.w   $0003,x
+        sta     $20
+        lda.w   $0000,x
+        inx
+        inx
+        inx
+        inx
+        asl
+        bcs     .words
+.byte
+        lda.w   $0000,x
+        sta     $2118
+        inx
+        dec     $20
+        bne     .byte
+        bra     .row
+.words
+        ldy.w   $0000,x
+        sty     $2118
+        inx
+        inx
+        dec     $20
+        bne     .words
+        bra     .row
+.done
+        lda     #$80
+        sta     $2115
+        lda     #$00
+        jmp     InGame
+
+; The colour changes between two screens. Its old strength stays until then, or else some lines
+; would be without it.
+Tint:
+        lda.l   !Tint
+        beq     .done
+        lda     #$00
+        sta.l   !Tint
+        lda     $83
+        beq     .stop
+        eor     #$E0
+        and     #$E0
+        sta     $2132           ; nothing of the others
+        lda     $83
+        sta     $2132
+        stz     $212D
+        lda     #$83
+        sta     $2131
+        lda     #$00
+.done
+        rts
+.stop
+        lda     #$E0
+        sta     $2132
+        %near(!StopTint)
+        lda     #$00
+        xba
+        lda     #$00
+        rts
+
+Shake:
+        lda.l   !Quaking
+        beq     .done
+        bpl     .wild
+        dec                     ; It gets weaker, and is there on every second screen.
+        sta.l   !Quaking
+        and     #$7F
+        beq     .stop
+        lsr
+        bcc     .calm
+        clc
+        adc     $5C
+        sta     $210E
+        lda     $5D
+        adc     #$00
+        sta     $210E
+.calm
+        lda     #$00
+        rts
+.stop
+        sta.l   !Quaking
+        rts
+.wild
+        lda     #$00
+        %near(!Quake)
+        lda     #$00
+        xba
+        lda     #$00
+.done
+        rts
+
+; Lights fly in circles. An angle is $10000 for a full turn, and a distance $100 for a pixel.
+Lights:
+        ldx     #$0000
+.group
+        lda.l   !Groups,x
+        beq     .next
+        phx
+        jsr     .one
+        plx
+.next
+        rep     #$20
+        txa
+        clc
+        adc     #$0020
+        tax
+        lda     #$0000
+        sep     #$20
+        cpx     #$0080
+        bne     .group
+        rts
+.one
+        sta     $2D
+        phb
+        pea.w   $7F7F
+        plb
+        plb
+        rep     #$20
+        lda.w   !Groups+24,x
+        sta     $2A
+        ldy.w   !Groups+2,x
+        lda.w   !Groups+4,x
+        clc
+        adc.w   !Groups+6,x
+        sta.w   !Groups+4,x
+        sta     $26
+        lda.w   !Groups+8,x
+        clc
+        adc.w   !Groups+10,x
+        sta.w   !Groups+8,x
+        sta     $20
+        lda.w   !Groups+12,x
+        clc
+        adc.w   !Groups+14,x
+        sta.w   !Groups+12,x
+        sta     $22
+        lda.w   !Groups+16,x
+        clc
+        adc.w   !Groups+18,x
+        sta.w   !Groups+16,x
+        sta     $24
+        lda.w   !Groups+20,x
+        sta.w   !MiddleX
+        lda.w   !Groups+22,x
+        sta.w   !MiddleY
+        lda     #$0000
+        sep     #$20
+        lda.l   !Bank
+        sta     $2C
+.light
+        lda     [$2A]
+        clc
+        adc     $21
+        jsr     .sine
+        clc
+        adc.w   !MiddleX
+        sta.w   !Objects+1,y
+        inc     $2A
+        lda     #$0000
+        sep     #$20
+        lda     [$2A]
+        clc
+        adc     $23
+        jsr     .sine
+        clc
+        adc.w   !MiddleY
+        sta.w   !Objects+4,y
+        inc     $2A
+        lda     $20
+        clc
+        adc     $24
+        sta     $20
+        lda     $22
+        clc
+        adc     $24
+        sta     $22
+        tya
+        clc
+        adc     #$0010
+        tay
+        lda     #$0000
+        sep     #$20
+        dec     $2D
+        bne     .light
+        plb
+        rts
+.sine                           ; of the angle in A, times the distance in $27. A becomes 16 bits.
+        sta     $2E
+        and     #$7F
+        tax
+        lda.l   Sines,x
+        sta.l   $004202
+        lda     $27
+        sta.l   $004203
+        nop
+        nop
+        nop
+        lda.l   $004217
+        bit     $2E
+        rep     #$20
+        bmi     .other_way
+        and     #$00FF
+        rts
+.other_way
+        and     #$00FF
+        eor     #$FFFF
+        inc
+        rts
+Sines:                          ; half a circle, times 255
+        db      $00,$06,$0D,$13,$19,$1F,$25,$2C,$32,$38,$3E,$44,$4A,$50,$56,$5C
+        db      $62,$67,$6D,$73,$78,$7E,$83,$88,$8E,$93,$98,$9D,$A2,$A7,$AB,$B0
+        db      $B4,$B9,$BD,$C1,$C5,$C9,$CD,$D0,$D4,$D7,$DB,$DE,$E1,$E4,$E7,$E9
+        db      $EC,$EE,$F0,$F2,$F4,$F6,$F7,$F9,$FA,$FB,$FC,$FD,$FE,$FE,$FF,$FF
+        db      $FF,$FF,$FF,$FE,$FE,$FD,$FC,$FB,$FA,$F9,$F7,$F6,$F4,$F2,$F0,$EE
+        db      $EC,$E9,$E7,$E4,$E1,$DE,$DB,$D7,$D4,$D0,$CD,$C9,$C5,$C1,$BD,$B9
+        db      $B4,$B0,$AB,$A7,$A2,$9D,$98,$93,$8E,$88,$83,$7E,$78,$73,$6D,$67
+        db      $62,$5C,$56,$50,$4A,$44,$3E,$38,$32,$2C,$25,$1F,$19,$13,$0D,$06
+
+; All colours one after another, as the Lunar Whale has them. (_00ce15)
+Shine:
+        lda.l   !Shining
+        beq     .done
+        rep     #$20
+        dec
+        and     #$0007
+        asl
+        asl
+        asl
+        asl
+        asl
+        tay
+        lda.l   !Time
+        inc
+        and     #$001E          ; one color further on every second screen
+        sta     $20
+        lda     #$0008
+        sta     $22
+.next
+        ldx     $20
+        lda.l   !Rainbow,x
+        sta     $0DDB,y
+        iny
+        iny
+        lda     $20
+        inc
+        inc
+        and     #$001F
+        sta     $20
+        dec     $22
+        bne     .next
+        lda     #$0000
+        sep     #$20
+.done
+        rts
+
+DoAim:                          ; X, Y, spread across and down, with $80 in the one across if it
+        %begin()                ; depends on where the party was
+        lda.w   $0002,x
+        bmi     .from_party
+        sta     $0AD0
+        lda.w   $0000,x
+        sta     $0AD4
+        lda.w   $0001,x
+        sta     $0AD5
+        bra     .down
+.from_party
+        and     #$7F
+        sta     $0AD0
+        lda.w   $0000,x
+        sec
+        sbc.l   !OffX
+        sta     $0AD4
+        lda.w   $0001,x
+        sec
+        sbc.l   !OffY
+        sta     $0AD5
+.down
+        lda.w   $0003,x
+        sta     $0AD1
+        lda     #$00
+        %finish(4)
+
+DoTint:                         ; which colours the map loses, and how much of them
+        %begin()
+        lda.w   $0000,x
+        and     #$1F
+        beq     .stop
+        sta     $81             ; An event that ends the tint begins from here.
+        lda.w   $0000,x
+        sta     $83
+        lda     #$01
+        sta.l   !Tint
+.done
+        lda     #$00
+        %finish(1)
+.stop
+        stz     $83
+        lda     #$01
+        sta.l   !Tint
+        bra     .done
+
+DoTiles:                        ; the size, and rows for ChangeTiles
+        %begin()
+        rep     #$20
+        txa
+        inc
+        sta.l   !Tiles
+        lda     #$0000
+        sep     #$20
+        lda.w   $0000,x
+        inc
+        jmp     Finish
+
+DoSet:                          ; an address, the bits that stay, and what is added
+        %begin()
+        ldy     #$0005
+        jsr     Take2
+        lda     [$20]
+        and     $23
+        ora     $24
+        sta     [$20]
+        lda     #$00
+        %finish(5)
+
+DoShine:                        ; the place of the colours plus 1, or 0
+        %begin()
+        lda.w   $0000,x
+        sta.l   !Shining
+        %finish(1)
+
+DoVolume:                       ; an order for the sound program
+        %begin()
+        lda.w   $0000,x
+        jsr     InGame
+        sta     $1E00
+        jsl     !Sound
+        lda     #$00
+        xba
+        lda     #$00
+        jsr     InScene
+        %finish(1)
+
+DoLayer:                        ; how far layer 2 is from layer 1, and which layers are seen
+        %begin()
+        lda     #$01            ; It does not move by itself any more.
+        sta     $C9
+        lda.w   $0004,x
+        sta.l   !Layers
+        rep     #$20
+        lda     $5A
+        sec
+        sbc.w   $0000,x
+        sta     $5E
+        lda     $5C
+        sec
+        sbc.w   $0002,x
+        sta     $60
+        lda     #$0000
+        sep     #$20
+        %finish(5)
+
+DoButton:                       ; Everything stands still until somebody presses a button.
+        jsr     InGame
+.wait
+        %near(!Wait)
+        lda     $80
+        sta     $2100
+        jsr     ChangeTiles
+        jsr     Tint
+        lda     $02
+        ora     $03
+        beq     .wait
+        jsr     InScene
+        lda     #$00
+        %finish(0)
+
+DoQuake:                        ; 1 or 0, or $80 and how long it takes to get weaker
+        %begin()
+        lda.w   $0000,x
+        sta.l   !Quaking
+        %finish(1)
+
+DoLights:                       ; which group, its first 24 bytes, and two angles for each light
+        %begin()
+        lda.w   $0000,x
+        jsr     .find
+        inx
+        rep     #$20
+        lda     #$000C
+        sta     $20
+.copy
+        lda.w   $0000,x
+        phx
+        tyx
+        sta.l   !Groups,x
+        plx
+        inx
+        inx
+        iny
+        iny
+        dec     $20
+        bne     .copy
+        txa
+        tyx
+        sta.l   !Groups,x
+        lda.l   !Groups-24,x
+        and     #$00FF
+        asl
+        clc
+        adc     #$0019
+        sep     #$20
+        jmp     Finish
+.find
+        rep     #$20
+        and     #$00FF
+        xba
+        lsr
+        lsr
+        lsr
+        tay
+        lda     #$0000
+        sep     #$20
+        rts
+
+DoLightsOff:                    ; which group
+        %begin()
+        lda.w   $0000,x
+        jsr     DoLights_find
+        tyx
+        lda     #$00
+        sta.l   !Groups,x
+        %finish(1)
+
+Take2:
+        jmp     Take
+
+End:
         stz     $420D
+        lda.l   !Flags
+        and     #!Stay
+        beq     .leave
+        jmp     Remain
+.leave
         %near(!ScreenOff)
         sei
+        lda.l   !Here
+        beq     .place_kept
+        lda.l   !Flags
+        and     #!Dark|!Black
+        beq     .place_kept
+        rep     #$20            ; The party goes on from where the cutscene ended.
+        lda     $1706
+        sta.l   !KeptPlace+6
+        lda     #$0000
+        sep     #$20
+.place_kept
         ldx     #$0000
 .page
         lda.l   !KeptPage,x
@@ -1504,17 +2241,23 @@ End:
         inx
         cpx     #$0008
         bne     .place
-        pla
         lda.l   !Flags
-        and     #$02
+        and     #!Dark|!Black
         beq     .back
         ; The event goes on in the dark, and loads a map itself.
+        lda.l   !Here
+        bne     .same_place
         lda     #$03
         sta     $1700
         stz     $1704
         stz     $AC
+.same_place
+        lda.l   !Flags
+        and     #!Dark
+        beq     .black
         lda     #$01            ; The next map gets brighter by itself. (_00f167)
         sta     $CA
+.black
         stz     $80
         stz     $2100
         lda     #$81
@@ -1570,5 +2313,197 @@ End:
         xba
         lda     #$00
         jml     !Finish
+
+; The map of the cutscene stays, and the party is where the camera is.
+Remain:
+        lda.l   !World
+        cmp     #!Room
+        beq     .own_colours
+        lda     #$01            ; Objects that are still on the screen need theirs until then.
+        sta.l   !Repaint
+        bra     .colours
+.own_colours
+        jsr     TakeAway
+        ldx     #$0000
+.own
+        lda.l   !OwnColours,x
+        sta     $0DDB,x
+        inx
+        cpx     #$0100
+        bne     .own
+.colours
+        lda.l   !KeptPage+$D3
+        sta     $D3
+        lda.l   !KeptPage+$E3
+        sta     $E3
+        lda.l   !KeptPage+$7A
+        sta     $7A
+        lda.l   !World
+        cmp     #!Room
+        beq     .done
+        stz     $AB
+        lda.l   !KeptPlace+4
+        sta     $1704
+        lda.l   !KeptPlace+5
+        sta     $1705
+        lda.l   !Zoom           ; the list of the game for how far away the map is
+        sta     $B7
+        clc
+        adc     #$10
+        sta     $AD
+        lda     $1704
+        cmp     #$06
+        beq     .whale
+        lda.l   !View
+        beq     .done
+        bra     .near
+.whale
+        lda.l   !View
+        cmp     #$01
+        beq     .done
+.near
+        lda     #$10            ; the vehicle does not have this view
+        sta     $AD
+        stz     $B7
+        lda     #$00
+        jsl     !ZoomColours
+        lda     #$00
+.done
+        lda.l   !Flags
+        and     #!Song
+        beq     .quiet
+        %near(!PlayMapSong)
+.quiet
+        lda     #$00
+        xba
+        lda     #$00
+        jml     !Finish
+
+; The colours of this map come back at once. What is still there and has others must not be seen
+; with them.
+TakeAway:
+        ldx     #$0007
+.set
+        lda.l   !Header+10,x
+        cmp     #$FF
+        bne     .some
+        dex
+        bpl     .set
+        rts
+.some
+        jmp     ClearSprites
+
+; The game draws the party again, after it has taken everything else from the screen. So now it
+; needs the colours that a cutscene had replaced.
+DrawParty:
+        lda.l   !Repaint
+        cmp     #$01
+        bne     .ready
+        jsr     Repaint
+.ready
+        lda     $AD             ; as in the original
+        cmp     #$10
+        rtl
+
+Repaint:
+        lda     #$00
+        sta.l   !Repaint
+        jsl     !PartyColours
+        lda     #$00
+        rts
+
+; An original cutscene begins, with its number in A. Some of those with the Giant need the colours
+; that the one before has left. The others find what the game has there.
+BeforeOriginal:
+        pha
+        cmp     #$26
+        beq     .done
+        cmp     #$27
+        beq     .done
+        cmp     #$40
+        beq     .done
+        jsr     BeforeAny
+.done
+        lda     #$00
+        xba
+        pla
+        rts
+
+BeforeAny:
+        lda.l   !Repaint
+        cmp     #$01
+        bne     .done
+        lda     $1700
+        cmp     #!Room
+        beq     .loaded         ; This map has its own colours.
+        jmp     Repaint
+.loaded
+        lda     #$00
+        sta.l   !Repaint
+.done
+        rts
+
+; Straight from above, all lines are the same: $100 + 11/4 * zoom, up to 3.75 times as much. This
+; does one half of the lines, as in Sizes.
+Flat:
+        rep     #$20
+        lda.l   !ZoomTo         ; 11 quarters
+        asl
+        asl
+        asl
+        sta     $20
+        lda.l   !ZoomTo
+        asl
+        clc
+        adc.l   !ZoomTo
+        adc     $20
+        lsr
+        lsr
+        clc
+        adc     #$0100
+        sta     $20
+        ldx     #$0000
+        lda.l   !ZoomPage
+        and     #$00FF
+        bne     .first_list
+        ldx     #$0200
+.first_list
+        lda.l   !ZoomPart
+        and     #$00FF
+        beq     .first_half
+        txa
+        clc
+        adc     #$00E0
+        tax
+.first_half
+        ldy     #$0070
+        lda     $20
+.next
+        sta.l   $7F0000|!Sizes,x
+        inx
+        inx
+        dey
+        bne     .next
+        jmp     Sizes_all_lines
+
+; The number $F2 in $20 stands for the colours of the one who is seen on the map. A stays.
+LeaderSet:
+        pha
+        lda     $20
+        cmp     #$F2
+        bne     .done
+        jsl     !Leader
+        lda     #$00
+        xba
+        lda     $1001,x
+        and     #$1F
+        tax
+        lda.l   !LeaderColours,x
+        sta     $20
+.done
+        lda     #$00
+        xba
+        pla
+        rts
 CodeEnd:
-assert pc() <= $209000
+assert pc() <= $210000

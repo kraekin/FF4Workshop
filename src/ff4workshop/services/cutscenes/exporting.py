@@ -4,7 +4,7 @@ from ff4workshop.errors import DataError, ExportError
 from ff4workshop.project.session import Session
 from ff4workshop.rom.space import CUTSCENES
 from ff4workshop.services.cutscenes.compiling import build_cutscenes, check_cutscene, room_needed
-from ff4workshop.services.cutscenes.names import new_numbers, title
+from ff4workshop.services.cutscenes.names import own_numbers, title
 from ff4workshop.services.cutscenes.zoom import zoom_of
 
 CUTSCENE_ROOM = sum(map(len, CUTSCENES))
@@ -13,7 +13,7 @@ CUTSCENE_ROOM = sum(map(len, CUTSCENES))
 def cutscene_data(session: Session) -> list[tuple[int, bytes]]:
     """Everything that patches/cutscenes.asm reads, with its offsets in the ROM."""
     entries, zoom = session.entries("cutscenes"), zoom_of(session.rom)
-    scenes = {number: entries[number] for number in new_numbers(session)}
+    scenes = {number: entries[number] for number in own_numbers(session)}
     for number, scene in scenes.items():
         try:
             check_cutscene(zoom, scene, CUTSCENES)
@@ -28,5 +28,5 @@ def cutscene_data(session: Session) -> list[tuple[int, bytes]]:
 def cutscene_bytes(session: Session) -> int:
     """How much room the cutscenes take in the ROM."""
     entries = session.entries("cutscenes")
-    scenes = [entries[number] for number in new_numbers(session)]
+    scenes = [entries[number] for number in own_numbers(session)]
     return room_needed(zoom_of(session.rom), scenes, CUTSCENES)

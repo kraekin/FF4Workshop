@@ -5,7 +5,7 @@ from ff4workshop.model.cutscene import SCREENS, Cutscene, Kind
 from ff4workshop.project.session import Session
 from ff4workshop.services.sound.memory import song_memory
 from ff4workshop.services.sound.player import Cue, Track
-from ff4workshop.services.sound.sequencer import RATE, STEP
+from ff4workshop.services.sound.sequencer import RATE, STEP, Fade
 
 _STEPS = RATE / STEP / SCREENS
 """Steps of the sound program in one screen."""
@@ -32,7 +32,9 @@ def soundtrack(session: Session, scene: Cutscene, start: int) -> Track | None:
         elif effect.kind is Kind.SOUND and effect.start >= start:
             cues.append(Cue(step, effect=effect.values[0]))
         elif effect.kind is Kind.FADE_SONG:
-            cues.append(Cue(step, fade=True))
+            cues.append(Cue(step, fade=Fade.OUT))
+        elif effect.kind is Kind.VOLUME:
+            cues.append(Cue(step, fade=Fade.UP if effect.values[0] else Fade.HALF))
     if not cues:
         return None
     memory = song_memory(session, None)

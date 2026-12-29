@@ -9,109 +9,63 @@ waits.
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import suppress
-from enum import IntEnum
 from functools import lru_cache
 
 from ff4workshop.codecs.cutscene import unpack_cutscene
 from ff4workshop.errors import DataError
-from ff4workshop.model.cutscene import SCREENS, Actor, Cutscene, Effect, Kind
+from ff4workshop.model.cutscene import (
+    ON_MAP,
+    RING,
+    SCREENS,
+    Angle,
+    Cutscene,
+    Effect,
+    End,
+    Kind,
+    Start,
+)
 from ff4workshop.rom.address import to_cpu
+from ff4workshop.services.cutscenes.commands import Do, Pictures, word
 from ff4workshop.services.cutscenes.explosions import SPREADS, last_new
-from ff4workshop.services.cutscenes.fitting import Piece, fit_both
+from ff4workshop.services.cutscenes.extras import change_tiles, set_values
 from ff4workshop.services.cutscenes.kinds import (
-    BIG,
+    FLASHING,
     GROUND_EXPLOSION,
-    SHADOW_COLOURS,
-    Picture,
-    object_kinds,
-    shadow,
-    shadow_of,
 )
 from ff4workshop.services.cutscenes.legs import FINE, legs
 from ff4workshop.services.cutscenes.motion import (
     CameraView,
     brightness_at,
     camera_at,
+    explosion_box,
     explosions_at,
     flashes_at,
-    place_at,
+    layer_at,
+    quake_at,
     shakes_at,
+    tint_at,
     zoom_keys,
 )
-from ff4workshop.services.cutscenes.rows import EXPLOSION_LOOKS, colour_rows
+from ff4workshop.services.cutscenes.object_commands import (
+    FROM_START,
+    object_commands,
+)
+from ff4workshop.services.cutscenes.rows import EXPLOSION_LOOKS, colour_rows, loaded_rows
 from ff4workshop.services.cutscenes.zoom import Zoom
 
-MOST_OBJECTS = 32
-"""Shadows count as well."""
 _NONE = 0xFFFF
 _POINTERS = 256
 _LIST = _POINTERS * 3
 """The size of the list: an address and a bank for each."""
 _LEAVE = 0xFF
-_VEHICLES, _DARK, _SONG = 1, 2, 4
+_VEHICLES, _DARK, _SONG, _HERE, _CUT, _STAY, _BLACK, _SONG_FIRST = (
+    1, 2, 4, 8, 16, 32, 64, 128
+)  # fmt: skip
+_VOLUMES = 0x87, 0x89
+"""What the sound program is told, to be half as loud and to be as loud as before."""
+_ALL_LAYERS, _WITHOUT_LAYER_1 = 0x17, 0x16
 FASTEST_CAMERA = 8
 """The game can load one line of the map for each screen, and needs two for a corner."""
-
-
-class Do(IntEnum):
-    """The commands, in the order of the list in patches/cutscenes.asm."""
-
-    END = 0
-    WAIT = 1
-    PUT = 2
-    HIDE = 3
-    GO = 4
-    LOOK = 5
-    CAMERA = 6
-    ZOOM = 7
-    LIGHT = 8
-    SHAKE = 9
-    FLASH = 10
-    SOUND = 11
-    SONG = 12
-    FADE_SONG = 13
-    EXPLODE = 14
-    CALM = 15
-    CLEAR = 16
-    TURN = 17
-    COLOURS = 18
-    GLIDE = 19
-
-
-def _word(value: int) -> bytes:
-    return (value & 0xFFFF).to_bytes(2, "little")
-
-
-class Pictures:
-    """The pictures of all objects, and where each one is."""
-
-    def __init__(self, start: int) -> None:
-        self._start = start
-        self.data = bytearray()
-        self._places: dict[Picture, int] = {}
-        for kind in object_kinds().values():
-            for picture in kind.pictures:
-                self._add(picture)
-        for size in range(4):
-            self._add(shadow(size))
-
-    def _add(self, picture: Picture) -> None:
-        if picture in self._places:
-            return
-        frames = []
-        for frame in picture.frames:
-            frames.append(self._start + len(self.data))
-            big = frame[0].look & BIG
-            assert all(part.look & BIG == big for part in frame)
-            self.data.append(len(frame) | (0x80 if big else 0))
-            for part in frame:
-                look = part.look & ~BIG
-                self.data += bytes((part.x & 0xFF, part.y & 0xFF, part.tile, look))
-        self._places[picture] = self._start + len(self.data)
-        self.data += bytes((len(frames) - 1, picture.speed)) + b"".join(map(_word, frames))
-
-    def place(self, picture: Picture) -> int:
-        return self._places[picture]
 
 
 @lru_cache(2)
@@ -140,7 +94,7 @@ def build_cutscenes(
         pointers[number], banks[number] = cpu & 0xFFFF, cpu >> 16
         written.append((free[i], data))
         free[i] += len(data)
-    head = b"".join(map(_word, pointers)) + bytes(banks) + head
+    head = b"".join(map(word, pointers)) + bytes(banks) + head
     return [(places[0].start, head), *written]
 
 
@@ -178,12 +132,12 @@ def compile_cutscene(zoom: Zoom, data: bytes, pictures: Pictures) -> bytes:
     commands: dict[int, list[bytes]] = defaultdict(list)
     for time, command in _all_commands(zoom, scene, pictures):
         commands[time].append(command)
-    camera, rows = camera_at(scene, 0), colour_rows(scene)
-    flags = _VEHICLES * scene.vehicles | _DARK * scene.stays_dark | _SONG * scene.map_song
-    result = bytearray((scene.world, scene.far, flags))
-    result += _word(camera.x) + _word(camera.y) + _word(camera.fine)
+    camera, rows = camera_at(scene, 0), loaded_rows(scene)
+    result = bytearray((scene.world, scene.angle, _flags(scene)))
+    result += word(camera.x) + word(camera.y) + word(camera.fine)
     result.append(brightness_at(scene, 0))
-    result += bytes(_LEAVE if one is None else one for one in rows)
+    result += bytes(_LEAVE if one in (None, FLASHING) else one for one in rows)
+    result += word(_NONE if scene.battle is None else scene.battle)
     now = 0
     for time in sorted({*commands, scene.length}):
         while now < time:
@@ -196,11 +150,32 @@ def compile_cutscene(zoom: Zoom, data: bytes, pictures: Pictures) -> bytes:
     return bytes(result)
 
 
+def can_show_vehicles(scene: Cutscene) -> bool:
+    """The game only knows where they are on the screen if an airship or the Whale looks."""
+    return not scene.is_room and scene.angle is not Angle.ABOVE
+
+
+def _flags(scene: Cutscene) -> int:
+    has_song = any(
+        one.kind in (Kind.SONG, Kind.FADE_SONG) and one.start == 0 for one in scene.effects
+    )
+    return (
+        _VEHICLES * can_show_vehicles(scene) * scene.vehicles
+        | _DARK * (scene.end is End.DARK)
+        | _SONG * scene.map_song
+        | _HERE * (scene.start is Start.HERE or scene.is_room)
+        | _CUT * (scene.start is Start.CUT)
+        | _STAY * (scene.end is End.STAY)
+        | _BLACK * (scene.end is End.BLACK)
+        | _SONG_FIRST * (scene.battle is not None and not has_song)
+    )
+
+
 def _all_commands(zoom: Zoom, scene: Cutscene, pictures: Pictures) -> Iterator[tuple[int, bytes]]:
     yield from _camera(scene)
-    yield from _objects(zoom, scene, pictures)
+    yield from object_commands(zoom, scene, pictures)
     yield from _changes(scene)
-    yield from _explosions(scene)
+    yield from _explosions(zoom, scene)
     for effect in scene.effects:
         if effect.kind is Kind.SOUND:
             yield effect.start, bytes((Do.SOUND, *effect.values))
@@ -208,9 +183,24 @@ def _all_commands(zoom: Zoom, scene: Cutscene, pictures: Pictures) -> Iterator[t
             yield effect.start, bytes((Do.SONG, *effect.values))
         elif effect.kind is Kind.FADE_SONG:
             yield effect.start, bytes((Do.FADE_SONG,))
+        elif effect.kind is Kind.VOLUME:
+            yield effect.start, bytes((Do.VOLUME, _VOLUMES[effect.values[0]]))
+        elif effect.kind is Kind.BUTTON:
+            yield effect.start, bytes((Do.BUTTON,))
+        elif effect.kind is Kind.TILES:
+            data = change_tiles(scene, effect)
+            yield effect.start, bytes((Do.TILES, len(data))) + data
+        elif effect.kind in (Kind.PARK, Kind.SWITCH):
+            for address, keep, value in set_values(effect):
+                yield (
+                    effect.start,
+                    bytes((Do.SET,)) + address.to_bytes(3, "little") + bytes((keep, value)),
+                )
 
 
 def _camera(scene: Cutscene) -> Iterator[tuple[int, bytes]]:
+    if scene.is_room:
+        return
     views = [camera_at(scene, time) for time in range(scene.length)]
     for time in range(1, scene.length):
         if camera_step(views[time - 1], views[time]) > FASTEST_CAMERA:
@@ -219,15 +209,15 @@ def _camera(scene: Cutscene) -> Iterator[tuple[int, bytes]]:
     for leg in legs(scene.camera):
         if leg.at < scene.length and (speeds := (leg.speed_x, leg.speed_y)) != now:
             now = speeds
-            yield leg.at, bytes((Do.CAMERA,)) + _word(leg.speed_x) + _word(leg.speed_y)
+            yield leg.at, bytes((Do.CAMERA,)) + word(leg.speed_x) + word(leg.speed_y)
     now = 0
-    for leg in legs(zoom_keys(scene.camera, scene.far)):
+    for leg in legs(zoom_keys(scene.camera, scene.angle)):
         if leg.at >= scene.length:
             break
         if leg.jump and leg.at > scene.camera[0].time:
-            yield leg.at, bytes((Do.ZOOM,)) + _word(leg.x // FINE) + _word(leg.speed_x)
+            yield leg.at, bytes((Do.ZOOM,)) + word(leg.x // FINE) + word(leg.speed_x)
         elif leg.speed_x != now:
-            yield leg.at, bytes((Do.GLIDE,)) + _word(leg.speed_x)
+            yield leg.at, bytes((Do.GLIDE,)) + word(leg.speed_x)
         now = leg.speed_x
 
 
@@ -236,77 +226,9 @@ def camera_step(before: CameraView, now: CameraView) -> int:
     return max(abs(now.x - before.x), abs(now.y - before.y))
 
 
-def _path(actor: Actor, last: int) -> Iterator[tuple[int, bool, int, int]]:
-    """When an object gets another speed, counted from its start, and whether it jumps there."""
-    now = None
-    for leg in legs(actor.keys):
-        if leg.at <= last and (leg.jump or (leg.speed_x, leg.speed_y) != now):
-            now = leg.speed_x, leg.speed_y
-            yield leg.at - actor.start, leg.jump, *now
-
-
-def _fitted(places: list[tuple[int, int]]) -> Iterator[tuple[int, bool, int, int]]:
-    for at, across, down in _together(*fit_both(places)):
-        yield at, across.jump and across.at == at, across.speed, down.speed
-
-
-def _together(x: list[Piece], y: list[Piece]) -> Iterator[tuple[int, Piece, Piece]]:
-    """Both directions, whenever one of them changes."""
-    across, down = {piece.at: piece for piece in x}, {piece.at: piece for piece in y}
-    now_x, now_y = x[0], y[0]
-    for time in sorted({*across, *down}):
-        now_x, now_y = across.get(time, now_x), down.get(time, now_y)
-        yield time, now_x, now_y
-
-
-def _objects(zoom: Zoom, scene: Cutscene, pictures: Pictures) -> Iterator[tuple[int, bytes]]:
-    rows = colour_rows(scene)
-    shadows = [actor for actor in scene.actors if actor.shadow]
-    if len(scene.actors) + len(shadows) > MOST_OBJECTS:
-        raise DataError(f"There are more than {MOST_OBJECTS} objects and shadows")
-    for slot, actor in enumerate((*scene.actors, *shadows)):
-        is_shadow = slot >= len(scene.actors)
-        kind = object_kinds().get(actor.kind)
-        if kind is None:
-            raise DataError(f"There is no object number {actor.kind}")
-        row = rows.index(SHADOW_COLOURS if is_shadow else actor.colours) * 2
-        times, places, looks = [], [], []
-        for time in range(actor.start, scene.length):
-            place = place_at(zoom, scene, actor, time)
-            if place is None:
-                break
-            times.append(time)
-            places.append((place.x, place.y + actor.shadow * is_shadow))
-            picture = shadow_of(actor.shadow) if is_shadow else kind.picture(place.turn)
-            looks.append(pictures.place(picture))
-        if not times:
-            continue
-        first = times[0]
-        if kind.turns and not is_shadow:
-            yield first, bytes((Do.TURN, row // 2 + 1, actor.colours))
-        put = set()
-        # Something on the ground moves on the screen whenever the camera does, in its own way.
-        path = _fitted(places) if actor.on_ground else _path(actor, times[-1])
-        for at, jump, across, down in path:
-            speeds = _word(across) + _word(down)
-            if jump:
-                put.add(at)
-                yield (
-                    first + at,
-                    bytes((Do.PUT, slot)) + _word(places[at][0]) + _word(places[at][1])
-                    + speeds + _word(looks[at]) + bytes((row,)),
-                )  # fmt: skip
-            else:
-                yield first + at, bytes((Do.GO, slot)) + speeds
-        for i in range(1, len(looks)):
-            if looks[i] != looks[i - 1] and i not in put:
-                yield first + i, bytes((Do.LOOK, slot)) + _word(looks[i]) + bytes((row,))
-        if times[-1] + 1 < scene.length:
-            yield times[-1] + 1, bytes((Do.HIDE, slot))
-
-
 def _changes(scene: Cutscene) -> Iterator[tuple[int, bytes]]:
-    light, shakes = brightness_at(scene, 0), False
+    light, shakes, quake, tint = brightness_at(scene, 0), False, None, (0, 0)
+    layer = None
     for time in range(scene.length):
         if (now := brightness_at(scene, time)) != light:
             light = now
@@ -314,28 +236,57 @@ def _changes(scene: Cutscene) -> Iterator[tuple[int, bytes]]:
         if (now := shakes_at(scene, time)) != shakes:
             shakes = now
             yield time, bytes((Do.SHAKE, now))
+        if (now := quake_at(scene, time)) != quake:
+            quake = now
+            weaker = 0x80 | min(now.end - time, 0x7F) if now and now.values[0] else 0
+            yield time, bytes((Do.QUAKE, weaker or now is not None))
+        if (now := tint_at(scene, time)) != tint:
+            tint = now
+            yield time, bytes((Do.TINT, now[0] | now[1]))
+        if scene.is_room and (now := layer_at(scene, time)) != layer:
+            layer = now
+            seen = _WITHOUT_LAYER_1 if now.alone else _ALL_LAYERS
+            yield time, bytes((Do.LAYER,)) + word(now.right) + word(now.down) + bytes((seen,))
         if flashes_at(scene, time):
             yield time, bytes((Do.FLASH,))
+    if tint[1] and scene.end is not End.STAY:
+        # The map after it has its own colours.
+        yield scene.length - 1, bytes((Do.TINT, 0))
 
 
-def _explosions(scene: Cutscene) -> Iterator[tuple[int, bytes]]:
+def _explosions(zoom: Zoom, scene: Cutscene) -> Iterator[tuple[int, bytes]]:
     now: Effect | None = None
+    place = None
     for time in range(scene.length):
         effect = explosions_at(scene, time)
         if effect is not now:
-            now = effect
-            yield time, bytes((Do.CLEAR,)) if effect is None else _explode(scene, effect)
-        if now and time == last_new(now):
+            now, place = effect, None
+            if now is None:
+                yield time, bytes((Do.CLEAR,))
+        if now is None:
+            continue
+        if (box := explosion_box(zoom, scene, now, time)) != place:
+            yield time, _aim(scene, now, box)
+            if place is None:
+                yield time, _explode(scene, now)
+            place = box
+        if time == last_new(now):
             yield time, bytes((Do.CALM,))
 
 
-def _explode(scene: Cutscene, effect: Effect) -> bytes:
-    x, y, count, across, down, look, ring = effect.values
-    row = colour_rows(scene).index(EXPLOSION_LOOKS[look])
+def _aim(scene: Cutscene, effect: Effect, box: tuple[int, int, int, int]) -> bytes:
+    x, y, across, down = box
+    ring = effect.values[6] & RING
     # The game counts from the left and the top, and ours from the middle.
     left = x if ring else x - SPREADS[across] // 2
     top = y if ring else y - SPREADS[down] // 2
+    if effect.values[6] & ON_MAP and scene.start is Start.HERE:
+        across |= FROM_START
+    return bytes((Do.AIM, left & 0xFF, top & 0xFF, across, down))
+
+
+def _explode(scene: Cutscene, effect: Effect) -> bytes:
+    _, _, count, _, _, look, flags, *_ = effect.values
+    row = colour_rows(scene).index(EXPLOSION_LOOKS[look])
     other = EXPLOSION_LOOKS[look] == GROUND_EXPLOSION
-    return bytes((
-        Do.EXPLODE, left & 0xFF, top & 0xFF, count * 4, across, down, row - other, 2 * other, ring
-    ))  # fmt: skip
+    return bytes((Do.EXPLODE, count * 4, row - other, 2 * other, flags & RING))
