@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import ff4workshop
 from ff4workshop.errors import WorkshopError
 from ff4workshop.services.saves import SavedGame, read_saves
 from ff4workshop.services.story import StoryPoint
@@ -108,7 +109,9 @@ class StoryWindow(QDialog):
         elif self._tester.result(story_check_id(point)) == WORKS:
             text = "You have checked this one in the game."
         else:
-            text = "Worked out from the game's scripts. Not checked in the game yet."
+            text = "Worked out from the game's scripts."
+            if not ff4workshop.PACKAGED:
+                text += " Not checked in the game yet."
         self.checked.setText(text)
         self.remove.setEnabled(saved)
         self.remove.setToolTip("" if saved else "Only imported saves can be removed")

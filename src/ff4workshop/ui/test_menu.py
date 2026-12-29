@@ -4,6 +4,7 @@ from PySide6.QtCore import QPoint
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog, QMenu, QMessageBox, QWidget
 
+import ff4workshop
 from ff4workshop.services.events import Clause, Script
 from ff4workshop.services.world_rules import NAMES, Vehicle, vehicles
 from ff4workshop.ui.battle_dialog import BattleDialog
@@ -40,8 +41,9 @@ class TestMenu(QMenu):
             tester.set_strong_party,
             "Tests start with 9,999 HP, 999 MP and the best stats",
         )
-        self.addSeparator()
-        self._add("Test s&heet...", self.open_sheet, "F8")
+        if not ff4workshop.PACKAGED:
+            self.addSeparator()
+            self._add("Test s&heet...", self.open_sheet, "F8")
         self.addSeparator()
         self._add("Choose &emulator...", tester.choose_emulator)
         view.menu_wanted.connect(self._show_map_menu)

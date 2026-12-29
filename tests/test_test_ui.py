@@ -157,6 +157,17 @@ def test_every_check_starts(window, part):
     assert len(window.roms) == total
 
 
+@pytest.mark.parametrize("packaged", [False, True])
+def test_the_sheets_are_only_for_development(app, monkeypatch, packaged):
+    monkeypatch.setattr("ff4workshop.PACKAGED", packaged)
+    window = MainWindow()
+    names = [action.text() for action in window.tests.actions()]
+    keys = [action.shortcut().toString() for action in window.tests.actions()]
+    assert ("Test s&heet..." in names) == ("F8" in keys) == (not packaged)
+    assert {"&Test here", "Test &battle...", "&Story points...", "Choose &emulator..."} <= {*names}
+    window.close()
+
+
 def test_results_are_kept(window):
     window.tests.open_sheet()
     dialog = window.tests._open[SheetWindow]
