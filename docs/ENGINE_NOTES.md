@@ -623,6 +623,10 @@ battle, turns, stealing, winning, names and pictures (`tests/test_new_monsters.p
   2 more. A boss has its own place in `monsterBossProperties`, which is used instead.
 - Tiles of the three monsters, by layout: 0: 256. 1: 256, 256. 2: 128, 128, 128. 3: 256, 128, 128.
   4: 128, 128, 256. 5: 128, 256, 128.
+- They start at the tiles 0; 0, 256; 0, 128, 256; 0, 256, 384; 0, 128, 256; 0, 128, 384 (`0xB7BDC`). A boss
+  adds 256 to the low byte of its start if bit `$40` of byte 1 of `monsterBossProperties` is set. So the
+  first form of MomBomb has the tiles of the Bomb, the second monster of battle 225. No other monster of
+  the 512 battles has another's picture. (Simulator, compared pixel by pixel, `tests/test_borrowed_pictures.py`)
 - Cursor ways at `0x73AC0`: one pair for each place. Low and high half of byte 0: down and up. High
   and low half of byte 1: left and right. `$F` is none, and to the right it is the party.
 - The same monster twice in a record is put together at the first one. 52 battles do that.

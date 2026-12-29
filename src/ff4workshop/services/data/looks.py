@@ -73,8 +73,15 @@ class MonsterLooks:
         entries = [self._like(forms, monster), self._colours(forms, monster)]
         if own_picture(self.record(monster)) is not None:
             entries += [self._size(forms, monster), self._depth(forms, monster)]
+        note = _NOTE
+        if (lender := self._pictures.lender(monster)) is not None:
+            other = self._catalog.monster(lender)
+            note = (
+                f"At first it has the picture of {other}, so {other} has to be in the battle too. "
+                f"{note}"
+            )
         return Section(
-            "Picture", tuple(entries), _NOTE, shape="picture", data=self._pictures.get(monster)
+            "Picture", tuple(entries), note, shape="picture", data=self._pictures.get(monster)
         )
 
     def _like(self, forms: Forms, monster: int) -> Entry:

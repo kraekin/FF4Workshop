@@ -117,12 +117,10 @@ class BattlePages:
         users: dict[int, list[str]] = defaultdict(list)
         ways = []
         for i in monster_numbers(self._session):
-            _, palette, _, high = records[i]
-            looks = self._monsters.looks(i)
+            palette, looks = records[i][1], self._monsters.looks(i)
             if looks.boss is not None:
                 palette = self._session.entries("monsterBossProperties")[looks.boss][2]
-            form = Form.THREE_BITS if high & 0x80 else Form.FOUR_BITS
-            ways.append((i, palette, looks, form))
+            ways.append((i, palette, looks, self._form(i)))
             if looks.character is None:
                 users[palette].append(self._catalog.monster(i))
         self._titles = numbered(users, count)
@@ -131,6 +129,10 @@ class BattlePages:
             | {self._called_start(i) for i in range(len(_calls(self._session)))}
         )
         return [self._monster(*way) for way in ways]
+
+    def _form(self, monster: int) -> Form:
+        high = self._session.entries("monsterGraphicsProperties")[monster][3]
+        return Form.THREE_BITS if high & 0x80 else Form.FOUR_BITS
 
     def _place(self, monster: int) -> tuple[int, int]:
         """Where a monster's graphics begin, and the end of the table they are in."""
@@ -158,10 +160,13 @@ class BattlePages:
             )
             return Page(ref, name, BOSSES, (View(WHOLE, picture),), choices)
         start, end = self._place(index)
-        count, size = looks.columns * looks.rows, form.colours
+        # The first form of MomBomb is drawn with the pieces of the Bomb.
+        source = self._monsters.source(index)
+        shown, first = self._form(source), self._place(source)[0]
+        count, size = looks.columns * looks.rows, max(form.colours, shown.colours)
         order = range(count) if looks.boss is None else self._monsters.boss_tiles(looks.boss, count)
-        cells = tuple(None if i is None else Cell(start + i * form.size) for i in order)
-        picture = Picture(form, looks.columns, cells, size)
+        cells = tuple(None if i is None else Cell(first + i * shown.size) for i in order)
+        picture = Picture(shown, looks.columns, cells, size)
         group = MONSTERS if looks.boss is None else BOSSES
         # EvilWall is put together from the same pieces again and again.
         preview = len(picture.pieces()) * 2 < sum(cell is not None for cell in cells)

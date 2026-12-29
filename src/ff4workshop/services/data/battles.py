@@ -172,6 +172,12 @@ class Battles:
             return
         if sum(counts) > MOST:
             raise DataError(f"A battle can have {MOST} monsters")
+        if (found := self._formations.without_tiles(monsters)) is not None:
+            boss, other = map(self._catalog.monster, found)
+            raise DataError(
+                f"{boss} is drawn with the picture of {other}, so {other} has to come after it in "
+                "the same battle"
+            )
         with self.following((self.monsters(battle) | set(monsters)) - {NOBODY}):
             self._formations.set_monsters(battle, monsters, counts)
 

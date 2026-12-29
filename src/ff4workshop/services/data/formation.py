@@ -13,6 +13,7 @@ from ff4workshop.services.data.cursor import MOST, cursor_paths
 from ff4workshop.services.data.forms import SharedSets
 from ff4workshop.services.monster_numbers import is_new
 from ff4workshop.services.monster_pictures import BossPlace, Looks, MonsterPictures
+from ff4workshop.services.picture_memory import LAYOUTS, drawn_from
 
 TABLE = "battleProperties"
 NOBODY = 0xFF
@@ -25,17 +26,6 @@ MOST_PLACE = 15
 _FLAGS, _MONSTERS, _COUNTS, _PLACES, _MORE, _CURSOR = 0, 1, 4, 5, 6, 7
 _LAYOUT, _CHARACTER_FLAG, _RUNS_FLAG = 0x07, 0x10, 0x20
 """The last one belongs to the page of a battle that runs by itself."""
-_BIG, _SMALL = 256, 128
-_LAYOUTS = (
-    ((_BIG, 0),),
-    ((_BIG, 0), (_BIG, 1)),
-    ((_SMALL, 0), (_SMALL, 0), (_SMALL, 1)),
-    ((_BIG, 0), (_SMALL, 1), (_SMALL, 1)),
-    ((_SMALL, 0), (_SMALL, 0), (_BIG, 1)),
-    ((_SMALL, 0), (_BIG, 0), (_SMALL, 1)),
-)
-"""How the memory is shared: the tiles for each kind of monster, and in which half they are.
-(BossTileCountTbl and MonsterVRAMPtrs in btlgfx_data.asm)"""
 _ORDER = (2, 3, 4, 5, 1, 0)
 _TOP = 4
 """New monsters are not put higher than this, because the ground does not reach there."""
@@ -180,10 +170,12 @@ class Formations:
             return known
         for first, layout in self._first.items() if same else ():
             # A battle of the original game with some of its monsters taken away.
-            if all(a in (b, NOBODY) for a, b in zip(monsters, first, strict=True)):
+            if all(a in (b, NOBODY) for a, b in zip(monsters, first, strict=True)) and all(
+                self._has_tiles(monsters, kind, layout) for kind in range(KINDS)
+            ):
                 return layout
         order = (now, *(i for i in _ORDER if i != now))
-        return next((i for i in order if i < len(_LAYOUTS) and self._fits(monsters, i)), None)
+        return next((i for i in order if i < len(LAYOUTS) and self._fits(monsters, i)), None)
 
     def _look_as_before(self, monsters: Iterable[int]) -> bool:
         return all(self._looks_as_before(monster) for monster in monsters if monster != NOBODY)
@@ -250,7 +242,7 @@ class Formations:
         return bytes(new)
 
     def _fits(self, monsters: Sequence[int], layout: int) -> bool:
-        places = _LAYOUTS[layout]
+        places = LAYOUTS[layout]
         for kind, monster in enumerate(monsters):
             if monster == NOBODY:
                 continue
@@ -260,11 +252,33 @@ class Formations:
             if (boss := self._boss(monster)) is None:
                 continue
             others = [i for i, other in enumerate(monsters) if other != NOBODY and i != kind]
-            if boss.second_half != places[kind][1] or boss.palette in others:
+            if not self._has_tiles(monsters, kind, layout) or boss.palette in others:
+                return False
+            if self.pictures.lender(monster) is None and boss.second_half != places[kind][1]:
                 return False
             if boss.alone and any(i < kind for i in others):
                 return False
         return True
+
+    def _has_tiles(self, monsters: Sequence[int], kind: int, layout: int) -> bool:
+        """Whether a boss with the tiles of another monster finds them where it looks."""
+        monster = monsters[kind]
+        lender = None if monster == NOBODY else self.pictures.lender(monster)
+        if lender is None:
+            return True
+        other = drawn_from(layout, kind, self._boss(monster).second_half)
+        return (
+            other is not None
+            and monsters[other] != NOBODY
+            and self.pictures.same_tiles(monsters[other], lender)
+        )
+
+    def without_tiles(self, monsters: Sequence[int]) -> tuple[int, int] | None:
+        """A boss that is drawn with another monster's tiles and has no way to them, and whose."""
+        for kind, monster in enumerate(monsters):
+            if not any(self._has_tiles(monsters, kind, i) for i in range(len(LAYOUTS))):
+                return monster, self.pictures.lender(monster)
+        return None
 
     def set_monsters(self, battle: int, monsters: Sequence[int], counts: Sequence[int]) -> None:
         """Change who is in a battle. Those that stay keep their places."""

@@ -1,15 +1,19 @@
 """Drawing monsters as they look in a battle."""
 
 from dataclasses import dataclass
+from functools import cached_property
 
 from ff4workshop.codecs.graphics import to_rgb, unpack_palette, unpack_tiles
 from ff4workshop.model.own_pictures import TABLE as OWN_TABLE
 from ff4workshop.model.own_pictures import own_picture
 from ff4workshop.project.session import Session
+from ff4workshop.services.picture_memory import drawn_from
 
 TILE = 8
 _GRAPHICS = tuple(f"monsterGraphics{i}" for i in range(1, 6))
 _PROPERTIES = "monsterGraphicsProperties"
+_BATTLES = "battleProperties"
+_LAYOUT, _NOBODY = 0x07, 0xFF
 _SOURCES = (
     *_GRAPHICS, _PROPERTIES, "monsterSize", "monsterPalette", "monsterBossProperties",
     "monsterBossMap", "characterGraphics", "characterPalette", OWN_TABLE,
@@ -99,6 +103,47 @@ class MonsterPictures:
             at += 1
         return (result + [None] * count)[:count]
 
+    # Pictures of others
+
+    @cached_property
+    def _lenders(self) -> dict[bytes, int]:
+        """The bosses that are drawn with the tiles of another monster, by their shape.
+
+        Only the first form of MomBomb is. It has the tiles of the Bomb of its battle.
+        """
+        original, found = self._session.original, {}
+        records, battles = original(_PROPERTIES), original(_BATTLES)
+        for battle in (battles[i] for i in range(len(battles))):
+            monsters = battle[1:4]
+            for kind, monster in enumerate(monsters):
+                if monster == _NOBODY or not records[monster][0] & _BOSS:
+                    continue
+                boss = original("monsterBossProperties")[records[monster][0] & _NUMBER]
+                other = drawn_from(battle[0] & _LAYOUT, kind, bool(boss[1] & 0x40))
+                if other is None or monsters[other] == _NOBODY:
+                    continue
+                if records[monsters[other]][2:] != records[monster][2:]:
+                    found[_shape(boss)] = monsters[other]
+        return found
+
+    def lender(self, monster: int) -> int | None:
+        """The other monster whose tiles a boss is drawn with. It has to be in the battle."""
+        kind = self._session.entries(_PROPERTIES)[monster][0]
+        if not kind & _BOSS:
+            return None
+        return self._lenders.get(
+            _shape(self._session.entries("monsterBossProperties")[kind & _NUMBER])
+        )
+
+    def source(self, monster: int) -> int:
+        """The monster whose tiles a monster is drawn with: nearly always itself."""
+        lender = self.lender(monster)
+        return monster if lender is None else lender
+
+    def same_tiles(self, monster: int, other: int) -> bool:
+        records = self._session.entries(_PROPERTIES)
+        return records[monster][2:] == records[other][2:]
+
     # Drawing
 
     def get(self, monster: int) -> Picture:
@@ -112,7 +157,10 @@ class MonsterPictures:
 
     def _draw(self, monster: int) -> Picture:
         entries, looks = self._session.entries, self.looks(monster)
-        _, palette, _, high = entries(_PROPERTIES)[monster]
+        palette, high = (
+            entries(_PROPERTIES)[monster][1],
+            entries(_PROPERTIES)[self.source(monster)][3],
+        )
         count = looks.columns * looks.rows
         if looks.character is not None:
             tiles = unpack_tiles(entries("characterGraphics")[looks.character], 4)
@@ -144,7 +192,8 @@ class MonsterPictures:
 
     def tiles(self, monster: int) -> bytes:
         """The pieces of a monster's picture, as they are stored."""
-        record, looks = self._session.entries(_PROPERTIES)[monster], self.looks(monster)
+        record = self._session.entries(_PROPERTIES)[self.source(monster)]
+        looks = self.looks(monster)
         size = looks.tiles * (3 if record[3] & _FEW_COLOURS else 4) * 8
         if (own := own_picture(record)) is not None:
             return self._session.entries(OWN_TABLE)[own][:size]
@@ -158,3 +207,8 @@ class MonsterPictures:
         table = self._session.table(_GRAPHICS[number])
         data = b"".join(self._session.entries(table.key).blocks)
         return bytes(table.offset % _BANK_SIZE) + data
+
+
+def _shape(boss: bytes) -> bytes:
+    """What stays the same when a boss gets other colours."""
+    return bytes((boss[1], boss[4]))
