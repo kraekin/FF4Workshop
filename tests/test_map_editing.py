@@ -109,7 +109,7 @@ def test_a_separate_copy_leaves_other_maps_alone(maps, editor):
 
 def test_free_slots_run_out_with_a_clear_message(maps, editor):
     made = 0
-    with pytest.raises(DataError, match="no unused layout number"):
+    with pytest.raises(DataError, match="no unused layout"):
         for number in range(256, maps.count):
             if maps.is_used(number) and len(editor.uses(number, 1)) > 1:
                 editor.separate(number, 1)

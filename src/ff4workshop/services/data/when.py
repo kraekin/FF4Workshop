@@ -16,7 +16,7 @@ HP, STATUS, HIT_BY, HIT, DAMAGE, VARIABLE, THERE, MONSTER, ALONE, ONLY_KIND, RAN
 )  # fmt: skip
 KINDS = (
     (HP, "Someone has little HP"),
-    (STATUS, "Someone is in a condition"),
+    (STATUS, "Someone has a status"),
     (HIT_BY, "The last attack was"),
     (HIT, "One of the last attacks was"),
     (DAMAGE, "It was hurt"),
@@ -52,8 +52,8 @@ _SAME = {
 _FEW = frozenset((_SELF, *range(_CHARACTERS + 1)))
 """Targets that are only one."""
 _GROUPS = (
-    ("Lasting ones", None),
-    ("Those of a battle", None),
+    ("Swoon, Stone, Toad and others", None),
+    ("Curse, Sleep, Charm and others", None),
     ("What someone is doing", ("Counting down", "Jumping", "Twin magic", "Charging up",
                                "Defending", "In an egg", "Stopped", "Magnetized")),
     ("Protection and others", ("Nearly dead", "Unknown", "One illusion", "Two illusions",
@@ -149,7 +149,7 @@ class When:
             names = tuple((i, name) for i, (name, _) in enumerate(_GROUPS))
             return [
                 *self._target(target, put, several=True),
-                choice("Kind of conditions", first, lambda new: change(
+                choice("Kind of status", first, lambda new: change(
                     Condition(bytes((kind, target, new, self._statuses[new][0][0])))), names),
                 Entry("One of these", FLAGS, lambda: second, lambda new: put(3, new),
                       self._statuses[first & 3]),
@@ -164,13 +164,13 @@ class When:
         if kind == THERE:
             return [
                 *self._target(target, put),
-                choice("What about it", min(first, 2), lambda new: put(2, new), _THERE,
+                choice("What to check", min(first, 2), lambda new: put(2, new), _THERE,
                        "Those who are fallen, hiding or jumping do not count"),
             ]  # fmt: skip
         if kind == MONSTER:
             return [
                 choice("Monster", second, lambda new: put(3, new), self._catalog.monsters()),
-                choice("What about it", first, lambda new: put(2, new), _LEFT),
+                choice("What to check", first, lambda new: put(2, new), _LEFT),
             ]
         if kind == BATTLE:
             return [self._battle(first << 8 | second, change)]

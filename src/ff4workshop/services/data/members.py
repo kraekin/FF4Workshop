@@ -105,8 +105,8 @@ class Members:
     def _start(self, forms: Forms, who: int) -> Section:
         if self.comes_back(who):
             first = self._catalog.member(_BEFORE[who])
-            note = f"Comes back with the level and values from before. {first} has them."
-            return Section("Starting values", (), note)
+            note = f"Returns with the level and stats from before. Change them at {first}."
+            return Section("Starting stats", (), note)
         index = self.properties(who)
 
         def number(name: str, key: str, **more) -> Entry:
@@ -125,7 +125,7 @@ class Members:
             Entry("Hands", CHOICE, lambda: self._hands(index),
                   lambda value: self._set_hands(forms, index, value), _HANDS),
         ]  # fmt: skip
-        return Section("Starting values", tuple(entries))
+        return Section("Starting stats", tuple(entries))
 
     def _full(self, forms: Forms, index: int, name: str, now: str, full: str, most: int) -> Entry:
         """Everyone joins with all of their HP and MP."""
@@ -173,7 +173,7 @@ class Members:
 
     def _gear(self, forms: Forms, who: int) -> Section:
         if who == _NO_NEW_GEAR:
-            return Section("Gear", (), "Comes back with the gear from before.")
+            return Section("Gear", (), "Returns with the gear from before.")
         catalog = self._catalog
         hand = catalog.items_in((ONE_HAND, TWO_HANDS, BOWS, ARROWS, SHIELDS), "Nothing")
         entries = []
@@ -246,7 +246,7 @@ class Members:
             return []
         same = [self._catalog.member(i) for i in range(MEMBERS)
                 if i != who and GROWTH[i] == GROWTH[who]]  # fmt: skip
-        note = "What each level brings, and how much experience the next one takes."
+        note = "What each level gives, and how much experience it takes."
         if same:
             note += f" Also counts for {', '.join(same)}."
         return [Section("Levels", (), note, "levels", self._levels(who))]

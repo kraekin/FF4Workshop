@@ -12,7 +12,7 @@ class WorldTilesetDialog(TileBuilder):
     ROW = 16
 
     def __init__(self, editor: MapEditor, apply: Apply, parent: QWidget) -> None:
-        names = [f"Set {number}" for number in range(COLOUR_SETS)]
+        names = [f"Colours {number}" for number in range(COLOUR_SETS)]
         super().__init__(editor, apply, "world_tileset", names, parent)
 
     @property

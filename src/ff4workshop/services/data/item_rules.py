@@ -13,13 +13,13 @@ from ff4workshop.project.session import Session
 
 TABLE = "itemRules"
 KINDS, KEPT, COMMANDS, MAGIC = range(4)
-GROUPS = ("Kinds of items", "Items to keep", "What commands need", "Menus and magic")
+GROUPS = ("Kinds of items", "Selling and throwing away", "Weapons for commands", "Menus and magic")
 GROUP_NOTES = (
-    "The game tells what an item is by its place in the list. Each kind goes from its first "
+    "The game knows what kind an item is by its place in the list. Each kind goes from its first "
     "item to the one before the next kind.",
-    "Story items that the party cannot lose.",
+    "Which items the party can lose, and what shops pay.",
     "Some commands can only be used with the right thing in hand.",
-    "Where the menus and spell lists draw a line.",
+    "Where the menus tell items and spells apart.",
 )
 FIRST_SHIELD, LAST_GEAR, NO_ARMOR = 0x61, 0xAF, 0x60
 """Fixed: the game has records for 176 pieces of gear, and number $60 stands for no armor."""
@@ -41,7 +41,7 @@ class Rule:
 
 
 RULES = (
-    Rule("two_handed", KINDS, "First weapon for both hands", 0x44,
+    Rule("two_handed", KINDS, "First two-handed weapon", 0x44,
          (0x0C02B, 0x0C03A, 0x1A30F, 0x1A31D, 0x1F316, 0x1F34C), (0x0C046, 0x0C076), 1, 0x5F,
          "Up to the first bow. Edward can also sing with any of these"),
     Rule("bows", KINDS, "First bow", 0x4D,
@@ -65,10 +65,10 @@ RULES = (
     Rule("no_trash", KEPT, "Not thrown away, from this item on", 0xEC, (0x0A27F, 0x0A3A0)),
     Rule("no_sale", KEPT, "Not sold, from this item on", 0xEE,
          (0x0C930, 0x0CF9D, 0x0D790, 0x0D7DC)),
-    Rule("one_gp", KEPT, "Sold for 1 GP, from this item", 0xD1, (0x0C984,)),
-    Rule("one_gp_end", KEPT, "Sold for half its price again, from this item", 0xD4, (0x0C980,)),
+    Rule("one_gp", KEPT, "Sold for 1 GP, from this item on", 0xD1, (0x0C984,)),
+    Rule("one_gp_end", KEPT, "Sold for half its price again, from this item on", 0xD4, (0x0C980,)),
     Rule("any_weapon", COMMANDS, "Needs a weapon", 0x05, (0x1A28F,), least=2, most=0x19),
-    Rule("two_hands", COMMANDS, "Needs a weapon for both hands", 0x08, (0x1A293, 0x1A2E8),
+    Rule("two_hands", COMMANDS, "Needs a two-handed weapon", 0x08, (0x1A293, 0x1A2E8),
          least=2, most=0x19),
     Rule("bow_arrows", COMMANDS, "Needs a bow and arrows", 0x0C, (0x1A297, 0x1A2EC),
          least=2, most=0x19),

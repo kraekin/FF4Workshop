@@ -59,7 +59,7 @@ class Levels:
     def set(self, level: int, growth: Growth) -> None:
         if not (0 <= growth.hp <= 255 and 0 <= growth.mp <= 31 and 0 <= growth.exp <= _MOST_EXP):
             raise DataError(
-                f"A level can bring 255 HP and 31 MP, and take {_MOST_EXP:,} experience at most"
+                f"A level can give 255 HP and 31 MP, and take {_MOST_EXP:,} experience at most"
             )
         exp = growth.exp
         mp = growth.mp | exp >> 16 << 5

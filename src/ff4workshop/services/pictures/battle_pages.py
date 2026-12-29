@@ -22,6 +22,7 @@ from ff4workshop.rom.space import OWN_PICTURE
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.monster_numbers import monster_numbers
 from ff4workshop.services.monster_pictures import MonsterPictures
+from ff4workshop.services.pictures.called_poses import called_poses
 from ff4workshop.services.pictures.pages import (
     IN_GAME,
     PIECES,
@@ -45,7 +46,6 @@ PORTRAITS, PARTY, MONSTERS, BOSSES, CALLED, BACKDROPS, EFFECTS = (
 _FIRST_CALLED = 0x4D
 _FIRST_BANK, _BANK = 0x48000, 0x8000
 _SUMMON_BANK = 0x0D0000
-_SUMMON_TILES = 128
 _ATTACK_ROWS, _ATTACK_WORDS = 32, 128
 _ALL_MAGIC = 255
 _HALF_PALETTES = 64
@@ -191,21 +191,17 @@ class BattlePages:
         table = self._session.table("monsterGraphics5")
         for i in range(len(_calls(self._session))):
             start = self._called_start(i)
-            order: list[int | None] = [None] * _SUMMON_TILES
-            piece = 0
-            for value in self._session.entries("summonGraphicsMap")[i]:
-                if value == 0xFF:
-                    break
-                if value < 0x80:
-                    order[value], piece = piece, piece + 1
             count = (table.end - start) // form.size
-            picture = arranged(start, order, count, form, 16, 8)
+            picture, poses = called_poses(self._session, i, start, count, form)
+            several = poses > 1
+            whole = View(IN_GAME if several else WHOLE, picture, several)
             palette = self._session.entries("summonPalettes")[i][0]
             result.append(
                 Page(
                     DataRef(SUMMON_PICTURE, i), self._catalog.spell(_FIRST_CALLED + i), CALLED,
-                    (View(WHOLE, picture), self._all_pieces(start, table.end, form, 8)),
+                    (whole, self._all_pieces(start, table.end, form, 8)),
                     tools.choices("monsterPalette", self._titles, 8, (palette,)), 8,
+                    by_parts=several, poses=poses,
                 )
             )  # fmt: skip
         return result
@@ -278,7 +274,7 @@ class BattlePages:
                 DataRef(WEAPON_PICTURE, 0), "Weapons and hits", EFFECTS,
                 (View("In blocks", in_blocks(start, count, form, row_size=8)),
                  View(PIECES, line_up(start, count, form, row_size=8))),
-                tools.choices("attackPalette", titles, 8, used), 8, len(used),
+                tools.choices("attackPalette", titles, 8, used), 8, len(used), sheet=True,
             )
         ]  # fmt: skip
         result += self._signs(titles)
@@ -287,7 +283,7 @@ class BattlePages:
             Page(
                 DataRef(ATTACK_PICTURE, _ALL_MAGIC), "All pieces of magic", EFFECTS,
                 (View(PIECES, line_up(tools.start("attackGraphics"), count, form, row_size=8)),),
-                tools.choices("attackPalette", titles, 8, used), 8, 0,
+                tools.choices("attackPalette", titles, 8, used), 8, 0, sheet=True,
             )
         )  # fmt: skip
         start, data = tools.start("attackGraphics"), self._session.entries("attackTilemap")[0]
@@ -302,6 +298,7 @@ class BattlePages:
                     DataRef(ATTACK_PICTURE, number), some_names(names) or f"Magic {number}",
                     EFFECTS, (View(WHOLE, picture),),
                     tools.choices("attackPalette", titles, 8, palettes), 8, len(palettes),
+                    sheet=True,
                 )
             )  # fmt: skip
         return result
@@ -309,7 +306,7 @@ class BattlePages:
     def _signs(self, titles: list[str]) -> list[Page]:
         tools, form = self._tools, Form.THREE_BITS
         found = [
-            ("Hand, numbers and conditions",
+            ("Hand, numbers and status signs",
              line_up(tools.start("miscBattleGfx"), tools.count("miscBattleGfx", form), form,
                      row_size=8), (_SIGNS, 3)),
             ("Shadows of flying monsters",
@@ -324,7 +321,7 @@ class BattlePages:
                 DataRef(SMALL_PICTURE, i), name, EFFECTS, (View(WHOLE, picture),),
                 tools.choices("attackPalette", titles, 8, own)
                 if own
-                else tools.choices("monsterPalette", self._titles, 8), 8, len(own),
+                else tools.choices("monsterPalette", self._titles, 8), 8, len(own), sheet=bool(own),
             )
             for i, (name, picture, own) in enumerate(found)
         ]  # fmt: skip

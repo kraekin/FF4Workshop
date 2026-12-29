@@ -9,6 +9,7 @@ from ff4workshop.model.data_refs import (
     BATTLER,
     MOVING_PICTURE,
     SPRITE_PICTURE,
+    SUMMON_PICTURE,
     TILE_PICTURE,
     VEHICLE_PICTURE,
     WEAPON_PICTURE,
@@ -122,6 +123,10 @@ def parts_of(page: Page, view: int) -> Parts | None:
             )
         poses = (_part(picture, *box) for box in boxes)
         return Parts("Poses", tuple(pose for pose in poses if _has_graphics(picture, pose)))
+    if kind == SUMMON_PICTURE and page.poses > 1:
+        width = picture.columns // page.poses
+        boxes = [(f"Pose {i + 1}", (i * width, 0, width, picture.rows)) for i in range(page.poses)]
+        return Parts("Poses", tuple(_part(picture, *box) for box in boxes))
     if kind == MOVING_PICTURE:
         return Parts("Pictures", tuple(_moving(picture)))
     return None

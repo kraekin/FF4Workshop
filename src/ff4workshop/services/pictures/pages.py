@@ -27,6 +27,10 @@ class Page:
     """How many of the colours the game uses for it."""
     by_parts: bool = False
     """It opens with its first pose, because loose pieces say too little."""
+    poses: int = 1
+    """How many poses of the same size are next to each other in the first view."""
+    sheet: bool = False
+    """Only a store of graphics. A preview would show the same sheet again."""
 
     @property
     def start(self) -> int:

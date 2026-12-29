@@ -126,7 +126,7 @@ class Instruments:
     def add(self, sample: Sample, name: str) -> int:
         """Add an instrument. The ROM needs to have 2 MB for it."""
         if not self.session.expanded:
-            raise DataError("New instruments need the ROM to be expanded to 2 MB")
+            raise DataError("New instruments need the expanded 2 MB ROM")
         used = self.numbers
         number = next((n for n in range(SAMPLE_COUNT + 1, LAST + 1) if n not in used), None)
         if number is None:
@@ -210,9 +210,9 @@ class Instruments:
             entries.append(
                 Entry("Repeats from", NUMBER, lambda: self.sample(number).loop // brr.BLOCK,
                       lambda block: change("loop", loop=block * brr.BLOCK), (), 0, blocks - 1,
-                      f" of {blocks}", "In blocks of 16 values")
+                      f" of {blocks}", "In blocks of 16 samples")
             )  # fmt: skip
-        note = f"{blocks * brr.VALUES:,} values, {len(now.data):,} bytes."
+        note = f"{blocks * brr.VALUES:,} samples, {len(now.data):,} bytes."
         return [Section("Instrument", tuple(entries), note)]
 
     # Listening

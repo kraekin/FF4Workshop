@@ -209,8 +209,8 @@ class StepText:
         bits = data[1] ^ 0xFF if data[0] == 0xE3 else data[1]
         names = ", ".join(status_names(self._maps, bits)) or "nothing"
         if data[0] == 0xE3:
-            return "Cure every condition" if bits == 0xFF else f"Cure {names}"
-        return f"{'Give' if data[0] == 0xE4 else 'Switch'} everyone the condition {names}"
+            return "Cure every status" if bits == 0xFF else f"Cure {names}"
+        return f"{'Give' if data[0] == 0xE4 else 'Switch'} everyone the status {names}"
 
     def _sound(self, number: int) -> str:
         return _sound_step(number, self.labels.own("soundNames", number))

@@ -28,7 +28,8 @@ from ff4workshop.services.text_uses import TextUses
 from ff4workshop.services.use import Use
 
 _MAPS, _EVENTS, _TEXTS, _MONSTERS, _RULES = TITLES = (
-    "On maps", "In events", "Started by dialogue", "Started by monsters", "The program plays it",
+    "On maps", "In events", "Started by dialogue", "Started by monsters",
+    "Worlds, battles and scenes",
 )  # fmt: skip
 ATTACKS, _IN_SONGS = "Attacks and spells", "In songs"
 _TEXT_TABLES = ("eventDialog1", "eventDialog2", "mapDialog")

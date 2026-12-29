@@ -672,6 +672,12 @@ Pieces are 8 by 8 pixels. 3bpp pieces have 24 bytes, 4bpp 32, 2bpp 16.
   `monsterGraphics1` begins with small, toad, pig and egg.
 - **Called monsters:** pointers at `0x687F0` (bank `$0D`), rows of `monsterPalette` at `0x6FE4C`.
   `summonGraphicsMap` lists places on a grid 16 wide. `$80` and up is blank, `$FF` ends it.
+  That grid is only how the pieces lie in memory. `summonPoses` (`0x9FA9D`, 17 of 4) says which poses take
+  turns, and `summonFrame` lists the blocks of 2 by 2 pieces of a pose, row by row: first piece on the grid,
+  `$FF` empty, `$FE n` n empty ones. `summonPlaces` (`0x9FA59`, 17 of 4) is x, y, width and height in blocks.
+  Every block is mirrored. Poses 15 (Mist) and 23 (Leviatan) are listed but never shown, and 15 is no picture.
+  The colours go to the place of the fifth party member's, so the game hides the party first (`$C4`).
+  (DrawSummon. Every pose and its colours compared with the game's sprites, `tests/test_called_game.py`)
 - **Magic:** `attackGraphics` is 3bpp. `attackTilemap` has 128 words for each picture, from picture
   times 32: `$4000` mirrored, `$8000` upside down. `attackGraphicsProperties` has 192 records of 4:
   colours, picture, script, effect. `attackPalette` has 64 rows of 8.

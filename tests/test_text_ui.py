@@ -105,7 +105,7 @@ def test_a_mistake_is_kept_until_it_is_right(window, texts, answers, monkeypatch
     texts.list.select(TextRef("mapDialog", 0, 1))
     texts.list.select(FIRST)
     assert texts.pane.field.toPlainText() == "Hello {Ceci}!"
-    wanted.append("Go on editing")
+    wanted.append("Keep editing")
     texts.close()
     assert texts.isVisible() and "Town of Baron, line 1" in said[0]
     texts.pane.restore.click()

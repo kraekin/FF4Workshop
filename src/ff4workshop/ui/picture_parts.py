@@ -136,7 +136,8 @@ class PictureParts(QObject):
     @property
     def has_preview(self) -> bool:
         """Tiles say little alone. How they look in the game is a view of its own."""
-        return bool(self._window.page.views) and self._window.ref.kind not in _TILES
+        page = self._window.page
+        return bool(page.views) and not page.sheet and page.ref.kind not in _TILES
 
     @property
     def _view_name(self) -> str:

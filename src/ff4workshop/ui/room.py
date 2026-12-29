@@ -35,12 +35,14 @@ class RoomButton(QToolButton):
 
     def __init__(self) -> None:
         super().__init__(autoRaise=True)
-        self.setToolTip("Room in the ROM")
+        self.setToolTip("ROM size and free space")
 
     def show_room(self, session: Session, maps: PoolUse) -> None:
         full = next((use for use in space_report(session) if use.free < 0), None)
         self.setText(
-            f"{full.name}: {left_over(full)}" if full else f"Room for maps: {maps.free:,} bytes"
+            f"{full.name}: {left_over(full)}"
+            if full
+            else f"Free space for maps: {maps.free:,} bytes"
         )
         warning = QStyle.StandardPixmap.SP_MessageBoxWarning
         self.setIcon(self.style().standardIcon(warning) if full else QIcon())
@@ -49,13 +51,13 @@ class RoomButton(QToolButton):
             styles.ToolButtonTextBesideIcon if full else styles.ToolButtonTextOnly
         )
         size = "2 MB" if session.expanded else "1 MB"
-        self.setToolTip(f"The ROM is {size}. Click to see the room in every part.")
+        self.setToolTip(f"The ROM is {size}. Click to see the free space in every part.")
 
 
 class RoomDialog(QDialog):
     def __init__(self, parent: QWidget, session: Session) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Room in the ROM")
+        self.setWindowTitle("ROM size and free space")
         self._session = session
         layout = QVBoxLayout(self)
         set_margins(layout, XL, L)
@@ -63,7 +65,9 @@ class RoomDialog(QDialog):
         self.original = QRadioButton("&Original size, 1 MB")
         self.expanded = QRadioButton("&Expanded, 2 MB")
         self._why = mark(QLabel(), role="hint")
-        more = QLabel("Every part that is nearly full gets its own space. The game plays the same.")
+        more = QLabel(
+            "Gives much more space to every part that is nearly full. The game plays the same."
+        )
         sizes = QVBoxLayout()
         set_margins(sizes, 0, S)
         group = QButtonGroup(self)
@@ -95,9 +99,9 @@ class RoomDialog(QDialog):
         may_shrink = fits(self._session, expanded=False)
         self.original.setEnabled(may_shrink or not expanded)
         self._why.setText(
-            "The size of the cartridge. It has almost no room for more."
+            "The size of the original cartridge. It has almost no free space."
             if may_shrink
-            else "Not enough for what is in this project."
+            else "Not enough for the changes in this project."
         )
         meters = QWidget()
         grid = QGridLayout(meters)
@@ -137,7 +141,7 @@ def make_room(parent: QWidget, session: Session) -> bool:
     box.setText("This project no longer fits in the original ROM size.")
     parts = "\n".join(f"{use.name}: {left_over(use)}" for use in full)
     box.setInformativeText(
-        f"{parts}\n\nExpanding the ROM to 2 MB makes room. The game plays the same."
+        f"{parts}\n\nExpanding the ROM to 2 MB makes enough space. The game plays the same."
     )
     expand = box.addButton("Expand the ROM", QMessageBox.ButtonRole.AcceptRole)
     box.addButton(QMessageBox.StandardButton.Cancel)

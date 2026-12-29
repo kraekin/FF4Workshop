@@ -49,7 +49,7 @@ class ScriptPlace(QObject):
         view.bottom.add_events(self._panel)
         view.drawer.own_window.setText("Pop out")
         view.drawer.own_window.setToolTip(
-            "Show the steps in a window of their own, for long scripts"
+            "Show the steps in a window of their own, for long events"
         )
         if self._height:
             total = sum(view.middle.sizes()) or view.middle.height()

@@ -51,9 +51,9 @@ KINDS = (
     Kind(codes.NOISE, "Noise", SPECIAL, b"", "Play noise, such as wind, in place of notes"),
     Kind(codes.NOISE_OFF, "Noise off", SPECIAL),
     Kind(codes.NOISE_PITCH, "Pitch of the noise", SPECIAL, bytes((20,)), "For all channels"),
-    Kind(codes.BEND, "Bend by the channel before", SPECIAL, b"",
-         "The channel before this one changes its pitch, for metallic sounds"),
-    Kind(codes.BEND_OFF, "Bend by the channel before off", SPECIAL),
+    Kind(codes.BEND, "Bend by the previous channel", SPECIAL, b"",
+         "The previous channel changes the pitch of this one, for metallic sounds"),
+    Kind(codes.BEND_OFF, "Bend by the previous channel off", SPECIAL),
 )  # fmt: skip
 _BY_CODE = {kind.code: kind for kind in KINDS}
 _ONLY_SONGS = {codes.TEMPO, codes.ECHO_VOLUME}

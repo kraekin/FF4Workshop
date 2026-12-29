@@ -103,7 +103,7 @@ class Steps:
             return f"Flash the background {_LIGHTS[step.a]}, {_named(_FLASHES, step.b)}"
         if step.kind == SWAP:
             speed = _SWAP_SPEEDS[step.b]
-            every = "every screen" if speed == 1 else f"every {speed} screens"
+            every = "every frame" if speed == 1 else f"every {speed} frames"
             return f"Swap between {self._pair(step.a)}, {every}"
         if step.kind == PAINT:
             name = self._palette(_TARGET_COLOURS + step.a)
@@ -131,7 +131,7 @@ class Steps:
             return [self._choice(at, "Colour", "a", lights), self._choice(at, "How", "b", how)]
         if step.kind == SWAP:
             pairs = [(i, self._pair(i).capitalize()) for i in range(1, 16)]
-            speeds = [(i, f"Every {n} screens" if n > 1 else "Every screen")
+            speeds = [(i, f"Every {n} frames" if n > 1 else "Every frame")
                       for i, n in enumerate(_SWAP_SPEEDS)]  # fmt: skip
             return [self._choice(at, "Between", "a", pairs), self._choice(at, "How fast", "b",
                                                                          speeds)]  # fmt: skip

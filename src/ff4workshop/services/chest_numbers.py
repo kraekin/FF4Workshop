@@ -42,14 +42,14 @@ class ChestNumbers:
             count = self._count(number, original=False)
             if place == len(numbers) - 1:
                 if count:
-                    raise DataError("The last map number of each side cannot have chests")
+                    raise DataError("This map cannot have chests")
                 break
             reserved = (was[numbers[place + 1]][_AT] - was[number][_AT]) % HALF
             if self._count(number, original=True) <= count <= reserved:
                 count = reserved
             following += count
             if following > HALF:
-                raise DataError("The game can only remember 256 chests on this side")
+                raise DataError("The game can only remember 256 chests in this part of the game")
 
     def changed(self) -> list[int]:
         """The maps whose chests have other numbers than in the original game."""

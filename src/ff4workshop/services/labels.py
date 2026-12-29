@@ -49,7 +49,7 @@ class Labels:
             return own
         if self.has("initEventSwitch", index):
             return self.of("initEventSwitch", index)
-        return f"Event switch {index}"
+        return f"Switch {index}"
 
     def event(self, index: int) -> str:
         if index == 0:

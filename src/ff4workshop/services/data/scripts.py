@@ -368,7 +368,7 @@ class MonsterScripts:
     def _check_room(self) -> None:
         for table in (SCRIPTS, *ACTIONS.values()):
             if (more := -room_for(self._session, table).free) > 0:
-                bigger = "" if self._session.expanded else ". The 2 MB ROM has more"
+                bigger = "" if self._session.expanded else ". The expanded 2 MB ROM has more"
                 raise DataError(f"This needs {more} bytes more than there is room for{bigger}")
 
 

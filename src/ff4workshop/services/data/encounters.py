@@ -91,7 +91,7 @@ class Encounters:
             note = "No map uses this list."
         return [Section("Random battles", tuple(entries), note)]
 
-    # Battles that run by themselves
+    # Automatic battles
 
     def special(self, ref: DataRef) -> int:
         """The battle of a special rule."""
@@ -188,8 +188,8 @@ class Encounters:
                 self._session.set_entry(_SCRIPTS, index, data)
                 if (more := -room_for(self._session, _SCRIPTS).free) > 0:
                     raise DataError(
-                        f"All these scripts together are {more} bytes too long. A step has two. "
-                        "Take one away from another of these battles first"
+                        f"All automatic battles together are {more} bytes too long. A step has "
+                        "two. Take one away from another of these battles first"
                     )
 
         for place in range(min(len(steps) + 1, _MOST_STEPS)):

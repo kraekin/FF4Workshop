@@ -80,7 +80,7 @@ KINDS = (
     TextKind("character", "Characters", ("characterNames",), 6,
              "The names in a new game. Saved games keep theirs."),
     TextKind("class", "Classes", ("className",), 7),
-    TextKind("status", "Conditions", ("statusName",), 8),
+    TextKind("status", "Status effects", ("statusName",), 8),
     TextKind("menu", "Menu labels", ("magicKinds", "menuLabels"), 22,
              "The words in the menus. Each has a fixed place, so none can get longer."),
     TextKind("prophecy", "The prophecy", ("prophecyText",), 23,

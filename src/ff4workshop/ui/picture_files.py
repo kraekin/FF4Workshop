@@ -43,7 +43,7 @@ def write_png(path: Path, drawing: Drawing, values: Sequence[int]) -> None:
 def read_image(path: Path) -> Image:
     loaded = QImage(str(path))
     if loaded.isNull():
-        raise WorkshopError(f"{path.name} is not an image this program can read")
+        raise WorkshopError(f"{path.name} is not an image that FF4Workshop can read")
     return to_image(loaded)
 
 

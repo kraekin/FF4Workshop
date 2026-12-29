@@ -142,7 +142,7 @@ _ADDED = (
           layout={"type": "data"}),
     Table("moreSampleSettings", "Settings Of More Instruments", "array", None, 0, 41,
           blank=bytes(5), layout={"type": "data"}),
-    Table("fixedSongs", "Music In The Program", "array", None, 0, 16, blank=b"",
+    Table("fixedSongs", "Where Music Plays", "array", None, 0, 16, blank=b"",
           layout={"type": "data"}),
     Table("songNames", "Your names of songs", "array", None, 0, 70, blank=b"", layout=_NAME),
     Table("soundNames", "Your names of sounds", "array", None, 0, 128, blank=b"", layout=_NAME),

@@ -82,7 +82,7 @@ def describe_map(maps: Maps, game_map: GameMap) -> Details:
         ("In-game title", (game_map.title or "None") + hidden),
         ("Music", labels.song(game_map.song)),
         ("Tileset", tileset_name(maps, game_map.graphics)),
-        ("Palette", labels.of("mapPalettes", game_map.palette)),
+        ("Colours", labels.of("mapPalettes", game_map.palette)),
         ("Layer 2", _layer2(game_map)),
         ("Warp spell", "Works" if game_map.can_warp else "Blocked"),
         ("Exit spell", "Works" if game_map.can_exit else "Blocked"),

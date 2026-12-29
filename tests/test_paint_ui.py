@@ -295,7 +295,7 @@ def test_the_room_left_is_shown(window):
     free = space_report(window.session)[0].free
     assert free < 0 and window.space.text() == f"Map layouts: {-free:,} bytes too many"
     window.undo.trigger()
-    assert "Room for maps" in window.space.text()
+    assert "Free space for maps" in window.space.text()
 
 
 def test_undo_opens_the_changed_map(window):

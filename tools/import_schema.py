@@ -93,6 +93,9 @@ ADDED = {
     # SummonGfxPtrs, SummonPalTbl and AltBattleBGPalTbl.
     "summonGraphicsAddress": ("Addresses Of Called Monsters' Graphics", 0x687F0, 2, 17, None),
     "summonPalettes": ("Palettes Of Called Monsters", 0x6FE4C, 1, 17, None),
+    # SummonSpritePosTbl and the list after it: place and size, and which poses each one has.
+    "summonPlaces": ("Places Of Called Monsters", 0x9FA59, 4, 17, None),
+    "summonPoses": ("Poses Of Called Monsters", 0x9FA9D, 4, 17, None),
     # PalSwapTbl.
     "animationColourPairs": ("Pairs Of Palettes For Animations", 0xB7FC6, 2, 16, None),
     "battleBackgroundOtherPalettes": ("Other Palettes Of Battle Backgrounds", 0x1F7BC, 1, 17, None),

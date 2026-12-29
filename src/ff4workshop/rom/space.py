@@ -50,7 +50,7 @@ def _original(name: str, tables: tuple[str, ...], end: int) -> Pool:
 _STAY = (
     _original("Item descriptions", ("itemDescription",), 0x7B000),
     _original("Battle messages", ("battleMessage",), 0x7B400),
-    _original("Names of conditions", ("statusName",), 0x7B500),
+    _original("Status names", ("statusName",), 0x7B500),
     # Code follows at once, so it can only get shorter.
     _original("The prophecy", ("prophecyText",), 0x9EB04),
     _original("The credits", ("creditsText",), 0x9F900),
@@ -58,7 +58,7 @@ _STAY = (
     _original("Spells learned at a level", ("spellListLearned",), 0x7C8C0),
     _original("Spells known from the start", ("spellListInitial",), 0x7CA00),
     # The end of a script is where the next one begins, so there is nothing after the last.
-    _original("Battles that run by themselves", ("autoBattleScript",), 0x9FE67),
+    _original("Automatic battles", ("autoBattleScript",), 0x9FE67),
 )
 """These are not full, or need more than a new address. They never move."""
 
@@ -199,9 +199,9 @@ EXPANDED_POOLS = (
     _within(
         "Monsters", 0x3E, 0x8200, 0xA000, _part("monsterProperties", 0x3E, 0x8000, 0x8000, 255)
     ),
-    _within("Names of monsters", 0x3E, 0xA000, 0xA7F8, Part("monsterName")),
-    _within("GP of monsters", 0x3E, 0xA800, 0xA9FE, Part("monsterGP")),
-    _within("Experience for monsters", 0x3E, 0xAA00, 0xABFE, Part("monsterExperience")),
+    _within("Monster names", 0x3E, 0xA000, 0xA7F8, Part("monsterName")),
+    _within("GP from monsters", 0x3E, 0xA800, 0xA9FE, Part("monsterGP")),
+    _within("Experience from monsters", 0x3E, 0xAA00, 0xABFE, Part("monsterExperience")),
     _within("What monsters leave", 0x3E, 0xAC00, 0xAE00, Part("monsterItems")),
     _within("Speed of monsters", 0x3E, 0xAE00, 0xAF00, Part("monsterAgility")),
     # In one bank, although the code could have two. The number of a script times 2 has to fit

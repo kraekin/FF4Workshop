@@ -10,11 +10,15 @@ from test_picture_ui import IMP, LEFT, click, drag, shown
 
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import (
+    ATTACK_PICTURE,
     BACKDROP,
     BATTLER,
     MOVING_PICTURE,
+    SMALL_PICTURE,
     SPRITE_PICTURE,
+    SUMMON_PICTURE,
     TILE_PICTURE,
+    WEAPON_PICTURE,
     WORLD_PICTURE,
     DataRef,
 )
@@ -567,6 +571,18 @@ def test_the_list_has_pictures(pictures):
     assert not shown_.item(0).icon().isNull() and shown_.item(shown_.count() - 1).icon().isNull()
 
 
+def test_the_pictures_come_as_fast_at_the_end_of_the_list(pictures):
+    """The place of the scroll bar was once taken for a time to wait before each picture."""
+    pictures.pictures.show_group("Monsters")
+    shown_ = pictures.pictures.list
+    shown_.verticalScrollBar().setValue(shown_.verticalScrollBar().maximum())
+    assert shown_.verticalScrollBar().value() > 100
+    assert pictures.pictures._later.interval() == 0
+    last = shown_.item(shown_.count() - 1)
+    QTest.qWait(700)
+    assert not last.icon().isNull()
+
+
 # Colours
 
 
@@ -770,3 +786,26 @@ def test_space_in_the_canvas_is_not_a_click(pictures):
     press = QKeyEvent(QEvent.Type.KeyPress, KEYS.Key_Space, Qt.KeyboardModifier.NoModifier, " ")
     QApplication.sendEvent(pictures.canvas, press)
     assert pixels(pictures) == before
+
+
+def test_sheets_have_no_preview_of_themselves(pictures):
+    sheets = [(WEAPON_PICTURE, 0), (ATTACK_PICTURE, 0), (ATTACK_PICTURE, 255), (SMALL_PICTURE, 0)]
+    for ref in sheets:
+        pictures.show_one(DataRef(*ref))
+        assert pictures.preview.isHidden()
+    for ref in ((SUMMON_PICTURE, 0), (SMALL_PICTURE, 3), (BATTLER, 0)):
+        pictures.show_one(DataRef(*ref))
+        assert not pictures.preview.isHidden()
+
+
+def test_a_called_monster_opens_with_its_first_pose(pictures):
+    odin = DataRef(SUMMON_PICTURE, 11)
+    pictures.show_one(odin)
+    assert pictures.part.name == "Pose 1" and len(pictures.parts.all.parts) == 3
+    pictures.colouring.pick(3)
+    before = pixels(pictures)
+    click(pictures.canvas, (30, 70))
+    assert pixels(pictures) != before and pictures.canvas.drawing.colour_at(30, 70) == 3
+    pictures.choose_part(1)
+    # The horse is in all three poses.
+    assert pictures.canvas.drawing.colour_at(30, 70) == 3

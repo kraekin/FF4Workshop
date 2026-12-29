@@ -100,7 +100,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         for mode, name, tip in (
             (TILES, "Tiles", "Paint the map, and change its properties"),
             (OBJECTS, "Objects", "Chests, doors, events and characters"),
-            (EVENTS, "Events", "The scripts used on this map"),
+            (EVENTS, "Events", "The events used on this map"),
         ):
             action = self._action(
                 name,

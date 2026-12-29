@@ -128,7 +128,7 @@ def test_testing_offers_to_expand(window, press):
     press("Expand")
     assert window.tester.on_tile(OWN, 16, 21) and len(window.roms) == 1
     assert len(said) == 2 and window.session.expanded
-    assert "Room for maps" in window.space.text()
+    assert "Free space for maps" in window.space.text()
 
 
 def test_no_question_when_it_fits(window, monkeypatch):

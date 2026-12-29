@@ -299,7 +299,7 @@ def test_uses(editor):
     editor.name_switch(200, "  Found   the cat ")
     assert editor.events.labels.switch(200) == "Found the cat"
     editor.name_switch(200, "")
-    assert editor.events.labels.switch(200) == "Event switch 200"
+    assert editor.events.labels.switch(200) == "Switch 200"
 
 
 def test_names_are_saved_with_the_project(editor, tmp_path):

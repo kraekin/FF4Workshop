@@ -209,7 +209,7 @@ class DataWindow(QDialog):
         problem = self._books.why_not_restore(ref) if ref else "Nothing is chosen"
         self.restore.setEnabled(not problem)
         self.restore.setToolTip(
-            problem or "Give everything on this page the value of the original game"
+            problem or "Bring back the original values of everything on this page"
         )
         if not self._books.can_add(self._kind.kinds):
             return
@@ -217,7 +217,7 @@ class DataWindow(QDialog):
         self.add.setEnabled(not problem)
         self.add.setToolTip(
             problem
-            or "Add a monster that begins as a copy of the chosen one. It needs the 2 MB ROM"
+            or "Add a copy of the chosen monster, to change it. It needs the expanded 2 MB ROM"
         )
         problem = self._books.why_not_remove(ref) if ref else "Nothing is chosen"
         self.remove.setEnabled(not problem)

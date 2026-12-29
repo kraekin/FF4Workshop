@@ -22,10 +22,10 @@ _SOURCES = (
     "monsterProperties", "monsterOwnGraphics", "monsterName", "monsterGraphicsProperties",
     "monsterBossProperties", "attackNames",
     "monsterBossMap", "monsterSize", "spellNames", "itemNames", "summonGraphicsMap",
-    "summonPalettes", "battleBackgroundProperties", "battleBackgroundLayoutUpper",
-    "battleBackgroundLayoutLower", "battleBackgroundOtherPalettes", "attackGraphicsProperties",
-    "attackTilemap", "weaponAnimationProperties", "splashTilemap", "prologueTilemap1",
-    "prologueTilemap2",
+    "summonPalettes", "summonFrame", "summonPlaces", "summonPoses", "battleBackgroundProperties",
+    "battleBackgroundLayoutUpper", "battleBackgroundLayoutLower", "battleBackgroundOtherPalettes",
+    "attackGraphicsProperties", "attackTilemap", "weaponAnimationProperties", "splashTilemap",
+    "prologueTilemap1", "prologueTilemap2",
 )  # fmt: skip
 """What says how pieces are put together. The pages are made again when any of it changes."""
 _GRAIN = 8

@@ -22,7 +22,7 @@ from ff4workshop.ui.fields import ElidedLabel, finish_typing
 from ff4workshop.ui.kit import COLORS, M, S, mark, set_margins
 
 _STEP = Qt.ItemDataRole.UserRole
-_HINT = "Choose a script on the right"
+_HINT = "Choose an event on the right"
 _NOTHING_HERE = "Nothing happens here."
 
 
@@ -71,7 +71,7 @@ class ScriptDrawer(QWidget):
         self.beside.clicked.connect(lambda: self._test(False))
         self.run.clicked.connect(lambda: self._test(True))
         self.own_window = QPushButton("Pop out")
-        self.own_window.setToolTip("Show the steps in a window of their own, for long scripts")
+        self.own_window.setToolTip("Show the steps in a window of their own, for long events")
         self.own_window.clicked.connect(self.window_wanted)
         self.add = QPushButton("Add step")
         self.add.setMenu(self._kinds_menu(self.add))
@@ -214,7 +214,7 @@ class ScriptDrawer(QWidget):
         some = tools.current is not None
         steps = bool(tools.real_spots) and tools.steps is not None
         broken = some and bool(tools.event) and tools.steps is None
-        first = "Choose a script first" if not tools.script else _NOTHING_HERE
+        first = "Choose an event first" if not tools.script else _NOTHING_HERE
         for button, tip in (
             (self.beside, "Test with the switches set for this event, standing next to it"),
             (self.run, "Test with this event running as soon as the map appears"),
@@ -232,7 +232,7 @@ class ScriptDrawer(QWidget):
         self.delete.setEnabled(may_delete)
         self.delete.setToolTip(
             "Delete (Del)" if may_delete
-            else "The last case always stays. It can run nothing" if some
+            else "The last case always stays, but it can do nothing" if some
             else first
         )  # fmt: skip
         for button, by in ((self.up, -1), (self.down, 1)):

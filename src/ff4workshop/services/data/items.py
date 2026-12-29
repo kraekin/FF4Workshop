@@ -51,16 +51,16 @@ _MENU_USES = {
     range(0xD1, 0xD3): "In the menu: gives back MP, 48 times the power below.",
     range(0xD3, 0xD4): "In the menu: gives back all HP and MP.",
     range(0xD4, 0xD5): "In the menu: brings a character back to life.",
-    range(0xD5, 0xDD): "In the menu: cures one condition.",
-    range(0xDD, 0xDE): "In the menu: cures all conditions.",
+    range(0xD5, 0xDD): "In the menu: cures one status.",
+    range(0xDD, 0xDE): "In the menu: cures every status.",
     range(0xDE, 0xDF): "In the menu: calls monsters.",
-    range(0xDF, 0xE0): "In the menu: raises the most HP by 100.",
-    range(0xE0, 0xE1): "In the menu: raises the most HP by 50.",
-    range(0xE1, 0xE2): "In the menu: raises the most MP by 10.",
+    range(0xDF, 0xE0): "In the menu: raises maximum HP by 100.",
+    range(0xE0, 0xE1): "In the menu: raises maximum HP by 50.",
+    range(0xE1, 0xE2): "In the menu: raises maximum MP by 10.",
     range(0xE2, 0xE4): "In the menu: rests on a save point or a world map.",
     range(0xE4, 0xE5): "In the menu: shows a picture that the US game left out.",
     range(0xE5, 0xE6): "In the menu: leaves a cave.",
-    range(0xE6, 0xE7): "In the menu: does what an unused item of the original did.",
+    range(0xE6, 0xE7): "In the menu: does what an unused item of the original game did.",
 }
 FIRST_DESCRIBED, LAST_DESCRIBED = 0xCE, 0xF8
 
@@ -171,7 +171,7 @@ class Items:
         shown = index < self._catalog.rules["no_description"]
         tip = "Shown in the menu. Change the words in the window for dialogue and text"
         if not shown:
-            tip = "The game does not show it, because of a rule on the page for rules"
+            tip = "The game does not show it. The item rules, at the end of this list, decide that"
         return forms.choice("Description", table, place, "value", choices, tip=tip)
 
     # Gear
@@ -193,7 +193,7 @@ class Items:
             lambda: self._session.entries(_GEAR)[index][_HAND_BYTE] & _HAND,
             lambda value: self._set_hand(forms, index, value),
             ((0, "A weapon"), (_BOW, "A bow"), (_ARROW, "Arrows")),
-            tip="Must fit the kind of the item, which the page for rules decides",
+            tip="Must match the kind of item. The item rules, at the end of this list, decide that",
         )
         fight += [
             stands,

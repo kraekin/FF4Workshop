@@ -4,13 +4,11 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from ff4workshop.model.data_refs import (
-    ATTACK_PICTURE,
     BATTLER,
     MONSTER_PICTURE,
     MOVING_PICTURE,
     SPRITE_PICTURE,
     SUMMON_PICTURE,
-    WEAPON_PICTURE,
 )
 from ff4workshop.model.maps import Facing
 from ff4workshop.model.pictures import FLIP_X, SIDE, Cell, Picture
@@ -32,7 +30,7 @@ _ACROSS = 3
 _ONE_WAY = ((16,), (16, 17), (16, 17, 18, 19), (16, 20))
 """The entries of npcFrames for characters that have only one direction."""
 _FOUR_STEPS, _TWO_STEPS = 0x30, 0x46
-_BATTLE = (MONSTER_PICTURE, SUMMON_PICTURE, BATTLER, WEAPON_PICTURE, ATTACK_PICTURE)
+_BATTLE = (MONSTER_PICTURE, SUMMON_PICTURE, BATTLER)
 _FIGHTS = (
     ("Running", ("Standing", "Running")),
     ("Attack with the right arm", ("Right arm up", "Right arm up", "Running", "Running")),

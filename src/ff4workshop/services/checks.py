@@ -134,7 +134,10 @@ def about_way_out(maps: Maps, number: int, door: Door) -> str:
     room = f"The way out of {maps.name(door.to_map)} leads to {place[1]}, {place[2]}"
     if maps.session.expanded:
         return f"{room}, but whoever comes in here comes out here again."
-    return f"{room}, not back here. The 2 MB ROM solves this. See File > Room in the ROM"
+    return (
+        f"{room}, not back here. The expanded 2 MB ROM solves this. See File > ROM size and "
+        "free space"
+    )
 
 
 def _wrong_door(maps: Maps, door: Door) -> str | None:

@@ -360,7 +360,7 @@ def test_the_hint_about_the_last_picture(window):  # noqa: F811
         pictures = [i for i, step in enumerate(animation.steps) if step.kind == SHOW]
         if pictures:
             animations.steps.list.setCurrentRow(pictures[-1])
-            hint = "takes the last picture away" in animations.blocks.hint.text()
+            hint = "last picture is never seen" in animations.blocks.hint.text()
             hints.setdefault((SPEEDS[animation.speed], animation.repeat), set()).add(hint)
     assert hints.pop((1, 1)) == {True}
     assert len(hints) > 3 and set().union(*hints.values()) == {False}

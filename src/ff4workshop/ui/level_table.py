@@ -11,9 +11,9 @@ from ff4workshop.ui.kit import set_margins, tidy_table
 _EXP, _HP, _MP, _POINTS, _FIRST = range(5)
 _HEADERS = ("Exp.", "HP", "MP", "Points", *ABILITIES)
 _TIPS = (
-    "Experience that it takes to get from the level before to this one",
-    "HP that the level brings. The game adds up to an eighth by chance",
-    "MP that the level brings. The game adds up to an eighth by chance",
+    "Experience needed to get here from the level before",
+    "HP gained at this level. The game adds up to an eighth at random",
+    "MP gained at this level. The game adds up to an eighth at random",
     "Points for each ability with a mark: 0 to 6, or -1",
     *(f"Whether {name.lower()} gets the points" for name in ABILITIES),
 )
@@ -58,7 +58,7 @@ class LevelModel(QAbstractTableModel):
             return _HEADERS[section] if role == Role.DisplayRole else None
         if self._is_chance(section):
             if role == Role.ToolTipRole:
-                return "From level 70 on, one of these eight happens by chance"
+                return "From level 70 on, one of these eight happens at random"
             number = section - len(self._rows) + CHANCES + 1
             return f"Over 70, {number}" if role == Role.DisplayRole else None
         return f"Level {self.levels.first + section + 1}" if role == Role.DisplayRole else None

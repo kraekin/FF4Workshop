@@ -14,7 +14,7 @@ WORLDS, BATTLES, OTHERS = range(3)
 PAGES = ("World maps and vehicles", "Battles", "Title screen and scenes")
 _WORLD_SONGS, _VEHICLE_SONGS, _BATTLE_SONGS = "worldSongs", "vehicleSongs", "battleSongs"
 _WORLD_NAMES = ("The overworld", "The underworld", "The moon")
-_BATTLE_NAMES = ("The usual battle", "Boss battles", "The four fiends")
+_BATTLE_NAMES = ("Normal battles", "Boss battles", "The four fiends")
 _VEHICLES = [vehicle for vehicle in Vehicle if vehicle is not Vehicle.FOOT]
 """On foot, the music of the world plays."""
 
@@ -55,9 +55,9 @@ class Places:
             worlds = len(_WORLD_NAMES)
             return [Section("Worlds", entries[:worlds]), Section("Vehicles", entries[worlds:])]
         if page == BATTLES:
-            note = "Each battle says which of these it has. Its page in the battle window shows it."
+            note = "Each battle uses one of these. Its page in the Battles window says which."
             return [Section("Battles", entries, note)]
-        return [Section("Music in the program", entries)]
+        return [Section("Title screen and scenes", entries)]
 
     def _entry(self, page: int, table: str, index: int, name: str, tip: str) -> Entry:
         session = self._session

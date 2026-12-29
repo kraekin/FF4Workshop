@@ -25,7 +25,7 @@ from ff4workshop.ui.text_preview import TextPreview
 
 _USE = Qt.ItemDataRole.UserRole
 _NOWHERE = "Nothing in the game's data uses this text."
-_IN_BATTLE = "Battle messages come from the program, so their use is not known."
+_IN_BATTLE = "The game shows battle messages by itself, so it is not known where they are used."
 _ROW_HEIGHT, _FIELD_HEIGHT = 46, 110
 _NO_LIMIT = 16777215
 _SCROLL_ROWS = 10

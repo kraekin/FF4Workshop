@@ -206,5 +206,5 @@ class FormationView(QWidget):
         if one.fixed:
             text = f"{self.field.formation.name(one.monster)} always has this place."
         elif one.kind in self.field.formation.hidden:
-            text += ". It comes later"
+            text += ". It appears later"
         self.hint.setText(text)

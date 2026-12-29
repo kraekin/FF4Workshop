@@ -11,7 +11,7 @@ _PIECE, _COLOURS, _FRONT, _FLIP_X, _FLIP_Y = 0x3FF, 0x1C00, 0x2000, 0x4000, 0x80
 
 class TilesetDialog(TileBuilder):
     def __init__(self, editor: MapEditor, apply: Apply, parent: QWidget) -> None:
-        names = ["Text windows", *(f"Set {row}" for row in range(1, 8))]
+        names = ["Text windows", *(f"Colours {row}" for row in range(1, 8))]
         super().__init__(editor, apply, "tileset", names, parent)
 
     def _more(self) -> tuple[QWidget, ...]:

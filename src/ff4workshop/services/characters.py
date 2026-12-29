@@ -137,7 +137,7 @@ class Characters:
         free = self.free(high)
         if not free:
             raise DataError(
-                "Every character number on this side of the game is in use. Choose an existing "
+                "Every character of this part of the game is in use. Choose an existing "
                 "character instead. The same one can be on several maps."
             )
         who = free[0]

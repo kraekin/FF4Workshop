@@ -264,7 +264,7 @@ def test_naming_and_starting(window, browser):
     assert window.view.scripts.editor.is_on_at_start(200)
     window.undo.trigger()
     window.undo.trigger()
-    assert browser.number == 200 and browser.name.text() == "Event switch 200"
+    assert browser.number == 200 and browser.name.text() == "Switch 200"
     assert not browser.start.isChecked() and not window.undo.isEnabled()
 
 

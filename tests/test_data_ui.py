@@ -106,7 +106,7 @@ def test_shop(window):
 def test_rules_change_the_groups(window):
     data = opened(window, DataRef(RULE, 0))
     choose(data.form.field("First bow"), 0x4F)
-    data.group.setCurrentText("Weapons for both hands")
+    data.group.setCurrentText("Two-handed weapons")
     data.group.activated.emit(data.group.currentIndex())
     texts = [data.list.item(i).text() for i in range(data.list.count())]
     assert any("ShortBow" in text for text in texts)

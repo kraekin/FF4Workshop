@@ -128,7 +128,7 @@ class MapEditor:
     def _own_layout(self, number: int, layer: int, table: str, data: bytes, name: str) -> None:
         slot = self.free_slot(table)
         if slot is None:
-            raise DataError("The game has no unused layout number left for this part of the maps")
+            raise DataError("This part of the game has no unused layout left")
         with self._session.step(name, number):
             self._session.set_entry(table, slot, data)
             self.set_property(number, _KEYS[layer], slot)

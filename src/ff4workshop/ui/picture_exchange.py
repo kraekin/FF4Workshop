@@ -199,4 +199,11 @@ class PictureExchange(QObject):
             window.say(f"{page.name}: {error}.")
             return
         window.take_over()
-        window.say(" ".join((f"Took over {page.name}.", *explain(result, False))))
+        window.say(
+            " ".join(
+                (
+                    f"{page.name} now has the changes from the other program.",
+                    *explain(result, False),
+                )
+            )
+        )

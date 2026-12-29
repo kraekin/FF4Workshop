@@ -30,12 +30,12 @@ _DATA = Qt.ItemDataRole.UserRole
 _ABOUT = {
     SWITCHES: "A story switch remembers that something has happened. Events turn it on or off, "
     "and what characters and tiles do can depend on it.",
-    CHARACTERS: "Every character can be shown or hidden by events. That counts everywhere the "
-    "character is, from the next time a map is entered.",
+    CHARACTERS: "Every character can be shown or hidden by events. This affects every "
+    "map with that character, from the next time a map is entered.",
     EVENTS: "Everything that happens in the game is an event. Several characters and tiles can "
     "run the same one.",
 }
-_START = {SWITCHES: "On when the game starts", CHARACTERS: "There when the game starts"}
+_START = {SWITCHES: "On when the game starts", CHARACTERS: "Visible when the game starts"}
 
 
 class SwitchWindow(QDialog):
@@ -58,7 +58,7 @@ class SwitchWindow(QDialog):
         self.unused = QCheckBox("Show unused ones")
         self.list = QListWidget(uniformItemSizes=True)
         self.name = QLineEdit(maxLength=NAME_LENGTH)
-        self.name.setToolTip("Only shown in this program. Clear it to get the old name back")
+        self.name.setToolTip("Only shown in FF4Workshop. Clear it to get the old name back")
         self.start = QCheckBox()
         self.uses = QTreeWidget(headerHidden=True, indentation=16, uniformRowHeights=True)
         self.uses.setHorizontalScrollMode(QTreeWidget.ScrollMode.ScrollPerPixel)

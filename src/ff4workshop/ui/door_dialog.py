@@ -204,7 +204,7 @@ class DoorDialog(QDialog):
             text = "The door back is where the party arrives. Put it on another tile."
         elif back and not self._tiles.runs(self._map, *self.back) and not self._back_tile():
             text = (
-                "The tile of the door back does not run doors, and no other looks the same. "
+                "The tile there does not work as a door, and no door tile looks the same. "
                 "Paint a door there afterwards."
             )
         else:

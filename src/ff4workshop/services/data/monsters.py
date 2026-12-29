@@ -41,8 +41,8 @@ _STATS, _AGILITY, _DROPS = "monsterAttackDefense", "monsterAgility", "monsterIte
 _STAT_STEPS = range(0xE9, 0xEC)
 _CHANCES = ((0, "Never"), (1, "5%"), (2, "25%"), (3, "Always"))
 _DROP_NAMES = ("Often", "Sometimes", "Seldom", "Rarely")
-_DROP_TIPS = ("half of the time", "3 times of 10", "17 times of 100", "once in 64 times")
-_LOST = "Because of a mistake in the game, this only counts after {}"
+_DROP_TIPS = ("half of the time", "3 times in 10", "17 times in 100", "1 time in 64")
+_LOST = "The game only uses this after {}"
 
 
 class Monsters:
@@ -167,10 +167,10 @@ class Monsters:
             self._flags(forms, monster, "Can cause", _CAUSES, self._conditions, size=2),
         ))  # fmt: skip
         defense = Section("Defense", (
-            *self._stat(forms, monster, _DEFENSE, "Defense", "Evades",
-                        _LOST.format("the monster's script changes the defense")),
-            *self._stat(forms, monster, _MAGIC_DEFENSE, "Magic defense", "Evades magic",
-                        "Because of a mistake in the game, this never counts"),
+            *self._stat(forms, monster, _DEFENSE, "Defense", "Evade",
+                        _LOST.format("the monster's script changes its defense")),
+            *self._stat(forms, monster, _MAGIC_DEFENSE, "Magic defense", "Magic evade",
+                        "The game never uses this"),
             *self._speed(forms, monster),
         ))  # fmt: skip
         weak = Section("Weak and strong", (
@@ -275,7 +275,7 @@ class Monsters:
             sets.tidy()
 
     def _stat(self, forms, monster, place, name, chance, tip="") -> list[Entry]:
-        times = "Hits" if place == _ATTACK else f"{name} tries"
+        times = {_ATTACK: "Hits", _DEFENSE: "Evade tries"}.get(place, "Magic evade tries")
         times_tip = "How often it can hit in one turn" if place == _ATTACK else \
             "How often it tries to evade a hit"  # fmt: skip
         return [
@@ -293,8 +293,8 @@ class Monsters:
 
         tip = "The game picks a number between the two when the battle begins"
         return [
-            self._shared("Least speed", forms, monster, _AGILITY, _SPEED, 0, tip=tip, check=low),
-            self._shared("Most speed", forms, monster, _AGILITY, _SPEED, 1, tip=tip, check=high),
+            self._shared("Lowest speed", forms, monster, _AGILITY, _SPEED, 0, tip=tip, check=low),
+            self._shared("Highest speed", forms, monster, _AGILITY, _SPEED, 1, tip=tip, check=high),
         ]
 
     # Items
@@ -310,7 +310,7 @@ class Monsters:
             shared = self._shared(title, forms, monster, _DROPS, _ITEMS, place)
             entries.append(
                 Entry(name, CHOICE, shared.get, shared.set, self._catalog.items("Nothing"),
-                      tip=f"If it leaves something, it is this {when}")
+                      tip=f"If it leaves something, it is this item {when}")
             )  # fmt: skip
         note = (
             "If the monster leaves an item, it is one of these four. Sneak gets the first, but "

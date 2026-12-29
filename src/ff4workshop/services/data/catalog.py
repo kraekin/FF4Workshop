@@ -18,7 +18,7 @@ _BLANK_ICON = 0x21 - 0x0C
 _SORT = 0xFE
 
 BARE, ONE_HAND, TWO_HANDS, BOWS, ARROWS, SHIELDS, HELMETS, BODY, ARMS, USABLE, OTHER = GROUPS = (
-    "Bare hands", "Weapons", "Weapons for both hands", "Bows", "Arrows", "Shields", "Helmets",
+    "Bare hands", "Weapons", "Two-handed weapons", "Bows", "Arrows", "Shields", "Helmets",
     "Body armor", "Arm armor", "Used in battle", "Other items",
 )  # fmt: skip
 

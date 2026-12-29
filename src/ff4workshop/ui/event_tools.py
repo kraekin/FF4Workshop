@@ -230,7 +230,7 @@ class EventTools(OpenScript):
         event, name = self.event, self.editor.events.name(self.event)
         dialog = QInputDialog(self.window)
         dialog.setWindowTitle("Rename event")
-        dialog.setLabelText("Name (only shown in this program)")
+        dialog.setLabelText("Name (only shown in FF4Workshop)")
         dialog.setTextValue(name)
         dialog.resize(380, dialog.sizeHint().height())
         if dialog.exec():

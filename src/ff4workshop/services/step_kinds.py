@@ -109,10 +109,10 @@ KINDS: tuple[Kind, ...] = (
          (fields.pick("Amount", 1, fields.amount_names),), "Skips those who have fallen."),
     Kind("characterMP", "Restore MP", PARTY_GROUP, _new(0xDF, 254),
          (fields.pick("Amount", 1, fields.amount_names),), "Skips those who have fallen."),
-    Kind("characterStatus", "Change conditions", PARTY_GROUP, _new(0xE3, 0), (
+    Kind("characterStatus", "Change status", PARTY_GROUP, _new(0xE3, 0), (
         Pick("Do", fields.byte_get(0), fields.put_effect, "",
              fields.fixed(("Cure", 0xE3), ("Give", 0xE4), ("Switch on or off", 0xDB))),
-        Marks("Conditions", fields.get_status, fields.put_status, "", fields.status_marks)),
+        Marks("Status", fields.get_status, fields.put_status, "", fields.status_marks)),
          "Changes everyone in the party."),
 
     Kind("map", "Go to another place", PLACES, _new(0xFE, 0, 16, 16, 0),
@@ -122,7 +122,7 @@ KINDS: tuple[Kind, ...] = (
          "The event goes on after a victory."),
     Kind("cinematic", "Play a cutscene", PLACES, _new(0xFD, 6), (
         fields.pick("Cutscene", 1, fields.counted(lambda c, v: cutscene_name(v), CUTSCENES)),),
-         "These are programmed into the game. Most only look right on the map they were made for."),
+         "Cutscenes are built into the game. Most only look right on the map they were made for."),
     Kind("door", "Open a secret door", PLACES, _new(0xD5),
          note="Opens a closed secret passage right next to the party, with a sound."),
     Kind("moon", "Fly between the worlds", PLACES, _new(0xD3),
@@ -157,7 +157,7 @@ KINDS: tuple[Kind, ...] = (
 )  # fmt: skip
 _BY_ID = {kind.id: kind for kind in KINDS}
 _SAME = {"mapDialog": "say", "eventDialog": "say", "npcDialog": "say"}
-_UNKNOWN = Kind("unknown", "Unknown step", "", _new(), note="Nobody knows what this step does.")
+_UNKNOWN = Kind("unknown", "Unknown step", "", _new(), note="It is not known what this step does.")
 
 
 def kind_of(command: Command) -> Kind:

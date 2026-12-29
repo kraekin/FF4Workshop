@@ -45,9 +45,9 @@ class NpcForm(QWidget):
         self.colours.addItems([f"Colours {i + 1}" for i in range(4)])
         self.shared = mark(QLabel(wordWrap=True), role="hint")
         self.shared.setTextFormat(Qt.TextFormat.PlainText)
-        self.new = QPushButton("Make someone new")
+        self.new = QPushButton("Make a new character")
         self.new.clicked.connect(self._make_new)
-        self.shown = QCheckBox("There when the game starts")
+        self.shown = QCheckBox("Visible when the game starts")
         self.shown.setToolTip("Events can show or hide a character later")
         self.shown.clicked.connect(self._show)
         self.draw = QPushButton("Edit graphics")
@@ -163,9 +163,9 @@ class NpcForm(QWidget):
         self._form.setRowVisible(self.new, bool(others) or people.in_events(npc.number))
         self.new.setEnabled(free)
         self.new.setToolTip(
-            "Gives this one a number of its own, so that changes stay on this map"
+            "Turns this into a separate character, so that changes only affect this map"
             if free
-            else "The game has no unused character number left on this side"
+            else "This part of the game has no unused character left"
         )
 
     # Changing

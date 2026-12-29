@@ -44,9 +44,9 @@ class Spells:
         forms = Forms(self._session, ref, "spell" if ref.kind == SPELL else "attack")
         note = ""
         if spell in _MENU_SPELLS:
-            note = "What it does in the menu is part of the program, and stays the same."
+            note = "What it does in the menu is built into the game and cannot be changed."
         elif ref.kind == SPELL and not called_by(spell):
-            note = "It can only be used in a battle, because the menu knows its own list of spells."
+            note = "It can only be used in battle. The spells of the menu are built into the game."
         name = self._name(spell, forms)
         result = [Section("General", tuple(name), note)] if name else []
         if attacks := called_by(spell) if ref.kind == SPELL else ():
@@ -54,7 +54,7 @@ class Spells:
             result.append(Section("Calling it", (self._call_cost(forms, spell, attacks), *choose)))
             for number, attack in enumerate(attacks, 1):
                 title = "What it does" if len(attacks) == 1 else f"What it does, {number} of 3"
-                note = "Asura does one of three things by chance." if number == 1 < len(attacks) \
+                note = "Asura does one of three things at random." if number == 1 < len(attacks) \
                     else ""  # fmt: skip
                 result += self._effects.sections(
                     forms, _TABLE, attack, title, note, magic=True, called=spell
@@ -91,8 +91,8 @@ class Spells:
         # The same bits as for spells, in the first two bytes of the conditions.
         stopped = forms.flags("Cannot be used with", "commandDisabled", index, "status",
                               self._effects.conditions)  # fmt: skip
-        note = "What a command does is part of the program. These are the numbers it looks up."
-        return [Section("General", tuple(entries), note), Section("Conditions", (stopped,))]
+        note = "What a command does is built into the game. Only these settings can be changed."
+        return [Section("General", tuple(entries), note), Section("Status", (stopped,))]
 
     def _delay(self, forms: Forms, index: int) -> Entry:
         choices = [(0, "At once"), (1, "After one turn")]

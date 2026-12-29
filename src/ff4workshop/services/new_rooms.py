@@ -19,7 +19,7 @@ def why_no_room(maps: Maps, number: int) -> str:
     if maps.is_used(number):
         return "This map number is already used"
     if number % HALF >= FIRST_WORLD:
-        return "No door can lead to this map number, so it cannot be a new room"
+        return "No door can lead to this map, so it cannot be a new room"
     return ""
 
 
@@ -46,7 +46,7 @@ class NewRooms:
             for layer, key in ((LAYER1, "layout1"), (LAYER2, "layout2")):
                 slot = self._editor.free_slot(table)
                 if slot is None:
-                    raise DataError("The game has no unused layout number left on this side")
+                    raise DataError("This part of the game has no unused layout left")
                 if layer in layers:
                     self._session.set_entry(table, slot, pack(layers[layer]))
                 self._editor.set_property(number, key, slot)

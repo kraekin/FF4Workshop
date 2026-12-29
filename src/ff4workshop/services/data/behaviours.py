@@ -126,9 +126,9 @@ class Behaviours:
 
     def _list(self, forms: Forms, monster: int) -> Entry:
         found = self.places.found_lists(monster)
-        text = {frozenset((False,)): "the usual one", frozenset((True,)): "the moon's"}
-        by_maps = f"As its battles need it: {text.get(frozenset(found), 'both')}"
-        choices = {BY_MAPS: by_maps, NORMAL: "The usual one", MOON: "The moon's", BOTH: "Both"}
+        text = {frozenset((False,)): "normal", frozenset((True,)): "moon"}
+        by_maps = f"Automatic: {text.get(frozenset(found), 'both')}"
+        choices = {BY_MAPS: by_maps, NORMAL: "Normal", MOON: "Moon", BOTH: "Both"}
         values = list(choices)
 
         def change(value: int) -> None:
@@ -136,7 +136,7 @@ class Behaviours:
                 self.session.set_entry(LISTS, monster, values[value])
 
         return choice(
-            "List of attacks", values.index(self.session.entries(LISTS)[monster]), change,
+            "Attack list", values.index(self.session.entries(LISTS)[monster]), change,
             tuple(enumerate(choices.values())),
             "On the last maps of the moon and in Bahamut's cave, the game takes the attacks of "
             "monsters from a second list",

@@ -27,7 +27,7 @@ _BATTLE_PARTS = (
     ("Who it is about", "{who}"),
     ("The item found", "{found}"),
     ("The spell learned", "{learned}"),
-    ("The condition", "{status}"),
+    ("The status", "{status}"),
 )
 _ICON_NAMES = {
     "darksword": "Dark sword", "paladin": "Paladin sword", "music": "Harp",

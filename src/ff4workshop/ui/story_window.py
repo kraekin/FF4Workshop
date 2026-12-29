@@ -109,7 +109,7 @@ class StoryWindow(QDialog):
         elif self._tester.result(story_check_id(point)) == WORKS:
             text = "You have checked this one in the game."
         else:
-            text = "Worked out from the game's scripts."
+            text = "Worked out from the game's events."
             if not ff4workshop.PACKAGED:
                 text += " Not checked in the game yet."
         self.checked.setText(text)

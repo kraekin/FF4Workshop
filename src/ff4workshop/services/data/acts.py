@@ -36,8 +36,8 @@ KINDS = (
     (TARGET, "Choose the target"),
     (NEXT_TURN, "Wait for the next turn"),
     (SAY, "Say something"),
-    (VALUE, "Change one of its values"),
-    (VARIABLE, "Count with a variable"),
+    (VALUE, "Change its stats"),
+    (VARIABLE, "Change a variable"),
     (PICTURE, "Change the picture"),
     (SONG, "Play a song"),
     (BEGIN, "Several in one turn: the first"),
@@ -60,10 +60,10 @@ _NOTHING = 0xE1
 """From here on, the game makes a monster do nothing. $E4 looks like running away. (ExecCmd)"""
 _CHARACTERS = 21
 _TARGETS = {
-    0x22: "Anyone by chance", 0x23: "Anyone else by chance",
+    0x22: "Anyone, at random", 0x23: "Anyone else, at random",
     0x28: "All characters", 0x1C: "All characters in front", 0x1D: "All characters in the back",
-    0x26: "One character in front by chance", 0x27: "One character in the back by chance",
-    0x16: "Itself", 0x24: "Any monster by chance", 0x25: "Another monster by chance",
+    0x26: "A random character in front", 0x27: "A random character in the back",
+    0x16: "Itself", 0x24: "Any monster, at random", 0x25: "Another monster, at random",
     0x17: "All monsters", 0x18: "All other monsters",
     0x19: "The battle's first monster, all of them",
     0x1A: "The battle's second monster, all of them",
@@ -238,7 +238,7 @@ class Acts:
         if value >> 6 > 2:
             who = (*who, (3, "Monster 4"))
         return [
-            choice("Whose", value >> 6, lambda new: put(new << 6 | value & 0x3F), who),
+            choice("Which monster", value >> 6, lambda new: put(new << 6 | value & 0x3F), who),
             choice("Picture", value & 0x3F, lambda new: put(value & 0xC0 | new), pictures),
         ]
 
@@ -291,7 +291,7 @@ class Acts:
 
     def _stat(self, what: int, number: int, put: Callable[[int], None]) -> list[Entry]:
         names = ("Hits", "Hit chance", "Becomes") if what == _ATTACK else \
-            ("Tries to evade", "Evades", "Becomes")  # fmt: skip
+            ("Evade tries", "Evade", "Becomes")  # fmt: skip
         record = self._stats().value(number)
 
         def set_byte(place: int, new: int) -> None:

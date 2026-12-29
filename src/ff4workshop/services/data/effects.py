@@ -27,8 +27,8 @@ _NAMED = 14
 _CURES = 11
 """The effect that takes away the conditions which are not chosen. (MagicEffect_0b)"""
 TARGETS = (
-    "Nobody", "One ally", "All allies", "One target or a whole side, first the allies",
-    "One enemy", "One target", "All enemies", "One target or a whole side, first the enemies",
+    "Nobody", "One ally", "All allies", "One or all, starting with allies",
+    "One enemy", "One target", "All enemies", "One or all, starting with enemies",
 )  # fmt: skip
 
 
@@ -40,7 +40,7 @@ class Effects:
         tables = self._session.schema.tables
         self._elements = bits(names_in(tables["element"].labels, _ELEMENTS))
         names = [catalog.labels.of("statusName", i) for i in range(_NAMED)]
-        self.conditions = condition_bits([*names, "Stone, second step", "Stone, first step"])
+        self.conditions = condition_bits([*names, "Stone, stage 2", "Stone, stage 1"])
         self._effects = tuple(
             sorted((int(i), name) for i, name in tables["magicEffect"].labels["string"].items())
         )
@@ -87,8 +87,9 @@ class Effects:
         return [
             Section(title, (*main, *more), note),
             *self.element_sections(
-                forms, table, index, "element", "Element", "Leaves" if cures else "Can cause",
-                note="This effect cures every condition that is not chosen here." if cures else "",
+                forms, table, index, "element", "Element",
+                "Does not cure" if cures else "Can cause",
+                note="This effect cures every status that is not chosen here." if cures else "",
             ),
         ]  # fmt: skip
 
@@ -96,7 +97,7 @@ class Effects:
     def choosing(forms: Forms, table: str, index: int) -> list[Entry]:
         return [
             forms.choice("Target", table, index, "target", tuple(enumerate(TARGETS))),
-            forms.number("Time to cast", table, index, "castingTime",
+            forms.number("Casting time", table, index, "castingTime",
                          tip="0 is at once. The time depends on the character's speed too"),
         ]  # fmt: skip
 
@@ -136,4 +137,4 @@ class Effects:
                   lambda v: change("conditions", value()[:1] + v.to_bytes(2, "little")),
                   self.conditions)
         )  # fmt: skip
-        return [Section("Elements and conditions", tuple(entries), note)]
+        return [Section("Elements and status", tuple(entries), note)]

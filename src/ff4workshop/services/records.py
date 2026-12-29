@@ -73,9 +73,11 @@ def door(x: int, y: int, here: int, to_map: int, to_x: int, to_y: int, facing: F
     check_place(x, y, here)
     check_place(to_x, to_y)
     if is_high(here) != is_high(to_map):
-        raise DataError("A door cannot lead between the overworld side and the underground or moon")
+        raise DataError(
+            "A door cannot lead between the overworld maps and those of the underground or moon"
+        )
     if not 0 <= to_map % HALF < FIRST_WORLD:
-        raise DataError("No door can lead to this map number")
+        raise DataError("No door can lead to this map")
     return bytes((x, y, to_map % HALF, facing.value << 6 | to_x, to_y))
 
 

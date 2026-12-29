@@ -59,7 +59,7 @@ class AnimationWindow(QDialog):
         self.home = QPushButton("Show it", autoDefault=False)
         self.own = QPushButton("Make own copy", autoDefault=False)
         self.restore = QPushButton("Restore original", autoDefault=False)
-        self.restore.setToolTip("Show this one as in the original game")
+        self.restore.setToolTip("Bring back the animation of the original game")
         self._build()
         self._connect()
         self._state.restore(self, self._splitters)
@@ -175,15 +175,15 @@ class AnimationWindow(QDialog):
         self.home.setVisible(home is not None)
         if home is not None:
             self.home.setText(f"Show the {home.kind}")
-            self.home.setToolTip("What it does, in the window for it")
+            self.home.setToolTip("Open the window where you change what it does")
         self.graphics.setVisible(self._graphics() is not None)
         self.own.setVisible(page.script is not None)
         if page.script is not None:
             shared = self._book.is_shared(page)
             self.own.setEnabled(shared)
             self.own.setToolTip(
-                "Then changes to the steps do not reach the others that show them"
-                if shared else "Nothing else shows this animation"
+                "Then changes to the steps do not affect the others that use them"
+                if shared else "Nothing else uses this animation"
             )  # fmt: skip
         self.restore.setVisible(True)
         self.restore.setEnabled(self._book.is_changed(self.ref))
@@ -230,7 +230,7 @@ class AnimationWindow(QDialog):
         hint = f"{times} steps show this picture." if times > 1 else ""
         last = not any(step.kind == SHOW for step in animation.steps[self.steps.at + 1 :])
         if last and animation.repeat == 1 and SPEEDS[animation.speed] == 1:
-            hint = "The game takes the last picture away before the screen shows it."
+            hint = "The last picture is never seen, because the animation ends right after it."
         self.blocks.hint.setText(hint)
 
     def _choose_step(self, at: int) -> None:

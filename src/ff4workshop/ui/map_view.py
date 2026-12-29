@@ -193,7 +193,7 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.scene = open_scene(self.maps, game_map)
         self.scene.advance(time)
         if game_map.layer1 is None:
-            message = "The game never uses this map number"
+            message = "The game never uses this map"
             self.canvas.set_scene(None, message)
         else:
             self.canvas.set_scene(self.scene)

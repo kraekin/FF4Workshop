@@ -9570,6 +9570,28 @@
     "type": "data"
    }
   },
+  "summonPlaces": {
+   "name": "Places Of Called Monsters",
+   "kind": "array",
+   "offset": "0x09FA59",
+   "length": 68,
+   "count": 17,
+   "item_length": 4,
+   "layout": {
+    "type": "data"
+   }
+  },
+  "summonPoses": {
+   "name": "Poses Of Called Monsters",
+   "kind": "array",
+   "offset": "0x09FA9D",
+   "length": 68,
+   "count": 17,
+   "item_length": 4,
+   "layout": {
+    "type": "data"
+   }
+  },
   "animationColourPairs": {
    "name": "Pairs Of Palettes For Animations",
    "kind": "array",

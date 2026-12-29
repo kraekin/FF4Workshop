@@ -19,7 +19,7 @@ from ff4workshop.services.sound.tune import Tune, effect_parts
 from ff4workshop.services.sound.uses import ATTACKS, SoundUses
 
 SONGS, SOUNDS, INSTRUMENTS, RULES = GROUPS = (
-    "Songs", "Sound effects", "Instruments", "Music in the program",
+    "Songs", "Sound effects", "Instruments", "Where music plays",
 )  # fmt: skip
 _GROUP_OF = {SONG: SONGS, SOUND: SOUNDS, INSTRUMENT: INSTRUMENTS, MUSIC_PLACES: RULES}
 _EFFECT_INSTRUMENTS = 8

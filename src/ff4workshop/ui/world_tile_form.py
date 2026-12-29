@@ -64,7 +64,7 @@ class WorldTileForm(QScrollArea):
         self.background.activated.connect(self._set_background)
         form = set_margins(QFormLayout(), 0, M)
         form.setHorizontalSpacing(L)
-        form.addRow("Battles in", self.background)
+        form.addRow("Battle scene", self.background)
         layout.addLayout(form)
         self.technical = Technical()
         layout.addSpacing(S)

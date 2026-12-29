@@ -189,7 +189,7 @@ class EventEditor:
         """Change which events run when. alone leaves everything that shares them as it is."""
         choices = _closed(choices)
         if any(choice.event >= HALF for choice in choices) and not self.session.expanded:
-            raise DataError("Events from 256 on need the 2 MB ROM")
+            raise DataError("Events from 256 on need the expanded 2 MB ROM")
         with self.session.step(name, number):
             if isinstance(item, EventTrigger):
                 self._set_trigger(number, item, write_choices(choices), alone)

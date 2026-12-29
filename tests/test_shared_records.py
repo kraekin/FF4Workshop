@@ -63,7 +63,7 @@ def fitting(books, battle: int) -> bool:
 
 def test_a_shared_script_gets_attacks_for_the_moon(books, session):
     before = attacks(books, IMP, False)
-    entry(books, IMP_REF, "List of attacks").set(3)
+    entry(books, IMP_REF, "Attack list").set(3)
     assert attacks(books, IMP, True) == attacks(books, IMP, False) == before
     script = books.fights.monsters.script(IMP, TURN)
     others = [i for i in books.fights.behaviours.users()[script] if i != IMP]
@@ -81,7 +81,7 @@ def test_both_scripts_go_to_the_other_list(books):
     for what in (0, 1):
         lines(books, MIST, what).add_step(Spot(0, STEP, 0))
     before = attacks(books, MIST, False)
-    entry(books, ref, "List of attacks").set(2)
+    entry(books, ref, "Attack list").set(2)
     assert attacks(books, MIST, True) == before
 
 
@@ -90,7 +90,7 @@ def test_every_monster_can_have_both_lists(books, session):
     for monster in range(0, 224, 9):
         ref = DataRef(MONSTER, monster)
         with session.step("Try"):
-            entry(books, ref, "List of attacks").set(3)
+            entry(books, ref, "Attack list").set(3)
             known = {what: before[monster][what, min(books.fights.places.found_lists(monster))]
                      for what in (TURN, COUNTERS)}  # fmt: skip
             now = does(books, monster)
@@ -237,7 +237,7 @@ def test_random_changes_stay_where_they_are(books, session, seed):
             elif what == 1:
                 entry(books, ref, "Colours").set(rng.choice((-1, rng.randrange(200))))
             elif what == 2:
-                entry(books, ref, "List of attacks").set(rng.randrange(4))
+                entry(books, ref, "Attack list").set(rng.randrange(4))
             elif what == 3:
                 entry(books, ref, "Does the same as").set(other)
             elif what == 4:
@@ -293,7 +293,7 @@ def test_attacks_for_the_moon_are_not_those_of_others(books, session):
     lines(books, marion, 1).add_step(Spot(0, STEP, 0))
     battles.set_group(MOON_MAP, session.original("mapBattle")[MOON_MAP][0])
     usual = attacks(books, sorcerer, False)
-    entry(books, DataRef(MONSTER, sorcerer), "List of attacks").set(3)
+    entry(books, DataRef(MONSTER, sorcerer), "Attack list").set(3)
     assert attacks(books, sorcerer, True) == attacks(books, sorcerer, False) == usual
 
 

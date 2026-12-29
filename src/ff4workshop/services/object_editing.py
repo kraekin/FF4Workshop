@@ -72,7 +72,7 @@ class ObjectEditor:
         if isinstance(item, Npc):
             if (item.number >= HALF) != (self.maps.npc_list(number) >= HALF):
                 raise DataError(
-                    "Characters of the overworld side cannot be used underground or on the moon, "
+                    "Characters of the overworld maps cannot be used underground or on the moon, "
                     "or the other way round"
                 )
             record = self.npc_record.change(item.raw, x=x, y=y)
@@ -262,7 +262,7 @@ class ObjectEditor:
         side = range(HALF, count) if self.maps.npc_list(number) >= HALF else range(HALF)
         free = next((index for index in side if index not in taken), None)
         if free is None:
-            raise DataError("The game has no unused list of characters left on this side")
+            raise DataError("This part of the game has no unused list of characters left")
         self.session.separate("npcProperties", free)
         self.session.set_entry("npcProperties", free, data)
         self._editor.set_property(number, "npc", free % HALF)

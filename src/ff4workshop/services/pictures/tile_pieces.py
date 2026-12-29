@@ -113,7 +113,7 @@ class TilePieces:
         """Empty if a piece can be drawn on the page of its tileset."""
         kind = self._kinds[ref]
         if piece in kind.moving:
-            return "This piece moves. Its pictures are in the group for moving map tiles"
+            return "This piece moves. Its pictures are in the group Animated map tiles"
         if piece >= kind.own:
             return "The game has no picture of its own for this piece"
         return ""

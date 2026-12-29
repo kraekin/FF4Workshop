@@ -47,7 +47,7 @@ from ff4workshop.services.pictures.links import PictureLinks
 from ff4workshop.services.texts import Texts
 
 _LAST_ITEM = 0xFD
-RULE_GROUP = "Rules about items"
+RULE_GROUP = "Item rules"
 
 
 @dataclass(frozen=True)

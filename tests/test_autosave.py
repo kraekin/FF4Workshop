@@ -78,7 +78,7 @@ def test_go_on_after_a_crash(window, tmp_path, monkeypatch):
     change(window.session)
     window.autosave.save()
     crash(window)
-    asked = answer(monkeypatch, "Go on with it")
+    asked = answer(monkeypatch, "Restore my changes")
     again = MainWindow()
     again.open_last()
     assert "not saved" in asked[0]
@@ -95,7 +95,7 @@ def test_a_project_without_a_file(window, monkeypatch):
     change(window.session)
     window.autosave.save()
     crash(window)
-    answer(monkeypatch, "Go on with it")
+    answer(monkeypatch, "Restore my changes")
     again = MainWindow()
     again.open_last()
     assert again.session.project.path is None and again.session.is_dirty
@@ -109,7 +109,7 @@ def test_a_second_crash_loses_nothing(window, monkeypatch):
     window.autosave.save()
     for _ in range(2):
         crash(window)
-        answer(monkeypatch, "Go on with it")
+        answer(monkeypatch, "Restore my changes")
         window = MainWindow()
         window.open_last()
         assert window.session.entries(TABLE)[0] == b"\x34\x12"
@@ -122,7 +122,7 @@ def test_a_second_crash_loses_nothing(window, monkeypatch):
     again.autosave.stop()
 
 
-@pytest.mark.parametrize(("text", "left"), [("Delete the copy", 0), ("Ask again later", 1)])
+@pytest.mark.parametrize(("text", "left"), [("Discard them", 0), ("Ask again later", 1)])
 def test_not_wanted(window, monkeypatch, text, left):
     change(window.session)
     window.autosave.save()
@@ -137,7 +137,7 @@ def test_not_wanted(window, monkeypatch, text, left):
 def test_another_window_keeps_its_own(window, monkeypatch):
     change(window.session)
     window.autosave.save()
-    asked = answer(monkeypatch, "Delete the copy")
+    asked = answer(monkeypatch, "Discard them")
     file = files()[0]
     assert not _lock(file).tryLock(0)
     assert not autosave.offer(None, lambda session: None) and not asked

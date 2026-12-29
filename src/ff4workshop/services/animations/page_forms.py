@@ -96,7 +96,7 @@ class AnimationForms:
             self._entry(ref, "Colours", LOOKS, row, PALETTE, self.palettes()),
             self._entry(ref, "Graphics", LOOKS, row, GRAPHICS, graphics),
         ]
-        note = "The program shows all of this one, so it has no steps to change."
+        note = "This animation is built into the game, so it has no steps to change."
         if effect not in WITHOUT_SCRIPT:
             note = ""
             entries.append(
@@ -104,10 +104,10 @@ class AnimationForms:
             )
         entries += [
             self._entry(ref, "Effect", LOOKS, row, EFFECT, effect_choices(effect),
-                        "What the program adds to the animation"),
+                        "What the game adds to the animation"),
             replace(
                 self._entry(ref, "Sound", SOUNDS, row, 0, self._sounds(sounds),
-                            "It starts when the program or the animation asks for it"),
+                            "The game or the animation decides when it starts"),
                 listen=lambda number: sound_piece(self.session, number),
             ),
         ]  # fmt: skip
@@ -122,7 +122,7 @@ class AnimationForms:
             names = [(records[i][byte], self._book.name(DataRef(SWING, i))) for i in range(WEAPONS)]
             return self._named(names, word)
 
-        note = "The program moves the party member and the weapon."
+        note = "How the party member and the weapon move is built into the game."
         return Section("Look", (
             self._entry(ref, "Colours", SWINGS, ref.index, 0, self.palettes()),
             self._entry(ref, "Weapon", SWINGS, ref.index, 1, used(1, "Weapon")),
@@ -162,7 +162,7 @@ class AnimationForms:
                 (i, f"{w * 16} by {h * 16} pixels") for (w, h), i in sorted(sizes.items())
             )),
             entry("Speed", "speed", (
-                (i, f"{n} screens for each picture" if n > 1 else "1 screen for each picture")
+                (i, f"{n} frames for each picture" if n > 1 else "1 frame for each picture")
                 for i, n in enumerate(SPEEDS)
             )),
             entry("Runs", "repeat",
@@ -172,4 +172,4 @@ class AnimationForms:
 
     def _sharing_note(self, ref: DataRef, script: int) -> str:
         names = self._book.shared_with(script, ref.index if ref.kind == LOOK else None)
-        return f"Also shown by {some_names(names)}. Changes reach them too." if names else ""
+        return f"Also used by {some_names(names)}. Changes here show there too." if names else ""

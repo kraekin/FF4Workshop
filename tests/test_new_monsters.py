@@ -98,7 +98,7 @@ def test_all_of_them(session, books):
         ref = DataRef(MONSTER, number)
         entry(books, ref, "Often").set(20 + i)
         entry(books, ref, "Rarely").set(100 + i)
-        entry(books, ref, "Least speed").set(1 + i)
+        entry(books, ref, "Lowest speed").set(1 + i)
         books.fights.behaviours.save(number, TURN, [Case((), bytes((0x1D, 0xFE, 0x20 + i)))])
     assert new.why_not_add()
     with pytest.raises(DataError):
@@ -164,8 +164,8 @@ def test_in_the_game(session, books):
     """The game's own code finds the values, scripts, speed, items and name of a new monster."""
     number = books.fights.new.add(IMP)
     entry(books, NEW_REF, "HP").set(4321)
-    entry(books, NEW_REF, "Most speed").set(77)
-    entry(books, NEW_REF, "Least speed").set(77)
+    entry(books, NEW_REF, "Highest speed").set(77)
+    entry(books, NEW_REF, "Lowest speed").set(77)
     entry(books, NEW_REF, "Often").set(0x33)
     entry(books, NEW_REF, "GP").set(500)
     entry(books, NEW_REF, "Experience").set(700)

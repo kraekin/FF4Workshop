@@ -36,7 +36,7 @@ class UseTree(QTreeWidget):
                 item.setData(0, _DATA, use)
             top.setExpanded(True)
         if not found:
-            top = QTreeWidgetItem(self, ["Nothing in the game uses it."])
+            top = QTreeWidgetItem(self, ["No uses found."])
             top.setForeground(0, QColor(COLORS["text_dim"]))
         self._show_go()
 
@@ -51,7 +51,7 @@ class UseTree(QTreeWidget):
         self.go.setEnabled(ready)
         self.go.setToolTip(
             "Show it. A double-click does the same" if ready
-            else "This window comes later" if use
+            else "There is nothing to open for this one" if use
             else "Choose a place in the list first"
         )  # fmt: skip
 

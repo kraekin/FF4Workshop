@@ -56,7 +56,7 @@ class InstrumentDialog(QDialog):
         self.cents = QSpinBox(minimum=-50, maximum=50, suffix=" cents")
         self.cents.setToolTip("If the recording is a little higher or lower than the note")
         self.size_choice = narrow_combo()
-        self.size_choice.setToolTip("More values sound clearer, and need more room")
+        self.size_choice.setToolTip("Higher quality sounds clearer, but needs more space")
         self.loops = QCheckBox("Goes on while a note is held")
         self.loops.setToolTip("Repeats a part of the recording. Leave it off for drums")
         self.start = QSpinBox(keyboardTracking=False)
@@ -132,7 +132,7 @@ class InstrumentDialog(QDialog):
         for spin in (self.start, self.end, self.first, self.last):
             spin.setRange(0, count)
             spin.setSingleStep(max(1, count // 200))
-            spin.setToolTip(f"The recording has {count:,} values, {recording.rate:,} in a second")
+            spin.setToolTip(f"The recording has {count:,} samples, {recording.rate:,} per second")
         self.end.setValue(count)
         if recording.loop:
             self.loops.setChecked(True)
@@ -176,9 +176,13 @@ class InstrumentDialog(QDialog):
         problem = ""
         try:
             size = size_of(self._recording, plan)
-            self.room.setText(f"{size:,} bytes. A song has room for {EFFECT_ROOM:,} in all.")
+            self.room.setText(
+                f"{size:,} bytes. All instruments of a song can have {EFFECT_ROOM:,} together."
+            )
             if size > EFFECT_ROOM:
-                problem = "This is too large for the sound chip. Use less of it."
+                problem = (
+                    "This is too large for the sound chip. Use a shorter part or a lower quality."
+                )
         except WorkshopError as error:
             self.room.setText("")
             problem = f"{error}."

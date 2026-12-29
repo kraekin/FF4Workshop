@@ -4,7 +4,7 @@ from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 
 from ff4workshop.codecs.graphics import to_rgb
-from ff4workshop.model.data_refs import BATTLER, SPRITE_PICTURE, DataRef
+from ff4workshop.model.data_refs import SPRITE_PICTURE, DataRef
 from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.pictures.pages import Page
 from ff4workshop.services.pictures.parts import parts_of
@@ -62,7 +62,8 @@ class Thumbnails:
         if not page.views:
             _paint_colours(painter, whole, values)
         else:
-            parts = parts_of(page, 0) if page.ref.kind in (SPRITE_PICTURE, BATTLER) else None
+            by_parts = page.by_parts or page.ref.kind == SPRITE_PICTURE
+            parts = parts_of(page, 0) if by_parts else None
             drawing = self._book.drawing(page, 0, parts.parts[0] if parts else None)
             image = drawing_image(drawing, picture_colours(values))
             image = image if parts else _cropped(image)

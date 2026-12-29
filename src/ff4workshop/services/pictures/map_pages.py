@@ -38,8 +38,8 @@ from ff4workshop.services.tiles import (
 
 TILESETS = 16
 TILES, WORLD, MOVING, SPRITES, VEHICLES, LIGHT = (
-    "Map tiles", "World map tiles", "Moving map tiles", "Characters on maps",
-    "Ships and other vehicles", "Moving colours",
+    "Map tiles", "World map tiles", "Animated map tiles", "Characters on maps",
+    "Ships and other vehicles", "Animated colours",
 )  # fmt: skip
 _ACROSS = 16
 """Tiles of 16 by 16 next to each other."""
@@ -47,7 +47,7 @@ _LOADED = {Form.THREE_BITS: LOADED_TILES, Form.FOUR_BITS: FOUR_BIT_TILES}
 _MOVING_FIRST, _MOVING_COUNT, _FRAMES = 288, 16, 4
 _ROWS = 8
 _PLAYER = "The player chooses this colour in the menu Custom"
-_CHANGES = "The game changes this colour all the time. It is listed under Moving colours"
+_CHANGES = "The game changes this colour all the time. It is listed under Animated colours"
 _BLACK = "The game makes this colour black, and lights it up in a scene"
 _WINDOW_COLOUR = 0x3000
 _TOWERS, _UNDERGROUND = (8, 10, 11), 9

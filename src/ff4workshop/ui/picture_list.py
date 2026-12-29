@@ -54,7 +54,7 @@ class PictureList(QWidget):
         if pictures:
             self.list.setIconSize(size)
             self._row = QSize(0, size.height() + 2 * S)
-            self.list.verticalScrollBar().valueChanged.connect(self._later.start)
+            self.list.verticalScrollBar().valueChanged.connect(lambda: self._later.start())
         layout = set_margins(QVBoxLayout(self), 0, M)
         layout.addWidget(self.search)
         layout.addWidget(self.group)

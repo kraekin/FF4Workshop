@@ -253,7 +253,7 @@ class MusicWindow(QDialog):
         self.new.setEnabled(can_add)
         self.new.setToolTip(
             "Add a recording as a new instrument" if can_add
-            else "New instruments need the ROM to be expanded: File, Room in the ROM"
+            else "New instruments need the expanded ROM. See File > ROM size and free space"
         )  # fmt: skip
 
     # Playing

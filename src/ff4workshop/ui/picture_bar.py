@@ -98,7 +98,7 @@ class PictureActions(QWidget):
         self.outside = self._make("Edit in another program", "Ctrl+Shift+E")
         self.outside.setToolTip("Each time you save there, the picture here changes too")
         self.program = self._make("Choose the other program...", "")
-        self.restore_part = self._make("Restore this one", "")
+        self.restore_part = self._make("Restore this part", "")
         self.restore = self._make("Restore the whole picture", "")
         self.restore.setToolTip("Draw everything on this page as in the original game")
         self.smaller = self._make("Smaller brush", "[")

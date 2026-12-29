@@ -25,7 +25,6 @@ from ff4workshop.ui import data_tool
 from ff4workshop.ui.about_window import AboutWindow
 from ff4workshop.ui.test_menu import TestMenu
 
-_LATER = "Not made yet. It comes in a later version."
 _GRAPHICS = (
     (TILES, WORLD, MOVING, LIGHT),
     (SPRITES, VEHICLES, PORTRAITS),
@@ -37,21 +36,17 @@ _GRAPHICS = (
 class MainMenus:
     """A part of MainWindow."""
 
-    def _action(self, text, slot=None, key=None, *, rom=True, check=None) -> QAction:
+    def _action(self, text, slot, key=None, *, rom=True, check=None) -> QAction:
         action = QAction(text, self)
         if key:
             action.setShortcut(key)
         if check is not None:
             action.setCheckable(True)
             action.setChecked(check)
-            if slot:
-                action.toggled.connect(slot)
-        elif slot:
+            action.toggled.connect(slot)
+        else:
             action.triggered.connect(lambda: slot())
-        if slot is None:
-            action.setEnabled(False)
-            action.setToolTip(_LATER)
-        elif rom:
+        if rom:
             self._needs_rom.append(action)
         return action
 
@@ -69,7 +64,7 @@ class MainMenus:
         file.addSeparator()
         file.addAction(self._action("&Export ROM...", self.export_as_rom, "Ctrl+E"))
         file.addAction(self._action("Export &patch...", self.export_as_patch))
-        file.addAction(self._action("&Room in the ROM...", self.show_room))
+        file.addAction(self._action("ROM size and &free space...", self.show_room))
         file.addSeparator()
         file.addAction(self._action("E&xit", self.close, "Ctrl+Q", rom=False))
 

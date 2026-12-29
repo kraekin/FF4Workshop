@@ -46,7 +46,9 @@ def ask_shared_choices(parent: QWidget, what: str, uses: list[Use]) -> str | Non
     box = QMessageBox(QMessageBox.Icon.Question, "FF4Workshop", "", parent=parent)
     count = len(uses)
     box.setText(f"{what} is also in {count} other place{'s' * (count != 1)}.")
-    box.setInformativeText("It does the same everywhere. It can become its own one here.")
+    box.setInformativeText(
+        "It does the same everywhere. You can change all of them, or only this one."
+    )
     box.setDetailedText("\n".join(use.text for use in uses))
     roles = QMessageBox.ButtonRole
     alone = box.addButton("Change only this one", roles.AcceptRole)

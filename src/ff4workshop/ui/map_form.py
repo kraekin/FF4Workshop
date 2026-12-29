@@ -43,7 +43,7 @@ _COMBOS = (
     ("song", "Music"),
     ("graphics", "Tileset"),
     ("palette", "Colours"),
-    ("battleBackground", "Battles in"),
+    ("battleBackground", "Battle scene"),
 )
 _CHECKS = (
     # Key, bit within the value, text, on when the bit is 0.
@@ -52,7 +52,7 @@ _CHECKS = (
     ("spellFlags", 1, "Exit spell works", False),
     ("addition", 0, "Layer 2 is see-through", False),
     ("passableFill", 0, "Block walking off the map", False),
-    ("battleBackgroundPalette", 0, "Other colours in battles", False),
+    ("battleBackgroundPalette", 0, "Other battle colours", False),
 )
 
 
@@ -65,7 +65,7 @@ def problem_text(problems: list[Problem]) -> str:
         texts.insert(
             0,
             f"{some} a door, chest or event that is not there. The game would run "
-            "a wrong one. Paint another tile, add something there, or undo.",
+            "the wrong one. Paint another tile, add something there, or undo.",
         )
     return "Marked in red: " + "\n".join(dict.fromkeys(texts))
 
@@ -196,7 +196,7 @@ class MapForm(QScrollArea):
         form.addRow("", self.open_group)
         self.fill = QPushButton()
         self.fill.clicked.connect(self._set_fill)
-        form.addRow("Outside", self.fill)
+        form.addRow("Border tile", self.fill)
         layout.addLayout(form)
         checks = set_margins(QVBoxLayout(), 0, M)
         self.checks: list[QCheckBox] = []
@@ -249,7 +249,7 @@ class MapForm(QScrollArea):
         self.edit_title.setToolTip(
             "Change the name itself. Other maps with this title change too."
             if listed
-            else "This map has no title from the list"
+            else "This map shows no title"
         )
         bits = editor.property(number, "layer2Scroll") << 1
         bits |= editor.property(number, "parallaxType") << 6
@@ -267,7 +267,7 @@ class MapForm(QScrollArea):
         used, why = game_map.layer1 is not None, why_no_room(self._maps, number)
         self.properties.setVisible(used)
         self.unused.setVisible(not used)
-        self.unused.setText(f"{why}." if why else "The game never uses this map number.")
+        self.unused.setText(f"{why}." if why else "The game never uses this map.")
         self.new_room.setVisible(not used and not why)
 
     def _load_battles(self, number: int) -> None:
@@ -311,7 +311,7 @@ class MapForm(QScrollArea):
         self._brush_tile = tile
         self.fill.setEnabled(tile is not None)
         self.fill.setToolTip(
-            "The tile around the map. "
+            "The tile that fills the space around the map. "
             + ("Click to use the tile you paint with." if tile is not None
                else "To change it, choose a single tile to paint with first.")
         )  # fmt: skip

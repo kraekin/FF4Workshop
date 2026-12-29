@@ -121,7 +121,7 @@ def offer(parent: QWidget, use: Callable[[Session], bool]) -> bool:
 
 
 def _failed(parent: QWidget, error: Exception) -> None:
-    text = "The project could not be brought back."
+    text = "The project could not be restored."
     box = QMessageBox(QMessageBox.Icon.Warning, "FF4Workshop", text, parent=parent)
     box.setInformativeText(str(error))
     box.exec()
@@ -137,12 +137,12 @@ def _ask(parent: QWidget, one: content.Leftover) -> bool | None:
         parent=parent,
     )
     box.setInformativeText(
-        "FF4Workshop did not close as usual the last time. It kept a copy from "
+        "FF4Workshop did not close normally last time. It saved a copy on "
         f"{one.time:%d %B %Y, %H:%M}.\n\nYour project file is not changed until you save."
     )
-    go_on = box.addButton("Go on with it", roles.AcceptRole)
+    go_on = box.addButton("Restore my changes", roles.AcceptRole)
     later = box.addButton("Ask again later", roles.RejectRole)
-    throw = box.addButton("Delete the copy", roles.DestructiveRole)
+    throw = box.addButton("Discard them", roles.DestructiveRole)
     box.setDefaultButton(go_on)
     box.setEscapeButton(later)
     for button in (go_on, later, throw):

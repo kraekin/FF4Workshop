@@ -58,7 +58,7 @@ def test_values_are_shared_only_with_equals(books):
     before = [books.fights.monsters.parts(i) for i in range(224)]
     entry(books, IMP_REF, "Often").set(27)
     entry(books, IMP_REF, "Defense", "Defense").set(50)
-    entry(books, IMP_REF, "Most speed").set(40)
+    entry(books, IMP_REF, "Highest speed").set(40)
     after = [books.fights.monsters.parts(i) for i in range(224)]
     assert [i for i in range(224) if before[i] != after[i]] == [IMP]
 
@@ -70,7 +70,7 @@ def test_lists_of_attacks(books):
     assert lists(200) == {True}  # Zeromus, whom only an event starts.
     turn = [line.text for _, parts in lines(books, TRICKER).lines() for line in parts]
     assert "Peep" in turn
-    entry(books, DataRef(MONSTER, TRICKER), "List of attacks").set(1)
+    entry(books, DataRef(MONSTER, TRICKER), "Attack list").set(1)
     assert lists(TRICKER) == {False}
     now = [line.text for _, parts in lines(books, TRICKER).lines() for line in parts]
     assert now == turn, "it does the same from the other list"

@@ -24,12 +24,12 @@ from ff4workshop.services.monster_pictures import MonsterPictures
 KINDS = (MONSTER, BATTLE, GROUP, WORLD_GROUP, AUTO, SOLO)
 NEW = "New monsters"
 USUAL, MOON, BOTH, NOWHERE = (
-    "With the usual attacks", "With the moon's attacks", "With both", "In no battle",
+    "Normal attack list", "Moon attack list", "Both attack lists", "In no battle",
 )  # fmt: skip
-OVERWORLD, BELOW, UNUSED = "Overworld", "Underground and moon", "Found nowhere"
+OVERWORLD, BELOW, UNUSED = "Overworld", "Underground and moon", "Not used"
 _GROUP_TITLES = {
-    GROUP: "Random battles inside", WORLD_GROUP: "Random battles outside",
-    AUTO: "Run by themselves", SOLO: "With a part of the party",
+    GROUP: "Random battles in towns and dungeons", WORLD_GROUP: "Random battles on world maps",
+    AUTO: "Automatic battles", SOLO: "With only some of the party",
 }  # fmt: skip
 _TABLES = {
     MONSTER: ("monsterProperties", "monsterExperience", "monsterGP", "monsterGraphicsProperties"),
@@ -108,9 +108,9 @@ class BattleBooks:
         if ref.kind in (GROUP, WORLD_GROUP):
             return self.encounters.group_name(ref)
         if ref.kind == SOLO:
-            return f"Part of the party: {self.encounters.solo_name(ref.index)}"
+            return f"Only some: {self.encounters.solo_name(ref.index)}"
         if ref.kind == AUTO:
-            return f"By itself: {self.battles.name(self.encounters.special(ref))}"
+            return f"Automatic: {self.battles.name(self.encounters.special(ref))}"
         if ref.kind == BATTLE:
             return self.battles.name(ref.index)
         return self._catalog.monster(ref.index)

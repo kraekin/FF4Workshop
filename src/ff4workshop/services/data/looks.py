@@ -32,8 +32,8 @@ _FIRST_CALLED = 0x4D
 _PIXELS = 64
 _BLANK_TILE = bytes(_PIXELS)
 _NOTE = (
-    "A copy of its own can be drawn on without changing other monsters. It needs the 2 MB ROM. "
-    "Edit graphics below opens the picture."
+    "To draw on this monster without changing others, choose its own picture under Looks like. "
+    "That needs the expanded 2 MB ROM. Edit graphics below opens the picture."
 )
 _FULL_PICTURES = "The game has room for {} pictures of their own, and all are in use"
 _FULL_COLOURS = "All colours are in use. Choose those of another monster"
@@ -97,7 +97,7 @@ class MonsterLooks:
                 else:
                     self.look_like(monster, other)
 
-        names = ((_OWN, "Nobody else, it has its own picture"),
+        names = ((_OWN, "Its own picture"),
                  *(pair for pair in self._catalog.monsters() if pair[0] != monster))  # fmt: skip
         return Entry("Looks like", CHOICE, now, change, names,
                      tip="It takes the picture and the colours of the other monster")  # fmt: skip

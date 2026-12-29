@@ -31,8 +31,8 @@ _COMES_LATER = (
     (0, "Nobody"), (1, "The second one"), (3, "The third one"), (2, "The second and third one"),
 )  # fmt: skip
 _SONGS = (
-    (0x00, "The usual one"), (0x04, "The one for bosses"), (0x08, "The one for the four fiends"),
-    (0x0C, "What was playing before"),
+    (0x00, "Normal battle"), (0x04, "Boss battle"), (0x08, "The four fiends"),
+    (0x0C, "Keep the music that is playing"),
 )  # fmt: skip
 _CHECKS = (
     ("The party cannot run away", _MORE, 0x01, ""),
@@ -108,7 +108,7 @@ class Battles:
         entries: list[Entry] = []
         for kind in range(KINDS):
             entries += self._kind(forms, battle, kind, counts[kind])
-        entries.append(self._bits(forms, battle, "Comes later", _COUNTS, _HIDDEN, _COMES_LATER,
+        entries.append(self._bits(forms, battle, "Appears later", _COUNTS, _HIDDEN, _COMES_LATER,
                                   "Hidden until a monster's script calls them"))  # fmt: skip
         music = self._bits(forms, battle, "Music", _MORE, _SONG, _SONGS)
         more = [replace(music, listen=self._music)]
