@@ -149,6 +149,8 @@ _ADDED = (
     Table("sampleNames", "Your names of instruments", "array", None, 0, 64, blank=b"",
           layout=_NAME),
     Table("cutscenes", "Cutscenes", "array", None, 0, 255, blank=b"", layout={"type": "data"}),
+    Table("cutsceneSettings", "Settings Of Cutscenes", "array", None, 0, 128, blank=b"",
+          layout={"type": "data"}),
     Table("cutsceneNames", "Your names of cutscenes", "array", None, 0, 255, blank=b"",
           layout=_NAME),
 )  # fmt: skip

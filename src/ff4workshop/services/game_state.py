@@ -91,6 +91,10 @@ class GameState:
 
     # Memory
 
+    def remember(self, address: int, value: int) -> None:
+        """Set a value that has no name here."""
+        self._write(address, bytes((value,)))
+
     def _write(self, address: int, data: bytes) -> None:
         self.data[address - BASE : address - BASE + len(data)] = data
 

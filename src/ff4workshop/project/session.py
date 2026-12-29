@@ -58,6 +58,21 @@ class Session:
         project = Project.load(path)
         return cls(RomImage.load(project.rom_path), project)
 
+    def copy(self) -> "Session":
+        """The same edits in a session of its own. It is quick, because tables never change:
+        a change makes a new one."""
+        path = self.rom.path or self.project.rom_path
+        other = Session(self.rom, Project("Copy", path, expanded=self.expanded))
+        other._original, other._current = dict(self._original), dict(self._current)
+        return other
+
+    def is_like(self, other: "Session") -> bool:
+        """Whether both have the same in every table."""
+        changed = self._current.keys() | other._current.keys()
+        return self.expanded == other.expanded and all(
+            self.entries(key) == other.entries(key) for key in changed
+        )
+
     # Reading
 
     def table(self, key: str) -> Table:

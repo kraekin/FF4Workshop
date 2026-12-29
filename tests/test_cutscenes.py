@@ -114,7 +114,7 @@ def test_new_copy_rename_delete(book):
     for _ in range(2):
         book.session.undo()
     assert book.numbers() == [first, copy]
-    assert not book.exists(5) and not book.exists(None)
+    assert book.exists(5) and not book.exists(200) and not book.exists(None)
 
 
 def test_there_is_room_for_190(book):

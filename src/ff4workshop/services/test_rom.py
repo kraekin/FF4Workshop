@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from ff4workshop.errors import DataError, ExportError
 from ff4workshop.model.maps import is_high
 from ff4workshop.model.scripts import HALF
-from ff4workshop.project.document import Project
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_cpu, to_offset
 from ff4workshop.rom.checksum import CHECKSUM, SIZE_2MB, SIZE_BYTE, checksum_bytes
@@ -145,8 +144,7 @@ def _with_battle(session: Session, start: TestStart) -> Session:
 
 def copy_of(session: Session) -> Session:
     """The same edits in a session that is only for a test."""
-    path = session.rom.path or session.project.rom_path
-    return Session(session.rom, Project("Test", path, session.edits(), expanded=session.expanded))
+    return session.copy()
 
 
 def replace_event(session: Session, event: int, data: bytes) -> None:

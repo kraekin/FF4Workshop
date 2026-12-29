@@ -1,5 +1,6 @@
 """Preparing a test: which party, where it stands, and what runs."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -18,7 +19,9 @@ from ff4workshop.model.maps import (
 from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
 from ff4workshop.services.battle_places import BattlePlaces
-from ff4workshop.services.cutscenes.originals import original
+from ff4workshop.services.cutscenes.originals import ORIGINALS, original
+from ff4workshop.services.cutscenes.setting_list import values_of
+from ff4workshop.services.cutscenes.showing import showing
 from ff4workshop.services.events import Clause, Events, Script
 from ff4workshop.services.game_state import GameState
 from ff4workshop.services.maps import Maps
@@ -112,8 +115,10 @@ class Testing:
             raise DataError("The game never uses this map, so its lines cannot be shown")
         return self._with_event(options, number, bytes(_say(ref)))
 
-    def _with_event(self, options: Options, number: int, steps: bytes) -> bytes:
-        """Run steps as soon as a map appears."""
+    def _with_event(
+        self, options: Options, number: int, steps: bytes, known: Sequence[tuple[int, int]] = ()
+    ) -> bytes:
+        """Run steps as soon as a map appears. The state of the game can be told more before."""
         maps = Maps(copy_of(self._session))
         copy = self.with_maps(maps)
         # The copy is only for this test, so any event that the map does not need will do.
@@ -123,6 +128,8 @@ class Testing:
         replace_event(maps.session, event, steps + b"\xff")
         state = copy._state(options)
         copy._place(state, number, *copy._somewhere_to_stand(maps.get(number)))
+        for address, value in known:
+            state.remember(address, value)
         return copy._build(options, state, event=event)
 
     def cutscene(self, options: Options, cutscene: int, number: int | None = None) -> bytes:
@@ -130,6 +137,8 @@ class Testing:
         if number is None or world_of(number) is not None or not self._maps.is_used(number):
             number = 0
         data = self._session.entries("cutscenes")[cutscene]
+        if not data and cutscene not in ORIGINALS:
+            return self._program(options, cutscene, number)
         scene = unpack_cutscene(data) if data else original(cutscene)
         steps = b""
         if scene.is_room or scene.start is Start.HERE:
@@ -143,6 +152,20 @@ class Testing:
             x, y = self._somewhere_to_stand(self._maps.get(number))
             steps += _go_to(number, x, y, _GETS_BRIGHT if scene.end is End.BLACK else 0)
         return self._with_event(options, number, steps)
+
+    def _program(self, options: Options, cutscene: int, number: int) -> bytes:
+        """Play a cutscene of the original game that has no timeline."""
+        how, testing = showing(self._session, cutscene), self
+        if how.begins_with:
+            maps = Maps(copy_of(self._session))
+            key, value = how.begins_with
+            values_of(maps.session)[key] = value
+            testing = self.with_maps(maps)
+        steps = how.before + bytes((_CUTSCENE, cutscene)) + how.after
+        if how.goes_back:
+            x, y = self._somewhere_to_stand(self._maps.get(number))
+            steps += _go_to(number, x, y, _GETS_BRIGHT)
+        return testing._with_event(options, number, steps, how.state)
 
     def battle(self, options: Options, battle: int, number: int | None = None) -> bytes:
         """Start a battle at once. The map decides the background."""

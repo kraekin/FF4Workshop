@@ -126,3 +126,19 @@ def test_source_rom_cannot_be_overwritten(session, rod):
     for export in (export_rom, export_patch):
         with pytest.raises(ExportError, match="another file name"):
             export(session, session.rom.path)
+
+
+def test_a_copy_has_the_same_and_goes_its_own_way(rom):
+    session = Session.new(rom, "Test")
+    session.set_entry("eventScript", 5, b"\x01\xff")
+    session.set_expanded(True)
+    copy = session.copy()
+    assert copy.is_like(session) and session.is_like(copy)
+    assert copy.edits() == session.edits() and copy.expanded
+    session.set_entry("eventScript", 5, b"\x02\xff")
+    assert not copy.is_like(session) and copy.entries("eventScript")[5] == b"\x01\xff"
+    session.undo()
+    assert copy.is_like(session)
+    copy.set_entry("eventScript", 6, b"\x03\xff")
+    assert session.entries("eventScript")[6] != b"\x03\xff" and not session.is_like(copy)
+    assert not Session.new(rom, "Other").is_like(copy)

@@ -5,7 +5,9 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushBu
 
 from ff4workshop.model.cutscene import SCREENS, Cutscene
 from ff4workshop.project.session import Session
+from ff4workshop.services.cutscenes.film import Film
 from ff4workshop.services.cutscenes.soundtrack import soundtrack, time_of
+from ff4workshop.services.sound.player import Track
 from ff4workshop.ui.kit import M, WindowState, set_margins
 from ff4workshop.ui.listening import listener
 
@@ -23,7 +25,7 @@ class CutscenePlayer(QWidget):
         super().__init__()
         self._session = session
         self._state = WindowState("cutscenes")
-        self._scene: Cutscene | None = None
+        self._scene: Cutscene | Film | None = None
         self.time = 0
         self.playing = False
         self._begun = 0.0
@@ -102,8 +104,17 @@ class CutscenePlayer(QWidget):
         listener().stop(self)
         if not self.playing or not self.sound.isChecked() or self.speed.currentData() != 1:
             return
-        if track := soundtrack(self._session, self._scene, self.time):
+        if track := self._track():
             listener().play(track, self)
+
+    def _track(self) -> Track | None:
+        """What is heard from this moment on."""
+        return soundtrack(self._session, self._scene, self.time)
+
+    @property
+    def _is_ready(self) -> bool:
+        """Whether all of it can be shown already."""
+        return True
 
     def go(self, time: int) -> None:
         """Show one moment, and stay there."""
@@ -123,6 +134,10 @@ class CutscenePlayer(QWidget):
                 self._clock.start()
         time = int(now)
         if time >= self._scene.length:
+            if not self._is_ready:
+                self._begun = float(self.time)
+                self._clock.start()
+                return
             if not self.repeat.isChecked():
                 self.go(self._scene.length - 1)
                 return
@@ -130,7 +145,7 @@ class CutscenePlayer(QWidget):
             self._restart()
         if time != self.time:
             self.time = time
-            self._show_count()
+            self.show_count()
             self.moved.emit()
 
     def _switch_sound(self, on: bool) -> None:
@@ -142,9 +157,9 @@ class CutscenePlayer(QWidget):
         self.play.setText("Pause" if self.playing else "Play")
         for button in (self.first, self.play, self.back, self.next):
             button.setEnabled(self._scene is not None)
-        self._show_count()
+        self.show_count()
 
-    def _show_count(self) -> None:
+    def show_count(self) -> None:
         if self._scene is None:
             self.count.setText("")
             return

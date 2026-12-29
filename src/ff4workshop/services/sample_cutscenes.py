@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 
+from ff4workshop.errors import DataError
 from ff4workshop.model.cutscene import (
     GREEN,
     RED,
@@ -21,6 +22,7 @@ from ff4workshop.model.cutscene import (
 )
 from ff4workshop.services.cutscenes.book import CutsceneBook
 from ff4workshop.services.cutscenes.kinds import PARTY, object_kinds
+from ff4workshop.services.cutscenes.setting_list import settings_of
 
 _ENTERPRISE, _RED_WING, _WHALE, _TANK, _GIANT = 1, 2, 5, 9, 13
 _SPARKLE = 21
@@ -260,3 +262,11 @@ class CutsceneEdits:
         scene = self._book.scene(number)
         rest = tuple(one for one in scene.effects if one.kind is not Kind.SONG)
         self._book.put(number, replace(scene, effects=rest, map_song=False), "Take the music out")
+
+    def set(self, number: int, values: dict[str, int]) -> None:
+        """Change settings of an original cutscene that has no timeline, by their keys."""
+        for setting in settings_of(number):
+            if setting.key in values:
+                self._book.set(number, setting, values[setting.key])
+        if wrong := values.keys() - {one.key for one in settings_of(number)}:
+            raise DataError(f"Cutscene {number} has no {', '.join(sorted(wrong))}")

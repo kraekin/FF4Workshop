@@ -10,6 +10,8 @@ _BATTLES = ("battleProperties", "monsterName")
 _MAPS = ("mapProperties", "mapTitle")
 _SWITCHES = ("switchNames",)
 _SWITCH_COUNT = 256
+_TEXTS, _HALF = ("eventDialog1", "characterNames"), 256
+_MEMBERS, _MEMBER_COUNT = ("CharInitEquip", "characterNames"), 21
 
 
 class ChoiceLists:
@@ -40,6 +42,23 @@ class ChoiceLists:
         maps = self._events.maps
         return self._kept(_MAPS, lambda: tuple(
             (n, maps.name(n)) for n in range(maps.count) if maps.is_used(n)
+        ))  # fmt: skip
+
+    @property
+    def scrolls(self) -> Choices:
+        """The texts that the prologue can scroll, by their number in the second half."""
+        events = self._events
+        return self._kept(_TEXTS, lambda: tuple(
+            (n, events.shown_text(_TEXTS[0], _HALF + n) or f"Empty text {_HALF + n}")
+            for n in range(_HALF)
+        ))  # fmt: skip
+
+    @property
+    def members(self) -> Choices:
+        """Everybody who can be in the party, some with several numbers."""
+        labels = self._events.labels
+        return self._kept(_MEMBERS, lambda: tuple(
+            (n, f"{labels.of(_MEMBERS[0], n - 1)} ({n})") for n in range(1, _MEMBER_COUNT + 1)
         ))  # fmt: skip
 
     @property

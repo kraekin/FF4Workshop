@@ -1,7 +1,9 @@
 """Turning a shot of the running game into a Qt image."""
 
+from functools import lru_cache
+
 from PySide6.QtCore import QRect
-from PySide6.QtGui import QColor, QImage, QPainter, qRgb
+from PySide6.QtGui import QColor, QImage, QPainter, QRegion, qRgb
 
 from ff4workshop.services.animations.screen import (
     BACKDROP,
@@ -17,6 +19,7 @@ from ff4workshop.services.animations.screen import (
     is_see_through,
     layers,
 )
+from ff4workshop.services.animations.turned import TurnedGround
 
 _SHEET = 256
 _CLEAR = 0
@@ -39,7 +42,12 @@ class ShotPicture:
             )[0]  # fmt: skip
             painter.fillRect(0, top, WIDTH, lines, QColor(*back))
         for layer in layers(shot, self._screens):
-            if isinstance(layer, Ground):
+            if shot.window:
+                number = SPRITES if isinstance(layer, tuple) else getattr(layer, "number", 0)
+                painter.setClipRegion(_seen(shot.window, _window_of(shot, number)))
+            if isinstance(layer, TurnedGround):
+                self._draw_turned(painter, shot, layer)
+            elif isinstance(layer, Ground):
                 self._draw_ground(painter, shot, layer)
             else:
                 self._draw_sprites(painter, shot, layer)
@@ -93,12 +101,42 @@ class ShotPicture:
                 line += lines
         painter.setOpacity(1)
 
+    def _draw_turned(self, painter: QPainter, shot: Shot, ground: TurnedGround) -> None:
+        image = QImage(ground.pixels, WIDTH, HEIGHT, WIDTH, QImage.Format.Format_Indexed8)
+        image.setColorTable(self._table(shot, 0, shot.mixing[0]))
+        painter.drawImage(0, 0, image)
+
     def _draw_sprites(self, painter: QPainter, shot: Shot, sprites: tuple[Sprite, ...]) -> None:
         if sprites:
             # The battle never mixes sprites on only a part of the screen.
             table = self._table(shot, SPRITES, shot.mixing[0])
             for sprite in sprites:
                 painter.drawImage(sprite.x, sprite.y, self._picture(sprite, sprite.size, table))
+
+
+def _window_of(shot: Shot, layer: int) -> int:
+    """How a window hides a part of a layer: 0 not at all, 2 inside of it, 3 around it."""
+    if not shot.port(0x212E) >> layer & 1:
+        return 0
+    choice = shot.port(0x2123 + layer // 2) >> layer % 2 * 4 & 3
+    return choice if choice & 2 else 0
+
+
+@lru_cache(64)
+def _seen(window: bytes, kind: int) -> QRegion:
+    """The part of the screen where a layer is not hidden."""
+    screen = QRegion(0, 0, WIDTH, HEIGHT)
+    if not kind:
+        return screen
+    inside, top = QRegion(), 0
+    for line in range(1, HEIGHT + 1):
+        here = window[top * 2 : top * 2 + 2]
+        if line < HEIGHT and window[line * 2 : line * 2 + 2] == here:
+            continue
+        if here[0] <= here[1]:
+            inside += QRegion(here[0], top, here[1] - here[0] + 1, line - top)
+        top = line
+    return inside if kind == 3 else screen.subtracted(inside)
 
 
 def _mixing_strips(mixing: bytes) -> list[tuple[int, int, int]]:

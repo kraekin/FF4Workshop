@@ -14,6 +14,9 @@ from ff4workshop.services.cutscenes.editing import new_cutscene
 from ff4workshop.services.cutscenes.names import is_own, is_there, new_name, new_numbers, title
 from ff4workshop.services.cutscenes.originals import ORIGINALS, original
 from ff4workshop.services.cutscenes.picture import CutscenePictures
+from ff4workshop.services.cutscenes.setting_list import settings_of, values_of
+from ff4workshop.services.cutscenes.settings import Setting
+from ff4workshop.services.cutscenes.showing import FULL_SCREEN
 from ff4workshop.services.cutscenes.zoom import Zoom, zoom_of
 from ff4workshop.services.events import Events
 from ff4workshop.services.use import Use
@@ -31,6 +34,7 @@ class CutsceneBook:
         self.zoom: Zoom = zoom_of(self.session.rom)
         self.pictures = CutscenePictures(self.session)
         self.lists = ChoiceLists(events)
+        self.settings = values_of(self.session)
         self._uses: dict[int, list[Use]] = {}
         self._read_from: tuple = ()
         self._checked: tuple[Cutscene, tuple[Problem, ...]] | None = None
@@ -43,21 +47,36 @@ class CutsceneBook:
 
     @property
     def originals(self) -> tuple[int, ...]:
-        """Those of the original game that can be changed."""
+        """Those of the original game that have a timeline."""
         return ORIGINALS
 
+    @property
+    def full_screen(self) -> tuple[int, ...]:
+        """Programs of the original game that show a picture of their own."""
+        return tuple(sorted(FULL_SCREEN))
+
+    @property
+    def others(self) -> tuple[int, ...]:
+        """Programs that change something on a map, or only a value."""
+        known = {*ORIGINALS, *FULL_SCREEN}
+        return tuple(n for n in range(ORIGINAL_CUTSCENES) if n not in known)
+
     def is_original(self, number: int) -> bool:
-        return number in ORIGINALS
+        return number < ORIGINAL_CUTSCENES
+
+    def has_timeline(self, number: int) -> bool:
+        """The others are programs with some values that can be set."""
+        return not self.is_original(number) or number in ORIGINALS
 
     def is_changed(self, number: int) -> bool:
         """Whether an original one is different now."""
+        if not self.has_timeline(number):
+            return any(self.settings.is_changed(one.key) for one in settings_of(number))
         return self.is_original(number) and is_own(self.session, number)
 
     def exists(self, number: int | None) -> bool:
         """Whether the window can show it."""
-        if number is None or number < ORIGINAL_CUTSCENES:
-            return number in ORIGINALS
-        return is_there(self.session, number)
+        return number is not None and is_there(self.session, number)
 
     def title(self, number: int) -> str:
         return title(self.session, number)
@@ -93,14 +112,24 @@ class CutsceneBook:
         """Store another version. Changes with the same mark are one step for undo."""
         merge = None if merge is None else (CUTSCENE, number, merge)
         # The game plays its own version for as long as nothing is different.
-        same = self.is_original(number) and scene == original(number)
+        same = number in ORIGINALS and scene == original(number)
         with self.session.step(name, DataRef(CUTSCENE, number), merge=merge):
             self.session.set_entry("cutscenes", number, b"" if same else pack_cutscene(scene))
 
     def put_back(self, number: int) -> None:
         """Play the version of the original game again."""
         with self.session.step("Put back the original cutscene", DataRef(CUTSCENE, number)):
-            self.session.set_entry("cutscenes", number, b"")
+            if self.has_timeline(number):
+                self.session.set_entry("cutscenes", number, b"")
+                return
+            for setting in settings_of(number):
+                self.settings[setting.key] = setting.value
+
+    def set(self, number: int, setting: Setting, value: int) -> None:
+        """Change a value of a cutscene that has no timeline."""
+        place = DataRef(CUTSCENE, number)
+        with self.session.step("Change the cutscene", place, merge=(place, setting.key)):
+            self.settings[setting.key] = value
 
     def change(self, number: int, work: Callable[[Cutscene], Cutscene], name: str) -> None:
         self.put(number, work(self.scene(number)), name)

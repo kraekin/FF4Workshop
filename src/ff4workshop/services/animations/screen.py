@@ -10,6 +10,7 @@ from functools import lru_cache
 from itertools import groupby
 
 from ff4workshop.codecs.graphics import unpack_tiles
+from ff4workshop.services.animations.turned import Turned, TurnedGround, draw
 from ff4workshop.simulator.cpu import Cpu
 
 WIDTH, HEIGHT = 256, 224
@@ -39,6 +40,10 @@ class Shot:
 
     sounds: tuple[tuple[int, int], ...] = ()
     """The sounds that start with it, and from how far right each one comes."""
+    turned: Turned | None = None
+    """How the only background is turned, if the console shows it that way."""
+    window: bytes = b""
+    """Between which places each line shows something, or nothing. Battles do without it."""
 
     def port(self, address: int) -> int:
         return self.ports[address - 0x2100]
@@ -67,17 +72,17 @@ class Camera:
         cpu.changed_video.clear()
         running = cpu.io[0x420C]
         scroll = tuple(
-            _by_line(cpu, channel, _LINE) if running >> channel & 1 else bytes(_LINE * HEIGHT)
+            by_line(cpu, channel, _LINE) if running >> channel & 1 else bytes(_LINE * HEIGHT)
             for channel in range(3)
         )
-        mixing = _by_line(cpu, 7, 1) if running >> 7 & 1 else bytes((cpu.io[0x2131],)) * HEIGHT
+        mixing = by_line(cpu, 7, 1) if running >> 7 & 1 else bytes((cpu.io[0x2131],)) * HEIGHT
         return Shot(
             tuple(self._video), bytes(cpu.colours), bytes(cpu.sprites), scroll, mixing,
             tuple(cpu.fixed_colour), bytes(cpu.io[0x2100:0x2140]), step,
         )  # fmt: skip
 
 
-def _by_line(cpu: Cpu, channel: int, size: int) -> bytes:
+def by_line(cpu: Cpu, channel: int, size: int) -> bytes:
     """What a channel writes to the picture hardware on each line of the screen (HDMA)."""
     io, at = cpu.io, 0x4300 + channel * 16
     table = io[at + 4] << 16 | io[at + 3] << 8 | io[at + 2]
@@ -215,12 +220,19 @@ class Sprite:
     size: int
 
 
-Layer = Ground | tuple[Sprite, ...]
+Layer = Ground | TurnedGround | tuple[Sprite, ...]
 
 
 def layers(shot: Shot, screens: Screens) -> Iterator[Layer]:
     """Everything on the screen, from the back to the front."""
     shown = shot.port(0x212C)
+    if shot.turned:
+        sprites = _sprites(shot) if shown >> SPRITES & 1 else [()] * 4
+        yield sprites[0]
+        if shown & 1:
+            yield draw(shot.video, shot.turned)
+        yield from sprites[1:]
+        return
     grounds = {n: _ground(shot, screens, n) for n in range(3) if shown >> n & 1}
     sprites = _sprites(shot) if shown >> SPRITES & 1 else [()] * 4
     text_in_front = shot.port(0x2105) & 8

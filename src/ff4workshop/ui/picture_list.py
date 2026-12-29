@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.services.data.books import Row
 from ff4workshop.ui.kit import ACCENT, M, S, set_margins
+from ff4workshop.ui.lists import back_to
 
 _DATA = Qt.ItemDataRole.UserRole
 ALL, CHANGED = "All", "Changed"
@@ -104,9 +105,7 @@ class PictureList(QWidget):
                     self.list.setCurrentItem(item)
             if self.list.currentItem() is None and self.list.count():
                 self.list.setCurrentRow(0)
-            self.list.verticalScrollBar().setValue(place)
-        if self.list.currentItem():
-            self.list.scrollToItem(self.list.currentItem())
+            back_to(self.list, place)
         self._later.start()
         self.chosen.emit()
 

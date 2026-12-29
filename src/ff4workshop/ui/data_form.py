@@ -16,7 +16,7 @@ from ff4workshop.services.data.forms import (
     Section,
 )  # fmt: skip
 from ff4workshop.ui.behaviour_table import BehaviourTable
-from ff4workshop.ui.camera_map import CameraMap
+from ff4workshop.ui.camera_map import CameraMap, SpotMap
 from ff4workshop.ui.entry_fields import LABELS, add_field, look_of, new_form, show_entry
 from ff4workshop.ui.formation_view import FormationView, MonsterView
 from ff4workshop.ui.kit import L, M, S, mark, set_margins
@@ -28,6 +28,7 @@ from ff4workshop.ui.tile_chooser import TileChooser
 _SHAPES = {
     "levels": LevelTable, "spells": SpellTable, "picture": MonsterView,
     "formation": FormationView, "behaviour": BehaviourTable, "camera map": CameraMap,
+    "spot": SpotMap,
     "tiles": TileChooser,
 }  # fmt: skip
 

@@ -26,6 +26,7 @@ from ff4workshop.services.data.books import DataBooks
 from ff4workshop.ui.data_form import DataForm
 from ff4workshop.ui.fields import finish_typing
 from ff4workshop.ui.kit import ACCENT, XL, L, M, WindowState, set_margins
+from ff4workshop.ui.lists import back_to
 from ff4workshop.ui.room import make_room
 from ff4workshop.ui.use_tree import UseTree
 
@@ -176,9 +177,7 @@ class DataWindow(QDialog):
                     self.list.setCurrentItem(item)
             if self.list.currentItem() is None and self.list.count():
                 self.list.setCurrentRow(0)
-            self.list.verticalScrollBar().setValue(place)
-        if self.list.currentItem():
-            self.list.scrollToItem(self.list.currentItem())
+            back_to(self.list, place)
         self._show()
 
     def _show_groups(self, groups: list[str]) -> None:

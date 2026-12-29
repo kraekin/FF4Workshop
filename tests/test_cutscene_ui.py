@@ -256,8 +256,8 @@ def test_the_step_of_an_event(cutscenes, window):  # noqa: F811
     for step in range(3):
         view.scripts.choose(0, ((0, step),))
         buttons.append((form.show_data.isEnabled(), form.show_data.toolTip()))
-    assert buttons[0] == (True, "") and not buttons[1][0] and not buttons[2][0]
-    assert "original" in buttons[1][1] and "does not exist" in buttons[2][1]
+    assert buttons[0] == buttons[1] == (True, "") and not buttons[2][0]
+    assert "does not exist" in buttons[2][1]
     assert "Cutscene 90" in form.problem.text() or "exist" in form.problem.text()
     view.scripts.choose(0, ((0, 0),))
     form.show_data.click()

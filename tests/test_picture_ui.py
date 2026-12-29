@@ -20,6 +20,7 @@ from ff4workshop.model.data_refs import (
     DataRef,
 )  # fmt: skip
 from ff4workshop.model.maps import Npc
+from ff4workshop.ui.data_tool import SPELLS
 from ff4workshop.ui.formation_view import MonsterView
 from ff4workshop.ui.picture_files import ImportDialog, read_image, write_png
 from ff4workshop.ui.pixel_tools import Tool
@@ -271,3 +272,18 @@ def test_images_that_do_not_fit(window, tmp_path):  # noqa: F811
     path.write_bytes(b"nothing")
     with pytest.raises(WorkshopError, match="not an image"):
         read_image(path)
+
+
+def test_the_list_stays_in_place_after_a_change(window, app):  # noqa: F811
+    lists = shown(window, IMP).pictures.list, opened(window, DataRef(SPELL, 1)).list
+    for names, again in zip(
+        lists, (window.pictures.window, window.data.windows[SPELLS]), strict=True
+    ):
+        bar = names.verticalScrollBar()
+        bar.setValue(bar.maximum() // 2)
+        names.setCurrentItem(names.itemAt(20, 80))
+        app.processEvents()
+        place = bar.value()
+        again.refresh()
+        app.processEvents()
+        assert bar.value() == place > 0

@@ -76,7 +76,7 @@ def test_changing_and_putting_back(book):
 def test_what_cannot_be_done(book):
     with pytest.raises(DataError, match="cannot be deleted"):
         book.delete(3)
-    assert not book.exists(5) and book.exists(3) and not book.exists(65)
+    assert book.exists(5) and book.exists(3) and not book.exists(65)
 
 
 def test_a_copy_is_a_new_one(book):

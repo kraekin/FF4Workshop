@@ -28,7 +28,7 @@ from ff4workshop.model.data_refs import (
 from ff4workshop.model.maps import HALF, is_high
 from ff4workshop.model.scripts import Spot
 from ff4workshop.model.texts import TextRef
-from ff4workshop.services.cutscenes.names import CUTSCENES, is_there
+from ff4workshop.services.cutscenes.names import is_there
 from ff4workshop.services.sound.player import Piece
 from ff4workshop.services.step_editing import MOST_TIMES, times_of
 from ff4workshop.services.step_fields import (
@@ -193,8 +193,6 @@ class StepForm(QWidget):
             self.show_data.setToolTip(why_not)
 
     def _why_no_cutscene(self) -> str:
-        if self._about.index < CUTSCENES:
-            return "The cutscenes of the original game cannot be changed yet"
         session = self._context.maps.session
         return "" if is_there(session, self._about.index) else "This cutscene does not exist"
 

@@ -316,7 +316,7 @@ project has cutscenes)
 **The original cutscenes** (`services/cutscenes/originals/`, compared with the game's own programs in
 the simulator, in `tests/test_originals_game.py`)
 - 40 of them can be rebuilt as timelines. The others are the flying of the Lunar Whale (32, 45, 47, 48)
-  and the tent or cabin (5).
+  and the tent or cabin (5). These have settings instead.
 - Sight and the dwarven bread (51, `$00:C710`) show the world straight from above. `$AD` goes from `$20` to `$78`,
   and all lines get the size `$AD` * 8, so from 1 to 3.75 times. The disassembly says 2 to 7.5, but the
   registers of the console show the half of it.
@@ -332,6 +332,38 @@ the simulator, in `tests/test_originals_game.py`)
   player loads them when the game draws the party again (`$15:B311`), not before, because
   objects of the cutscene are still on the screen until then.
 - Leviatan rises between the two halves of the whirlpool: the front half is in front of him.
+
+**The cutscenes without a timeline** (`services/cutscenes/setting_list.py` has all 73 values with
+their places in the ROM)
+Read in the 1.1 code. Then each value was changed alone, and the game's own program was played in the
+simulator to see that this cutscene, and no other one, became different (`tests/test_cutscene_films.py`).
+
+- Who plays them: 5 the events 119 and 120; 9 `$15` (21); 10 135; 11 134; 13 82; 25-27 27; 28 124; 29 129, 132, 149, 167
+  and 253; 32 157; 40 139; 45 233; 46 140; 47 234; 48 230; 50 100 and 158; 52 253; 55-57 and 63 231; 61 and 62
+  7, 131 and 253. Nothing plays 60.
+- The times to get bright or dark are masks for the clock, so only 1, 2, 4, 8, 16 or 32 screens for a step are possible.
+- The prologue (9) scrolls layer 3 only between two lines: the interrupt of dialogue windows changes `$2112`
+  at the top and the bottom of the window. Sprites are not seen there, so the moons must be at Y 84 or lower.
+- The prophecy (50) adds 2 to `$20` for each screen (`$00:C5AB`), and a line is done at 256. Other speeds need more
+  bytes, so they use 8 bytes of our own at `$00:FD40`. Bank `$00` has 651 empty bytes from `$FD31` on, in both sizes.
+- **Stars** of the telescope (`$00:C41F`) and the flights (`$00:A360`): 124 on each screen, from a list of 256 places (the
+  random numbers), going on where the last screen ended. So each is seen on about every other screen. If
+  the loop is cut short, each star is seen more seldom and blinks. So 14 bytes at `$00:FD50` hide those of the
+  list above a number instead (`test_fewer_stars_twinkle_as_before`).
+- The picture of the Earth (`$7E8000`-`$7EFFFF`) is made by 55 only, and 56 uses it again. Without 55 before it, the
+  Earth is a ring. So "Test in the game" plays one second of 55 before 56.
+- The planets are at an angle of 512 steps, and move on by adding a negative number, against the clock.
+- The credits (57) turn all stars in each step, and a step takes as many screens as it needs: 3 with 80 stars.
+  With 5 stars they take about a third of the time. Counted from the cycles of each instruction and its reads and
+  writes (6 or 8 clocks): 957,000 clocks for a step, of 346,888 in a screen after the interrupt. It is about 10,700
+  instructions in a screen, which `film.py` uses.
+- The credits never end. The song after The End is at 0x9F011.
+- The flights of the Big Whale (32, 45, 47, 48): the small moon or Earth is made of sprites, and the large one
+  is mode 7 and always in the middle. 47 flies to the moon from the Earth, and back from the moon.
+- 26 and 27 only move layer 2. Layer 1 is still hidden by 25.
+- 28 puts the Enterprise on the overworld, and 40 in the underground. Both programs have the same length,
+  so each can do either.
+- 63 gives one character (`$0B`, Cecil) 1 HP, and all others 0 HP and the state `$80` (swoon).
 
 **What the game does by itself**
 - Its routines need the high byte of A to be 0.
