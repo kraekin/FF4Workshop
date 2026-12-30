@@ -43,6 +43,7 @@ from ff4workshop.services.cutscenes.exporting import (
 )
 from ff4workshop.services.cutscenes.setting_list import values_of
 from ff4workshop.services.data.item_rules import rule_changes
+from ff4workshop.services.data.joining import member_changes
 from ff4workshop.services.data.summons import summon_changes
 from ff4workshop.services.sound.placing import sound_changes
 from ff4workshop.services.ways_out import remembered_table
@@ -204,7 +205,12 @@ def build_rom(session: Session) -> bytes:
     for key in changed:
         if key not in movable and session.table(key).blank is None:
             placed.append(_write_fixed(session, writer, session.table(key)))
-    changes = *sound_changes(session), *summon_changes(session), *values_of(session).changes()
+    changes = (
+        *sound_changes(session),
+        *summon_changes(session),
+        *member_changes(session),
+        *values_of(session).changes(),
+    )
     for offset, before, after, name in changes:
         if session.rom.data[offset : offset + len(before)] != before:
             raise ExportError(f"{name}: the ROM is not as expected at 0x{offset:X}")

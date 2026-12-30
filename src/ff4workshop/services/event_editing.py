@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from ff4workshop.codecs.script import Command
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import EventTrigger, Npc
+from ff4workshop.model.maps import EventTrigger, GameTrigger, Npc, Source
 from ff4workshop.model.scripts import (
     HALF,
     LAST_EVENT,
@@ -23,6 +23,7 @@ from ff4workshop.services import records
 from ff4workshop.services import step_editing as steps
 from ff4workshop.services.event_uses import EventUses
 from ff4workshop.services.events import Events
+from ff4workshop.services.game_triggers import GAME_TRIGGERS
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.use import Use
 
@@ -139,12 +140,13 @@ class EventEditor:
         with self.session.step(step, place):
             self.session.set_entry(table, index, name.encode("utf-8"))
 
-    def others_that_run(
-        self, event: int, number: int, item: EventTrigger | Npc | None
-    ) -> list[Use]:
+    def others_that_run(self, event: int, number: int, item: Source | None) -> list[Use]:
         """What else runs an event, apart from one character or tile."""
         found = self.uses.of_event(event)
-        own = [use for use in found if item and use.place == (number, item.x, item.y)]
+        if isinstance(item, GameTrigger):
+            own = [use for use in found if use.trigger == item.script]
+        else:
+            own = [use for use in found if item and use.place == (number, item.x, item.y)]
         if own:
             # Only one: something else on the same tile counts as well.
             found.remove(own[0])
@@ -152,15 +154,15 @@ class EventEditor:
 
     # What decides which event runs
 
-    def choices(self, item: EventTrigger | Npc) -> tuple[Choice, ...]:
+    def choices(self, item: Source) -> tuple[Choice, ...]:
         return read_choices(self._data(item)[0])
 
-    def _data(self, item: EventTrigger | Npc) -> tuple[bytes, tuple[int, ...]]:
-        if isinstance(item, EventTrigger):
+    def _data(self, item: Source) -> tuple[bytes, tuple[int, ...]]:
+        if isinstance(item, EventTrigger | GameTrigger):
             return self.session.entries("triggerScript")[item.script], ()
         return split_lines(self.session.entries("npcScript")[item.number])
 
-    def sharers(self, number: int, item: EventTrigger | Npc) -> list[Use]:
+    def sharers(self, number: int, item: Source) -> list[Use]:
         """Other things that change along with what one runs."""
         if isinstance(item, Npc):
             # Some maps have the same character several times.
@@ -172,18 +174,27 @@ class EventEditor:
             ]  # fmt: skip
             uses = self.uses.of_character(item.number).tests
             return [*twins, *(use for use in uses if use.place[0] != number)]
-        found = []
-        for other in self.maps.numbers:
-            if not self.maps.is_used(other):
-                continue
-            for thing in self.maps.get(other).objects:
-                same = isinstance(thing, EventTrigger) and thing.script == item.script
-                if same and (other, thing.x, thing.y) != (number, item.x, item.y):
-                    found.append(Use(self.maps.name(other), (other, thing.x, thing.y)))
+        known = GAME_TRIGGERS.get(item.script) if isinstance(item, EventTrigger) else None
+        found = [Use(known.text, trigger=item.script)] if known else []
+        for other, thing in self._tiles_with(item.script):
+            if isinstance(item, GameTrigger) or (other, thing.x, thing.y) != (
+                number, item.x, item.y
+            ):  # fmt: skip
+                found.append(Use(self.maps.name(other), (other, thing.x, thing.y)))
         return found
 
+    def _tiles_with(self, script: int) -> list[tuple[int, EventTrigger]]:
+        """The tiles that run a trigger script, with their maps."""
+        return [
+            (number, thing)
+            for number in self.maps.numbers
+            if self.maps.is_used(number)
+            for thing in self.maps.get(number).objects
+            if isinstance(thing, EventTrigger) and thing.script == script
+        ]
+
     def set_choices(
-        self, number: int, item: EventTrigger | Npc, choices: Sequence[Choice], *,
+        self, number: int, item: Source, choices: Sequence[Choice], *,
         alone: bool = False, lines: tuple[int, ...] | None = None, name: str = "Change conditions",
     ) -> None:  # fmt: skip
         """Change which events run when. alone leaves everything that shares them as it is."""
@@ -191,7 +202,7 @@ class EventEditor:
         if any(choice.event >= HALF for choice in choices) and not self.session.expanded:
             raise DataError("Events from 256 on need the expanded 2 MB ROM")
         with self.session.step(name, number):
-            if isinstance(item, EventTrigger):
+            if isinstance(item, EventTrigger | GameTrigger):
                 self._set_trigger(number, item, write_choices(choices), alone)
                 return
             if alone:
@@ -203,13 +214,20 @@ class EventEditor:
             self.session.separate("npcScript", item.number)
             self.session.set_entry("npcScript", item.number, write_choices(choices, said))
 
-    def _set_trigger(self, number: int, item: EventTrigger, data: bytes, alone: bool) -> None:
-        if not alone:
-            self.session.separate("triggerScript", item.script)
-            self.session.set_entry("triggerScript", item.script, data)
+    def _set_trigger(
+        self, number: int, item: EventTrigger | GameTrigger, data: bytes, alone: bool
+    ) -> None:
+        if alone and isinstance(item, GameTrigger):
+            # The program knows its number, so the tiles get another script instead.
+            other = self._objects.script_with(self._data(item)[0])
+            for place, tile in self._tiles_with(item.script):
+                self._objects.change(place, tile, records.run_event(tile.raw, other))
+        elif alone:
+            script = self._objects.script_with(data)
+            self._objects.change(number, item, records.run_event(item.raw, script))
             return
-        script = self._objects.script_with(data)
-        self._objects.change(number, item, records.run_event(item.raw, script))
+        self.session.separate("triggerScript", item.script)
+        self.session.set_entry("triggerScript", item.script, data)
 
     def set_line(self, number: int, npc: Npc, which: int, line: int) -> None:
         """Choose what a character says for one of its own lines."""

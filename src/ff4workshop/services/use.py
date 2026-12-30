@@ -11,5 +11,7 @@ class Use:
     place: tuple[int, int, int] | None = None
     """The map and tile to show."""
     event: int | None = None
+    trigger: int | None = None
+    """The trigger script, if the program runs it by itself."""
     data: DataRef | None = None
     """An item, monster, battle or other thing that has a page."""

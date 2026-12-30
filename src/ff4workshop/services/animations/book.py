@@ -31,7 +31,6 @@ from ff4workshop.services.data.books import Row
 from ff4workshop.services.data.catalog import (
     FIRST_ATTACK,
     FIRST_USABLE,
-    LAST_ATTACK,
     LAST_UNNAMED,
     LAST_USABLE,
     Catalog,
@@ -81,8 +80,6 @@ class AnimationBook:
         if FIRST_CALLED <= index <= LAST_CALLED:
             name = catalog.spell(spell := calling_spell(index))
             return f"{name} (attack {index - called_attack(ASURA) + 1})" if spell == ASURA else name
-        if index > LAST_ATTACK:
-            return dict(catalog.monster_attacks())[index]
         name = catalog.spell(index)
         # Some items use spells that share their name with a called monster.
         return f"{name} (as an item)" if FIRST_CALL <= index <= BAHAMUT else name

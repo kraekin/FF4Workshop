@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.maps import Chest, Door, EventTrigger, MapObject, Npc
+from ff4workshop.model.maps import Chest, Door, EventTrigger, GameTrigger, MapObject, Npc
 from ff4workshop.services.details import Details, title_of
 from ff4workshop.services.events import Script
 from ff4workshop.services.maps import Maps
@@ -30,6 +30,11 @@ _KINDS = (
     (Door, "Doors and exits"),
     (EventTrigger, "Events"),
     (Npc, "Characters"),
+)
+_RUNS = (
+    (EventTrigger, "Stepping on a tile"),
+    (Npc, "Talking to someone"),
+    (GameTrigger, "Run by the game itself"),
 )
 
 
@@ -85,8 +90,10 @@ class ScriptList(QTreeWidget):
     def load(self, scripts: list[Script]) -> None:
         self.blockSignals(True)
         self.clear()
-        for kind, name in ((EventTrigger, "Stepping on a tile"), (Npc, "Talking to someone")):
+        for kind, name in _RUNS:
             found = [script for script in scripts if isinstance(script.source, kind)]
+            if not found and kind is GameTrigger:
+                continue
             group = QTreeWidgetItem(self, [name, str(len(found))])
             group.setFlags(Qt.ItemFlag.ItemIsEnabled)
             for column in range(2):
@@ -106,15 +113,16 @@ class ScriptList(QTreeWidget):
             self.picked.emit(script)
 
 
-def _add(group: QTreeWidgetItem, text: str, item: MapObject) -> QTreeWidgetItem:
-    row = QTreeWidgetItem(group, [text, f"{item.x}, {item.y}"])
+def _add(group: QTreeWidgetItem, text: str, item: MapObject | GameTrigger) -> QTreeWidgetItem:
+    place = "" if isinstance(item, GameTrigger) else f"{item.x}, {item.y}"
+    row = QTreeWidgetItem(group, [text, place])
     row.setData(0, _DATA, item)
     row.setToolTip(0, text)
     row.setForeground(1, QColor(COLORS["text_dim"]))
     return row
 
 
-def _select(tree: QTreeWidget, target: MapObject | None) -> None:
+def _select(tree: QTreeWidget, target: MapObject | GameTrigger | None) -> None:
     """Select the row for an object, without announcing it."""
     tree.blockSignals(True)
     tree.setCurrentItem(None)

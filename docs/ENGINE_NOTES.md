@@ -225,6 +225,9 @@ Found for M6. Facts marked "simulator" were seen with the game's own code runnin
 - No door can lead to a map number whose low byte is `$FB` or more. (Code)
 - 22 map numbers have no layout: 27, 179, 180, 184, 187, 191, 221, 248-255, 297-299, 349-351
   and 382. Most can become new rooms. (ROM)
+- The game runs four trigger scripts by itself: 45 and 47 all the time while the Enterprise is in the air
+  over the overworld and the underground, 82 when the Big Whale lands, and 84 when it is boarded. No tile
+  uses them in the original. (Code, simulator)
 
 ## Events
 
@@ -346,6 +349,7 @@ simulator to see that this cutscene, and no other one, became different (`tests/
   at the top and the bottom of the window. Sprites are not seen there, so the moons must be at Y 84 or lower.
 - The prophecy (50) adds 2 to `$20` for each screen (`$00:C5AB`), and a line is done at 256. Other speeds need more
   bytes, so they use 8 bytes of our own at `$00:FD40`. Bank `$00` has 651 empty bytes from `$FD31` on, in both sizes.
+  The editor also uses `$FD50` (stars), `$FD60` and `$FE00` (joining, see Party).
 - **Stars** of the telescope (`$00:C41F`) and the flights (`$00:A360`): 124 on each screen, from a list of 256 places (the
   random numbers), going on where the last screen ended. So each is seen on about every other screen. If
   the loop is cut short, each star is seen more seldom and blinks. So 14 bytes at `$00:FD50` hide those of the
@@ -572,7 +576,8 @@ up to `0x9F900`. The credits never return. (Code; `tests/test_data_game.py` runs
 
 ## Damage floors and titles
 
-- A damage tile takes 50 HP a step from everyone who is alive and not floating. (Code)
+- A damage tile takes 50 HP a step from everyone who is alive and not floating, down to 1 HP. The
+  amount is the 2 bytes at `0x01608`, in `sbc #50` of the routine at `$00:95E1`. (Code, simulator)
 - A map's title shows on arrival, but not when going back to the last map. (Code)
 
 ## Engine limits
@@ -654,6 +659,19 @@ Exit tiles go to the last entry of the way back, so a test start must fill it. (
   gives a starting record, or with bit 7 set, the place where they were stored. (Code)
 - `$E8 n` removes them. The table at `$00:E71D` gives the place to store them, or bit 7 for
   "gone for good". (Code)
+- There are five places of 64 bytes, from `$1140` on, each with the last who was put there. The battle
+  of Golbez and FuSoYa takes FuSoYa from place 2 and puts him back there. It uses places 4 and 5 for
+  the fourth and fifth member of the party. (Code)
+- The original does not check whether a place is empty or holds someone else, so a joining character
+  becomes who was there. If one of the two tables is changed, the editor puts a routine at `$00:FD60`
+  and its lists at `$00:FE00`. It keeps the class and number of the one who joins, and takes the
+  starting stats if the place is empty or its level is too low to grow from. The unchanged story gives
+  the same result with it, step by step. (Simulator)
+- `LoadCharProp` halves the slot number in `$3D`. (Simulator)
+- Byte 1 of a character is the class in bits 0-4. Bit 7 is the back row. Bit 5 is set by gear that hits with
+  full strength from the back row, and nothing clears it. (Code)
+- The colours of the party on maps are a list by class, `playerPaletteNumbers`. Characters on maps
+  that look like them use it too. (Code)
 - Joining gives new equipment to everyone except character 12, Tellah's third time. Adult
   Rydia (17) also gets class 11. (Code)
 - Levels: 21 pointers at `$0F:B500`, five bytes for each level. Byte 0: which stats grow
@@ -685,6 +703,8 @@ code at `$03:EEF1` to `$03:F009` with new growth and new spells.
 - Call spells `$31`-`$3D` run attacks from `$4D` on. Asura has three, and Bahamut is `$5D`. A
   battle takes the MP from the attack, the menu shows those of the spell. The editor keeps both
   equal.
+- Attacks `$48`-`$4C` are the ones that weapons cast, all called Dummy. `$B0`-`$BF` have no name, and only monsters
+  use them. For a monster, "all allies" are the monsters. (Code, simulator)
 - The hit chance also gets half of wisdom or will. The attack rate of a weapon gets a quarter
   of the level.
 - Effect `$0B` cures only the chosen conditions, except for spell `$12`, attack `$86` and item

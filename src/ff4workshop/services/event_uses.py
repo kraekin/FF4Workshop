@@ -7,6 +7,7 @@ from operator import is_
 from ff4workshop.model.maps import EventTrigger, Npc
 from ff4workshop.model.scripts import HALF, LAST_EVENT
 from ff4workshop.services.events import Events, Script
+from ff4workshop.services.game_triggers import GAME_TRIGGERS
 from ff4workshop.services.step_text import has_high_npcs
 from ff4workshop.services.use import Use
 
@@ -27,13 +28,6 @@ EVENTS_BY_THE_GAME = {
     251: "Runs when Sight is cast",
 }
 """Events that the program runs by number. ($00:8080, $8287, $9421, $9A11)"""
-_TRIGGERS_BY_THE_GAME = {
-    45: "Checked all the time while the Enterprise flies over the overworld",
-    47: "Checked all the time while the Enterprise flies over the underground",
-    82: "Runs when the Big Whale lands",
-    84: "Runs when the party boards the Big Whale",
-}
-"""Trigger scripts that the program runs by number. ($00:9B52, $9B5E, $A633, $A0DB)"""
 SWITCHES_BY_THE_GAME = {
     10: "Decides whether the Enterprise can be seen and entered",
     14: "Draws the mountains near Mist on the overworld",
@@ -140,7 +134,7 @@ class EventUses:
 
     def _add_unused_scripts(self) -> None:
         """Scripts can name events although nothing on a map leads to them."""
-        tables = (("triggerScript", _TRIGGERS_BY_THE_GAME), ("npcScript", {}))
+        tables = (("triggerScript", GAME_TRIGGERS), ("npcScript", {}))
         for table, by_the_game in tables:
             entries = self._session.entries(table)
             for index in range(len(entries)):
@@ -148,11 +142,14 @@ class EventUses:
                     self._in_scripts.add(choice.event)
                     if index not in by_the_game or not choice.event:
                         continue
-                    use = Use(by_the_game[index], event=choice.event)
+                    when = by_the_game[index].text
+                    use = Use(when, event=choice.event, trigger=index)
                     self._add_event(choice.event, use)
                     for switch, _ in choice.conditions:
                         text = f"{use.text}: {self._events.name(choice.event)}"
-                        self._switch(switch).tests[Use(text, event=choice.event)] = None
+                        self._switch(switch).tests[Use(text, event=choice.event, trigger=index)] = (
+                            None
+                        )
 
     def _add_event(self, event: int, use: Use, number: int | None = None) -> None:
         self._by_event.setdefault(event, {})[use] = None

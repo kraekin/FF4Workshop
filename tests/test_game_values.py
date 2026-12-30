@@ -20,6 +20,8 @@ from ff4workshop.services.testing import Options, Testing
 
 FIRST_ITEM = DataRef(ITEM, 0xE7)
 RIGHT = 0x100
+FLOOR, FLOOR_DONE = 0x0095E1, 0x009624
+"""Where every step on a damage floor takes HP. (DoFloorDmg)"""
 PAGES = (DataRef(INN, 3), DataRef(TERRAIN, 0), DataRef(SPEED, 0), FIRST_ITEM)
 
 
@@ -126,6 +128,29 @@ def test_walking(books, place, steps):
     testing = Testing(books.events.maps, books.events)
     times, row = walked(testing.on_tile(Options(load_points()[-1]), *place))
     assert times == [16 // steps] * 2 and row == place[2]
+
+
+def test_damage_floors(books, session):
+    """HP that are lost at a step. Nobody falls below 1, and nothing happens if it is 0."""
+    page = DataRef(SPEED, 0)
+    hp = {0: (500, 0), 1: (120, 0), 2: (500, 0x40), 3: (0, 0)}
+    for damage in (0, 50, 120, 300, 9999):
+        entry(books, page, "HP lost at each step").set(damage)
+        rom = build_rom(session)
+        assert (rom[0x1607:0x160A] == session.rom.data[0x1607:0x160A]) == (damage == 50)
+        cpu = Cpu(rom)
+        cpu.e, cpu.p, cpu.d, cpu.a = False, M, 0x600, 0
+        cpu.ram[0x6A2] = 1
+        for slot, (now, floats) in hp.items():
+            at = 0x1000 + slot * 0x40
+            cpu.ram[at], cpu.ram[at + 4] = slot + 1, floats
+            cpu.ram[at + 7 : at + 9] = now.to_bytes(2, "little")
+        cpu.pb, cpu.pc = 0, FLOOR
+        cpu.run(FLOOR_DONE, limit=5000)
+        left = [cpu.ram[0x1007 + i * 0x40] | cpu.ram[0x1008 + i * 0x40] << 8 for i in hp]
+        assert left == [max(500 - damage, 1), max(120 - damage, 1), 500, 0]
+    books.restore(page)
+    assert not session.is_dirty
 
 
 def test_speeds_go_together(books, session):

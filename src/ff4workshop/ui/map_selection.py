@@ -1,7 +1,9 @@
 """What is selected on the map, and what the panels show about it, for the map view."""
 
-from ff4workshop.model.maps import MapObject
+from ff4workshop.model.maps import GameTrigger, MapObject
 from ff4workshop.services.details import describe, describe_map
+from ff4workshop.services.events import Script
+from ff4workshop.services.game_triggers import map_for
 from ff4workshop.services.object_editing import counterpart
 from ff4workshop.ui.map_mouse import EVENTS, OBJECTS, TILES
 
@@ -46,16 +48,36 @@ class MapSelection:
     ) -> None:
         """Select the same thing after a change. The open script must never belong to another."""
         source = self.scripts.source
-        if selected in after:
+        if isinstance(source, GameTrigger):
+            self.show_script(self.events.script_of(source))
+        elif selected in after:
             self.show_object(selected, scroll=self.mode != EVENTS)
         elif source is not None:
             self.show_object(counterpart(source, before, after), scroll=False)
         elif self.scripts.script:
-            self.open_event(self.scripts.event)
+            self.scripts.open(self.events.script_alone(self.scripts.event))
+
+    def show_script(self, script: Script) -> None:
+        """Open what someone or a tile runs, or what the game runs by itself."""
+        if not isinstance(script.source, GameTrigger):
+            self.show_object(script.source)
+            return
+        self.canvas.select_object(None)
+        self.top.objects.select(None)
+        self.top.scripts.select(script.source)
+        self.scripts.open(script)
 
     def open_event(self, event: int) -> None:
-        """Show an event by itself, because nothing on a map runs it."""
-        self.scripts.open(self.events.script_alone(event))
+        """Show an event that nothing on a map runs, with its conditions if it has any."""
+        trigger = self.events.trigger_with(event)
+        if trigger is None:
+            self.scripts.open(self.events.script_alone(event))
+            return
+        self.open_map(map_for(trigger, self.scene.map.number))
+        script = self.events.script_of(trigger)
+        self.show_script(script)
+        events = [clause.event for clause in script.clauses]
+        self.scripts.choose(events.index(event), ())
 
     def show_steps(self) -> None:
         """Show what is chosen in the script, and where it moves someone on the map."""

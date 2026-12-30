@@ -19,7 +19,7 @@ from ff4workshop.model.data_refs import (
     TERRAIN,
     DataRef,
 )
-from ff4workshop.services.animations.links import animation_of
+from ff4workshop.services.animations.links import FIRST_CALLED, LAST_CALLED, WEAPONS, animation_of
 from ff4workshop.services.battle_places import BattlePlaces
 from ff4workshop.services.data import battle_books, game_values
 from ff4workshop.services.data import item_rules as rules
@@ -27,8 +27,9 @@ from ff4workshop.services.data.attack_lists import AttackLists
 from ff4workshop.services.data.battle_books import BattleBooks
 from ff4workshop.services.data.behaviours import Behaviours
 from ff4workshop.services.data.catalog import (
+    FIRST_ATTACK,
     GROUPS,
-    LAST_ATTACK,
+    LAST_UNNAMED,
     NO_ARMOR,
     SPELLS,
     Catalog,
@@ -152,11 +153,15 @@ class DataBooks:
         ]
 
     def _attack_rows(self) -> list[Row]:
-        # The attacks of called monsters are shown with the spell that calls them.
-        return [
-            self._row(ATTACK, i, self.catalog.spell(i), "Monsters' attacks")
-            for i in range(0x5E, LAST_ATTACK + 1)
-        ]
+        """The attacks of called monsters are left out. The spell that calls them shows them."""
+        weapons, name = self.session.entries("weaponArmorProperties"), self.catalog.spell
+        rows = []
+        for attack in range(FIRST_ATTACK, FIRST_CALLED):
+            casting = [self.catalog.item(i) for i in range(1, WEAPONS) if weapons[i][3] == attack]
+            text = f"{name(attack)}, cast by {', '.join(casting)}" if casting else name(attack)
+            rows.append(self._row(ATTACK, attack, text, "Attacks of weapons"))
+        others = range(LAST_CALLED + 1, LAST_UNNAMED + 1)
+        return rows + [self._row(ATTACK, i, name(i), "Monsters' attacks") for i in others]
 
     def _command_rows(self) -> list[Row]:
         rows = []

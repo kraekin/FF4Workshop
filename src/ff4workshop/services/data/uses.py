@@ -23,7 +23,7 @@ from ff4workshop.model.data_refs import (
 )
 from ff4workshop.model.maps import Chest, Npc
 from ff4workshop.services.data.battle_books import BattleBooks
-from ff4workshop.services.data.catalog import LAST_ATTACK, SPELLS, Catalog
+from ff4workshop.services.data.catalog import LAST_UNNAMED, SPELLS, Catalog
 from ff4workshop.services.data.magic import MagicLists
 from ff4workshop.services.data.members import MEMBERS, Members
 from ff4workshop.services.data.shops import SHOPS, Shops
@@ -131,7 +131,7 @@ class DataUses:
         self._add_places()
 
     def _add_cast(self, attack: int, use: Use, title: str = _CASTS) -> None:
-        if 0 < attack <= LAST_ATTACK:
+        if 0 < attack <= LAST_UNNAMED:
             self._add(SPELL if attack < SPELLS else ATTACK, attack, title, use)
 
     # Party members

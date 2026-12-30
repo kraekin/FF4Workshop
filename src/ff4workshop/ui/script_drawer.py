@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ff4workshop.model.maps import GameTrigger
 from ff4workshop.model.scripts import Spot
 from ff4workshop.services.step_kinds import GROUPS, KINDS
 from ff4workshop.services.step_text import Step
@@ -221,7 +222,8 @@ class ScriptDrawer(QWidget):
         ):
             button.setEnabled(some)
             button.setToolTip(tip if some else first)
-        self.beside.setVisible(not tools.script or tools.source is not None)
+        placed = tools.source is not None and not isinstance(tools.source, GameTrigger)
+        self.beside.setVisible(not tools.script or placed)
         may_add = some and not broken and bool(tools.source or tools.event)
         self.add.setEnabled(may_add)
         self.add.setToolTip(

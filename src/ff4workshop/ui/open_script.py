@@ -7,7 +7,7 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QWidget
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import EventTrigger, Npc
+from ff4workshop.model.maps import GameTrigger, Source
 from ff4workshop.model.scripts import NOTHING, Block, EventScript, Spot
 from ff4workshop.services import step_editing
 from ff4workshop.services.event_editing import EventEditor
@@ -62,7 +62,7 @@ class OpenScript(QObject):
         return self._view.drawer.window()
 
     @property
-    def source(self) -> EventTrigger | Npc | None:
+    def source(self) -> Source | None:
         return self.script.source if self.script else None
 
     @property
@@ -151,4 +151,4 @@ def _key(script: Script) -> object:
     item = script.source
     if item is None:
         return script.clauses[0].event if script.clauses else None
-    return type(item), item.index
+    return type(item), item.script if isinstance(item, GameTrigger) else item.index

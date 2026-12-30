@@ -1,0 +1,15 @@
+{
+ "source": "members.asm",
+ "changes": [
+  {
+   "offset": "0x006597",
+   "before": "a6b3bd",
+   "after": "4c60fd"
+  },
+  {
+   "offset": "0x007D60",
+   "before": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "after": "a6b3bdd5093aa85ab99ae6101620e4e5fadaa43db90010291ff008b90210dd15feb027a63d9e30109e31109e32109e33109e34109e35109e3610fadaa43d5abd00fe200de67a843dfadab90110291fdd3ffef00bb9011029801d3ffe990110bd2afe990010fa4cb5e5"
+  }
+ ]
+}

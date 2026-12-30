@@ -14,7 +14,7 @@ from ff4workshop.model.data_refs import (
 from ff4workshop.project.session import Session
 from ff4workshop.services.animations.library import EFFECT, GRAPHICS, LOOKS
 from ff4workshop.services.animations.names import NOTHING
-from ff4workshop.services.data.catalog import FIRST_ATTACK, FIRST_USABLE, LAST_ATTACK, LAST_USABLE
+from ff4workshop.services.data.catalog import FIRST_ATTACK, FIRST_USABLE, LAST_USABLE
 
 FIRST_CALL, ASURA, BAHAMUT = 49, 62, 63
 """The spells that call monsters."""
@@ -72,8 +72,6 @@ def home_of(ref: DataRef) -> DataRef | None:
         return DataRef(ITEM, index) if index else None
     if FIRST_CALLED <= index <= LAST_CALLED:
         return DataRef(SPELL, calling_spell(index))
-    if index > LAST_ATTACK:
-        return None
     return DataRef(SPELL if index < FIRST_ATTACK else ATTACK, index)
 
 

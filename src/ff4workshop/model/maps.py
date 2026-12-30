@@ -125,6 +125,17 @@ MapObject = Chest | Door | EventTrigger | Npc
 
 
 @dataclass(frozen=True)
+class GameTrigger:
+    """A trigger script that the program runs by itself. It has no place on a map."""
+
+    script: int
+
+
+Source = EventTrigger | Npc | GameTrigger
+"""What decides which event runs."""
+
+
+@dataclass(frozen=True)
 class TileFlags:
     upper: bool
     """Can be walked on at the upper level."""

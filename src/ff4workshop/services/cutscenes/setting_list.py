@@ -55,7 +55,8 @@ def _page_speed(mask: int) -> Writes:
 
 
 _LINE_STEP, _ADD_STEP, _HIDE_STARS = 0x045AB, 0x07D40, 0x07D50
-"""The last two are in the empty end of bank $00, which has 651 bytes of $FF from $FD31 on."""
+"""The last two are in the empty end of bank $00, which has 651 bytes of $FF from $FD31 on.
+patches/members.asm uses more of it, from $FD60 on."""
 _OLD_STEP = bytes.fromhex("e620e620")
 """inc $20 / inc $20"""
 

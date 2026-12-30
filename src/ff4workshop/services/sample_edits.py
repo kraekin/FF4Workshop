@@ -6,7 +6,16 @@ from typing import Any
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.errors import DataError
 from ff4workshop.model.data_refs import MEMBER, DataRef
-from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, MapObject, Npc, grid_of
+from ff4workshop.model.maps import (
+    Chest,
+    Door,
+    EventTrigger,
+    Facing,
+    GameTrigger,
+    MapObject,
+    Npc,
+    grid_of,
+)
 from ff4workshop.model.scripts import HALF, Choice, EventScript
 from ff4workshop.model.texts import TextRef
 from ff4workshop.project.session import Session
@@ -164,7 +173,8 @@ class _Things:
 
     def runs(self, number: int, kind: str, place: int, cases: Sequence[Sequence[Any]]) -> None:
         """Let a tile or character run events. Each case has the switches that must be on or
-        off, and what to do: the commands of a new event as hexadecimal, or an event number."""
+        off, and what to do: the commands of a new event as hexadecimal, or an event number.
+        The place for "game" is the number of a script that the game runs by itself."""
         choices = []
         for conditions, does in cases:
             event = does if isinstance(does, int) else self._event(does)
@@ -173,7 +183,7 @@ class _Things:
             # Taken from here on, although nothing runs it yet.
             if not isinstance(does, int):
                 self.events.set_name(event, f"Sample {event}")
-        item = self._item(number, kind, place)
+        item = GameTrigger(place) if kind == "game" else self._item(number, kind, place)
         self.events.set_choices(number, item, choices, alone=kind == "event")
 
     def _event(self, commands: str) -> int:

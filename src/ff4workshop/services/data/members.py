@@ -28,41 +28,20 @@ from ff4workshop.services.data.forms import (
     Records,
     Section,
 )  # fmt: skip
+from ff4workshop.services.data.joining import JOINS, LEAVES, Joining, class_of, place_before
 from ff4workshop.services.data.levels import ABILITIES, LAST_LEVEL, TABLE, Levels
 from ff4workshop.services.data.magic import MagicLists
-
-MEMBERS, COMMANDS = 21, 5
-_ADULT_RYDIA, _ADULT_CLASS = 16, 0x0B
-_NO_NEW_GEAR = 11
-"""Tellah's third time. (EventCmd_e7)"""
-_BEFORE = {9: 3, 11: 3, 12: 6, 14: 1, 15: 5, 16: 2, 19: 1}
-"""Who someone who comes back was the first time."""
-_PROPERTIES = (
-    0,
-    1,
-    2,
-    3,
-    4,
-    5,
-    6,
-    7,
-    8,
-    None,
-    9,
-    None,
-    None,
-    10,
-    None,
-    None,
-    None,
-    11,
-    12,
-    None,
-    13,
+from ff4workshop.services.data.member_lists import (
+    BEFORE,
+    GROWTH,
+    MEMBERS,
+    NO_NEW_GEAR,
+    record_of,
 )
-"""The record of starting values. ($00:E69A)"""
-GROWTH = (0, 1, 2, 3, 4, 5, 6, 7, 8, 3, 9, 3, 6, 10, 1, 5, 2, 11, 12, 1, None)
-"""The list of levels. ($0F:B500)"""
+from ff4workshop.services.sprites import NAMED_CHARACTERS
+
+COMMANDS = 5
+LOOKS, _COLOURS = "playerPaletteNumbers", 4
 _KEYS = ("strength", "agility", "stamina", "intellect", "spirit")
 _HANDS = ((1, "Left-handed"), (2, "Right-handed"), (3, "Uses both hands"))
 _MOST_EXP = 9_999_999
@@ -73,19 +52,18 @@ class Members:
         self._session = catalog.session
         self._catalog = catalog
         self._magic = magic
+        self._joining = Joining(catalog)
 
     def properties(self, who: int) -> int:
         """The record with the values that someone first joined with."""
-        return _PROPERTIES[_BEFORE.get(who, who)]
+        return record_of(who)
 
     def job(self, who: int) -> int:
         """The class, which decides what magic someone learns."""
-        if who == _ADULT_RYDIA:
-            return _ADULT_CLASS
-        return self._session.entries("CharProp")[self.properties(who)][1] & 0x0F
+        return class_of(self._session, who)
 
     def comes_back(self, who: int) -> bool:
-        return who in _BEFORE
+        return who in BEFORE
 
     def _forms(self, who: int) -> Forms:
         return Forms(self._session, DataRef(MEMBER, who), "character")
@@ -94,9 +72,11 @@ class Members:
         forms = self._forms(who)
         return [
             self._start(forms, who),
+            *self._joining.sections(forms, who),
+            *self._looks(forms, who),
             self._gear(forms, who),
             self._commands(forms, who),
-            *self._magic.sections(forms, self.job(who), self._sharing_magic(who)),
+            *self._magic.sections(forms, self.job(who), self._sharing(who)),
             *self._growth(who),
         ]
 
@@ -104,8 +84,8 @@ class Members:
 
     def _start(self, forms: Forms, who: int) -> Section:
         if self.comes_back(who):
-            first = self._catalog.member(_BEFORE[who])
-            note = f"Returns with the level and stats from before. Change them at {first}."
+            first = self._catalog.member(BEFORE[who])
+            note = f"The same as for {first}. Change them there."
             return Section("Starting stats", (), note)
         index = self.properties(who)
 
@@ -169,11 +149,26 @@ class Members:
             first = bytes((data[0] & 0x3F | value << 6,))
             self._session.set_entry("CharProp", index, first + data[1:])
 
+    # The look on a map
+
+    def _looks(self, forms: Forms, who: int) -> list[Section]:
+        job = self.job(who)
+        if job >= NAMED_CHARACTERS:
+            return []
+        same = self._sharing(who)
+        note = f"Also counts for {', '.join(same)}." if same else ""
+        colours = tuple((i, f"Party {i + 1}") for i in range(_COLOURS))
+        tip = "The colours themselves are in the graphics window, at Characters on maps"
+        entry = forms.choice("Colours", LOOKS, job, "palette", colours, tip=tip)
+        return [Section("On maps", (entry,), note)]
+
     # Gear
 
     def _gear(self, forms: Forms, who: int) -> Section:
-        if who == _NO_NEW_GEAR:
-            return Section("Gear", (), "Returns with the gear from before.")
+        if who == NO_NEW_GEAR:
+            new = place_before(self._session, who) is None
+            note = "Joins without gear." if new else "Returns with the gear from before."
+            return Section("Gear", (), note)
         catalog = self._catalog
         hand = catalog.items_in((ONE_HAND, TWO_HANDS, BOWS, ARROWS, SHIELDS), "Nothing")
         entries = []
@@ -237,7 +232,7 @@ class Members:
 
     # Magic and levels
 
-    def _sharing_magic(self, who: int) -> list[str]:
+    def _sharing(self, who: int) -> list[str]:
         job = self.job(who)
         return [self._catalog.member(i) for i in range(MEMBERS) if i != who and self.job(i) == job]
 
@@ -255,6 +250,10 @@ class Members:
         places = [("characterBattleCommands", who), ("CharInitEquip", who)]
         if not self.comes_back(who):
             places.append(("CharProp", self.properties(who)))
+        if who < len(self._session.entries(LEAVES)):
+            places += [(JOINS, who), (LEAVES, who)]
+        if self.job(who) < NAMED_CHARACTERS:
+            places.append((LOOKS, self.job(who)))
         if GROWTH[who] is not None:
             places.append((TABLE, GROWTH[who]))
         return Records(self._forms(who), places + self._magic.places(self.job(who)))

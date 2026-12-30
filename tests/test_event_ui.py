@@ -3,7 +3,7 @@
 import pytest
 from PySide6.QtWidgets import QInputDialog, QMessageBox, QSpinBox
 
-from ff4workshop.model.maps import EventTrigger, Npc
+from ff4workshop.model.maps import FIRST_WORLD_MAP, EventTrigger, GameTrigger, Npc
 from ff4workshop.model.scripts import Choice
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.step_kinds import KINDS
@@ -165,6 +165,37 @@ def test_conditions(window):
     assert "Obtained Key to Baron is on" in texts(window.view.drawer.tree)[0]
     tools.delete_case()
     assert len(read(tools.source)) == 1 and tools.source.number == number
+
+
+def test_what_the_game_runs_by_itself(window, browser):
+    """It has no place on a map, but its conditions, cases and events can all be changed."""
+    view, tools = window.view, window.view.scripts
+    browser.show_one(EVENTS, 139)
+    browser.uses.setCurrentItem(None)
+    browser.go.click()
+    assert view.scene.map.number == FIRST_WORLD_MAP + 1 and tools.source == GameTrigger(47)
+    form, drawer = view.event_panel.clause, view.drawer
+    assert tools.event == 139 and len(form.rows) == 2 and not drawer.beside.isVisible()
+    assert view.top.scripts.currentItem().text(0) == "Flying over the underground"
+    form.rows[1].remove.click()
+    assert tools.editor.choices(tools.source)[0] == Choice(139, ((7, False),))
+    form.add_case.click()
+    tools.set_event(5)
+    tools.choose(1, ())
+    form.copy.click()
+    tools.add(kind("wait"))
+    assert [c.event == 139 for c in tools.editor.choices(tools.source)] == [False] * 3
+    assert tools.source == GameTrigger(47) and len(view.top.scripts.selectedItems()) == 1
+    while window.undo.isEnabled():
+        window.undo.trigger()
+    assert not window.session.is_dirty and tools.source == GameTrigger(47)
+    for number, count in ((FIRST_WORLD_MAP, 3), (FIRST_WORLD_MAP + 2, 2), (BARON, 0)):
+        view.open_map(number)
+        assert len(view.events.by_the_game(number)) == count
+        assert ("Run by the game itself" in texts(view.top.scripts)) == bool(count)
+    view.open_map(FIRST_WORLD_MAP)
+    window.switches.open_event(228)
+    assert tools.source == GameTrigger(82) and "Runs when the Big Whale lands." in form.when.text()
 
 
 def test_another_event_and_names(window, monkeypatch):

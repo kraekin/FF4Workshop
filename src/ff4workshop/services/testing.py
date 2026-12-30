@@ -13,6 +13,7 @@ from ff4workshop.model.maps import (
     Facing,
     GameMap,
     Npc,
+    Source,
     is_high,
     world_of,
 )
@@ -98,9 +99,9 @@ class Testing:
         return self._build(options, state, event=clause.event if run else None)
 
     def _where_to_start(
-        self, state: GameState, game_map: GameMap, source: EventTrigger | Npc | None, run: bool
+        self, state: GameState, game_map: GameMap, source: Source | None, run: bool
     ) -> tuple[int, int, Facing]:
-        if source is None:
+        if not isinstance(source, EventTrigger | Npc):
             return (*self._somewhere_to_stand(game_map), Facing.DOWN)
         x, y, facing = self._stand_beside(state, game_map, source)
         if run and isinstance(source, EventTrigger):

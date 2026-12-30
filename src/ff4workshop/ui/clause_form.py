@@ -10,8 +10,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.model.maps import EventTrigger, Npc
+from ff4workshop.model.maps import GameTrigger, Npc, Source
 from ff4workshop.model.scripts import LAST_SWITCH, NOTHING
+from ff4workshop.services.game_triggers import GAME_TRIGGERS
 from ff4workshop.services.use import Use
 from ff4workshop.ui.event_tools import EventTools
 from ff4workshop.ui.fields import SearchCombo, narrow_combo
@@ -139,6 +140,12 @@ class ClauseForm(QWidget):
         only = len(self._tools.script.clauses) == 1
         if not editable:
             text = "The game runs this event by itself."
+        elif isinstance(self._tools.source, GameTrigger) and conditions:
+            text = f"{_when(self._tools.source)}, but only when" + (
+                "" if len(conditions) == 1 else " all of these fit"
+            )
+        elif isinstance(self._tools.source, GameTrigger) and only:
+            text = f"{_when(self._tools.source)}."
         elif conditions:
             text = "Runs only when" if len(conditions) == 1 else "Runs only when all of these fit"
         elif only:
@@ -166,7 +173,7 @@ class ClauseForm(QWidget):
             else "Run this event only while a switch is on or off"
         )  # fmt: skip
 
-    def _load_lines(self, item: EventTrigger | Npc | None) -> None:
+    def _load_lines(self, item: Source | None) -> None:
         """The lines that a character has of its own, for events that ask for them."""
         said = self._tools.script.lines if isinstance(item, Npc) else ()
         while len(self.lines) > len(said):
@@ -188,7 +195,7 @@ class ClauseForm(QWidget):
             combo.show_value(line)
         self._lines.setVisible(bool(said))
 
-    def _load_uses(self, event: int, item: EventTrigger | Npc | None) -> None:
+    def _load_uses(self, event: int, item: Source | None) -> None:
         editor, text = self._tools.editor, []
         others = editor.others_that_run(event, self._tools.number, item) if event else []
         if others:
@@ -226,6 +233,10 @@ class ClauseForm(QWidget):
 
     def _add_condition(self) -> None:
         self._tools.set_conditions([*self._values(), (self._tools.free_switch(), True)])
+
+
+def _when(trigger: GameTrigger) -> str:
+    return GAME_TRIGGERS[trigger.script].text
 
 
 def _some(uses: list[Use]) -> str:

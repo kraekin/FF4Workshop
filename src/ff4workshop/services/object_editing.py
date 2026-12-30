@@ -18,6 +18,7 @@ from ff4workshop.services import records
 from ff4workshop.services.characters import Characters
 from ff4workshop.services.chest_numbers import ChestNumbers
 from ff4workshop.services.events import Events
+from ff4workshop.services.game_triggers import GAME_TRIGGERS
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps, trigger_table
 from ff4workshop.services.painting import LAYER1
@@ -216,11 +217,16 @@ class ObjectEditor:
         return self.script_with(write_choices([Choice(event)]))
 
     def script_with(self, data: bytes) -> int:
-        """A trigger script with this content. Fills an unused one if there is none."""
+        """A trigger script with this content. Fills an unused one if there is none.
+
+        Those that the program runs by itself stay out of it, or a tile would change with them.
+        """
         scripts = self.session.entries("triggerScript")
         free = None
         # The game finds the end of a script by looking at the next one, so the last is no use.
         for index in range(len(scripts) - 1):
+            if index in GAME_TRIGGERS:
+                continue
             if scripts[index] == data:
                 return index
             if not scripts[index] and free is None:

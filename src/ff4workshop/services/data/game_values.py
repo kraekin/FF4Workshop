@@ -7,6 +7,7 @@ from ff4workshop.services.world_rules import BACKGROUNDS
 
 KINDS = (INN, TERRAIN, SPEED)
 _PRICES, _BACKDROPS = "innPrices", "worldBattleBackgrounds"
+_DAMAGE = "floorDamage"
 _STEPS, _MASKS, _SCENE_MASKS = "walkingSteps", "walkingMasks", "sceneMasks"
 _INNS = (
     "Inns of Baron, Kaipo, Mist and Agart", "Inn of Fabul", "Inn of Mysidia", "Inn of Toroia",
@@ -63,7 +64,13 @@ class GameValues:
             )
             return [Section("Battles on tiles of this kind", tuple(entries), note)]
         note = "Slow is how the party walks in the original game."
-        return [Section("Speed", tuple(self._speed(forms, *line) for line in _SPEEDS), note)]
+        damage = forms.number("HP lost at each step", _DAMAGE, 0, "damage", most=9999,
+                              tip="0 for floors that do nothing")  # fmt: skip
+        hurt = "Nobody falls below 1 HP, and those who float are not hurt."
+        return [
+            Section("Speed", tuple(self._speed(forms, *line) for line in _SPEEDS), note),
+            Section("Damage floors", (damage,), hurt),
+        ]
 
     def _speed(
         self, forms: Forms, number: int, name: str, steps: tuple[int, ...], tip: str
@@ -89,4 +96,5 @@ class GameValues:
             places = [(_BACKDROPS, i) for i in range(len(BACKGROUNDS))]
         else:
             places = [(table, i) for table in (_STEPS, _MASKS, _SCENE_MASKS) for i in range(4)]
+            places.append((_DAMAGE, 0))
         return Records(forms, places)

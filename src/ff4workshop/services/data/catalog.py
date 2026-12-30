@@ -13,6 +13,7 @@ NOTHING, NO_ITEM, NO_COMMAND = 0, 0xFF, 0xFF
 FIRST_USABLE, LAST_USABLE = 0xB0, 0xDF
 """The items with a record of what they do in a battle."""
 SPELLS, FIRST_ATTACK, LAST_ATTACK, LAST_UNNAMED = 72, 72, 175, 191
+"""The attacks after LAST_ATTACK have no place for a name in the ROM."""
 NO_MONSTER = 0xFF
 _BLANK_ICON = 0x21 - 0x0C
 _SORT = 0xFE
@@ -80,6 +81,8 @@ class Catalog:
         """A spell or an attack of monsters. They are in one list for the game."""
         if index == 0:
             return "None"
+        if index > LAST_ATTACK:
+            return self._unnamed(index)
         name = (
             self.labels.of("spellNames", index)
             if index < SPELLS
@@ -95,15 +98,17 @@ class Catalog:
 
     def monster_attacks(self) -> Choices:
         """Everything that a monster can do with magic. The last ones have no names."""
+        unnamed = range(LAST_ATTACK + 1, LAST_UNNAMED + 1)
+        return (*self.spells(attacks=True), *((i, self.spell(i)) for i in unnamed))
+
+    def _unnamed(self, index: int) -> str:
+        """An attack without a name, by what it does."""
         effects = self.session.schema.tables["magicEffect"].labels["string"]
-        records = self.session.entries("attackProperties")
         effect = fields(self.session.table("attackProperties").layout)["effect"]
-        result = list(self.spells(attacks=True))
-        for number in range(LAST_ATTACK + 1, LAST_UNNAMED + 1):
-            what = effects.get(str(effect.read(records[number])), "only a picture")
-            words = (word if word.isupper() else word.lower() for word in what.split())
-            result.append((number, f"Unnamed {number}, {' '.join(words)}"))
-        return tuple(result)
+        number = effect.read(self.session.entries("attackProperties")[index])
+        what = effects.get(str(number), "only a picture")
+        words = (word if word.isupper() else word.lower() for word in what.split())
+        return f"Unnamed {index}, {' '.join(words)}"
 
     def monster(self, index: int) -> str:
         """A monster, with its number if several have the same name."""

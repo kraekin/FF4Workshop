@@ -67,10 +67,10 @@ class Scene:
     def _read_sources(self) -> tuple:
         tables, entries = ("mapTilesets", "mapTileProperties"), self._maps.session.entries
         tiles = (entries(key)[self.map.graphics] for key in tables)
-        return *tiles, *map(entries, MAP_TABLES)
+        return *tiles, *map(entries, MAP_TABLES), entries("playerPaletteNumbers")
 
     def is_current(self) -> bool:
-        """False once the tileset or its graphics have been edited."""
+        """False once the tileset, its graphics or the colours of the party have been edited."""
         return self._sources == self._read_sources()
 
     def layer(self, layer: int) -> bytes | None:

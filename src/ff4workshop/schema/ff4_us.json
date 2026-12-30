@@ -9198,7 +9198,15 @@
    "count": 18,
    "item_length": 1,
    "layout": {
-    "type": "data"
+    "type": "assembly",
+    "assembly": {
+     "palette": {
+      "type": "property",
+      "name": "Palette",
+      "begin": 0,
+      "mask": 255
+     }
+    }
    }
   },
   "mapAnimationSets": {
@@ -9793,6 +9801,63 @@
    "item_length": 1,
    "layout": {
     "type": "data"
+   }
+  },
+  "floorDamage": {
+   "name": "Damage Of Floors",
+   "kind": "array",
+   "offset": "0x001608",
+   "length": 2,
+   "count": 1,
+   "item_length": 2,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "damage": {
+      "type": "property",
+      "name": "Damage",
+      "begin": 0,
+      "mask": 65535
+     }
+    }
+   }
+  },
+  "joinSources": {
+   "name": "What Characters Join With",
+   "kind": "array",
+   "offset": "0x00669A",
+   "length": 21,
+   "count": 21,
+   "item_length": 1,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "source": {
+      "type": "property",
+      "name": "Source",
+      "begin": 0,
+      "mask": 255
+     }
+    }
+   }
+  },
+  "leavePlaces": {
+   "name": "Where Characters Go Who Leave",
+   "kind": "array",
+   "offset": "0x00671D",
+   "length": 20,
+   "count": 20,
+   "item_length": 1,
+   "layout": {
+    "type": "assembly",
+    "assembly": {
+     "place": {
+      "type": "property",
+      "name": "Place",
+      "begin": 0,
+      "mask": 255
+     }
+    }
    }
   },
   "autoBattleScript": {

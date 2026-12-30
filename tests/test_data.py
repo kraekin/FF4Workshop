@@ -45,7 +45,7 @@ def entry(books, ref, name, title=None):
 def test_every_value_can_be_written_back(books):
     """Setting each value to what it is changes nothing, so no unknown bits are lost."""
     rows = books.rows(KINDS_OF_THINGS)
-    assert len({row.ref for row in rows}) == len(rows) == 493
+    assert len({row.ref for row in rows}) == len(rows) == 514
     for row in rows:
         assert not row.changed
         for section in books.sections(row.ref):
@@ -134,6 +134,26 @@ def test_uses(books):
     )
     assert books.uses(DataRef(SHOP, 3))["Opened by"][0].place
     assert books.uses(DataRef(MEMBER, 13))["Joins in"]
+    assert texts(DataRef(ATTACK, 0x49), "Cast by") == ["Cure (staff)"]
+    assert texts(DataRef(ATTACK, 0xBC), "Used by monsters") == ["Shadow"]
+
+
+def test_attacks_without_a_name(books):
+    """The ROM has no place for the names of the last 16. Everything else can be changed."""
+    names = {row.ref.index: row.name for row in books.rows((ATTACK,))}
+    assert set(names) == {*range(0x48, 0x4D), *range(0x5E, 0xC0)}
+    assert names[0x48] == "Dummy 72, cast by Rod"
+    assert names[0xBC] == "Unnamed 188, spell damage"
+    last = DataRef(ATTACK, 0xBC)
+    assert (
+        books.sections(last)[0].entries == () and books.sections(DataRef(ATTACK, 0x48))[0].entries
+    )
+    entry(books, last, "Power").set(99)
+    changed = books.session.changed_tables()
+    assert list(changed) == ["attackProperties"]
+    assert books.is_changed(last)
+    books.restore(last)
+    assert not books.session.is_dirty
 
 
 # Rules

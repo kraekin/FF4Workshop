@@ -119,6 +119,11 @@ ADDED = {
     "walkingMasks": ("Rest Of A Step", 0x02AF0, 1, 4, None),
     "walkingSteps": ("Pixels Of A Step", 0x02AF4, 1, 4, None),
     "sceneMasks": ("Rest Of A Step In Scenes", 0x062C7, 1, 4, None),
+    # The number in "sbc #50" of DoFloorDmg.
+    "floorDamage": ("Damage Of Floors", 0x01608, 2, 1, None),
+    # CharRemoveTbl and CharAddTbl. In the source they have each other's names.
+    "joinSources": ("What Characters Join With", 0x0669A, 1, 21, None),
+    "leavePlaces": ("Where Characters Go Who Leave", 0x0671D, 1, 20, None),
 }
 
 
@@ -128,6 +133,10 @@ def field(name: str, begin: int, mask: int, **more) -> dict:
 
 # How the entries of the tables above are laid out, where that matters.
 LAYOUTS = {
+    "playerPaletteNumbers": {"palette": field("Palette", 0, 0xFF)},
+    "floorDamage": {"damage": field("Damage", 0, 0xFFFF)},
+    "joinSources": {"source": field("Source", 0, 0xFF)},
+    "leavePlaces": {"place": field("Place", 0, 0xFF)},
     "innPrices": {"price": field("Price", 0, 0xFFFF)},
     "worldBattleBackgrounds": {"background": field("Background", 0, 0xFF)},
     "shopTypes": {

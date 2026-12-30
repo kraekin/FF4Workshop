@@ -2,7 +2,7 @@
 
 from ff4workshop.model.data_refs import COMMAND, SPELL, DataRef
 from ff4workshop.model.texts import TextRef
-from ff4workshop.services.data.catalog import FIRST_ATTACK, SPELLS, Catalog
+from ff4workshop.services.data.catalog import FIRST_ATTACK, LAST_ATTACK, SPELLS, Catalog
 from ff4workshop.services.data.effects import TARGETS, Effects
 from ff4workshop.services.data.forms import CHOICE, NUMBER, Entry, Forms, Records, Section
 from ff4workshop.services.data.items import Items
@@ -47,8 +47,10 @@ class Spells:
             note = "What it does outside of battle cannot be changed."
         elif ref.kind == SPELL and not called_by(spell):
             note = "It can only be used in battle, and this cannot be changed."
+        elif spell > LAST_ATTACK:
+            note = "The game has no place for a name of this attack."
         name = self._name(spell, forms)
-        result = [Section("General", tuple(name), note)] if name else []
+        result = [Section("General", tuple(name), note)]
         if attacks := called_by(spell) if ref.kind == SPELL else ():
             choose = self._effects.choosing(forms, _TABLE, spell)
             result.append(Section("Calling it", (self._call_cost(forms, spell, attacks), *choose)))
@@ -66,6 +68,8 @@ class Spells:
         if spell < SPELLS:
             ref = TextRef("spellNames", spell)
             return [self._items.name(ref, forms), self._items.icon(ref, forms)]
+        if spell > LAST_ATTACK:
+            return []
         return [self._items.name(TextRef("attackNames", spell - FIRST_ATTACK), forms)]
 
     def _call_cost(self, forms: Forms, spell: int, attacks: tuple[int, ...]) -> Entry:
@@ -122,8 +126,10 @@ class Spells:
                       ("commandDelay", DELAYED), ("commandDisabled", DISABLED))  # fmt: skip
             places = [(table, index) for table, count in tables if index < count]
             return Records(Forms(self._session, ref, "command"), places)
-        name = ("spellNames", index) if index < SPELLS else ("attackNames", index - FIRST_ATTACK)
+        name = [("spellNames", index) if index < SPELLS else ("attackNames", index - FIRST_ATTACK)]
+        if index > LAST_ATTACK:
+            name = []
         attacks = called_by(index) if ref.kind == SPELL else ()
-        places = [name, *((_TABLE, i) for i in (index, *attacks))]
+        places = [*name, *((_TABLE, i) for i in (index, *attacks))]
         share = self._effects.share(_TABLE, "element")
         return Records(Forms(self._session, ref, "spell"), places, (share,))

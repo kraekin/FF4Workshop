@@ -9,10 +9,16 @@ from collections.abc import Iterable
 from ff4workshop.errors import DataError
 from ff4workshop.model.maps import FIRST_WORLD_MAP, WORLD_COUNT, Facing, world_of
 from ff4workshop.project.session import Session
-from ff4workshop.rom.address import to_offset
 from ff4workshop.services.data.item_rules import ItemRules
+from ff4workshop.services.data.joining import (
+    class_of,
+    lowest_level,
+    number_of,
+    place_after,
+    place_before,
+)
 from ff4workshop.services.data.levels import Levels
-from ff4workshop.services.data.members import GROWTH
+from ff4workshop.services.data.member_lists import GROWTH, record_of
 from ff4workshop.services.world_rules import UNDERGROUND, Vehicle
 
 BASE = 0x1000
@@ -49,11 +55,8 @@ _STANDS_LAVA = {Vehicle.ENTERPRISE: 10, Vehicle.FALCON: 57}
 _LOADED = 0x17FB
 _MARKER = 0x17FE
 
-# Engine tables in the program code of the 1.1 ROM.
-_JOINS = to_offset(0x00E69A)
-_LEAVES = to_offset(0x00E71D)
-_ADULT_RYDIA = 0x11
-_NO_NEW_EQUIPMENT = 0x0C
+_NO_NEW_EQUIPMENT, _ADULT_RYDIA = 0x0C, 0x11
+_BACK_ROW = 0x80
 
 
 class GameState:
@@ -186,20 +189,23 @@ class GameState:
         slot = next((slot for slot in self._slots() if not self._get(slot)), None)
         if slot is None:
             raise DataError("The party is already full")
-        source = self._session.rom.data[_JOINS + who - 1]
-        if source & 0x80:
-            away = _AWAY + (source & 0x7F) * _SLOT
+        session, place = self._session, place_before(self._session, who - 1)
+        if place is not None:
+            away = _AWAY + place * _SLOT
             self._write(slot, self.data[away - BASE : away - BASE + _SLOT])
             self._write(away, bytes(_SLOT))
-            self._set(slot, self._get(slot) & 0xE0 | who)
-            if who == _ADULT_RYDIA:
-                self._set(slot + 1, 0x0B)
-            self._heal(slot)
-        else:
-            record = self._session.entries("CharProp")[source]
+        lowest = lowest_level(session, who - 1)
+        if place is None or not self._get(slot) & 0x1F or self._get(slot + 2) < lowest:
+            record = session.entries("CharProp")[record_of(who - 1)]
             self._write(slot, record[:0x14])
             self._write(slot + 0x2D, record[0x14:0x17])
+            self._write(slot + 0x30, bytes(7))
             self._write(slot + 0x37, record[0x17:0x20])
+        self._set(slot, number_of(session, who - 1))
+        if self._get(slot + 1) & 0x1F != class_of(session, who - 1):
+            row = self._get(slot + 1) & _BACK_ROW if who != _ADULT_RYDIA else 0
+            self._set(slot + 1, row | class_of(session, who - 1))
+        self._heal(slot)
         if who != _NO_NEW_EQUIPMENT:
             self._write(slot + 0x30, self._session.entries("CharInitEquip")[who - 1])
 
@@ -207,8 +213,8 @@ class GameState:
         for slot in self._slots():
             if self._get(slot) & 0x1F != who:
                 continue
-            target = self._session.rom.data[_LEAVES + who - 1]
-            if not target & 0x80:
+            target = place_after(self._session, who - 1)
+            if target is not None:
                 away = _AWAY + target * _SLOT
                 self._write(away, self.data[slot - BASE : slot - BASE + _SLOT])
                 self._write(away + 3, bytes(4))

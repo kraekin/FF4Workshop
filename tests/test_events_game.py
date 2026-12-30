@@ -8,9 +8,10 @@ from test_expansion import note_events, ready
 from test_testing import MAIN_LOOP, RUN_EVENT
 
 from ff4workshop.codecs.script import ScriptCodec
-from ff4workshop.model.maps import EventTrigger, Npc
+from ff4workshop.model.maps import FIRST_WORLD_MAP, EventTrigger, GameTrigger, Npc
 from ff4workshop.model.scripts import Block, Choice, EventScript, read_choices, split_lines
 from ff4workshop.project.session import Session
+from ff4workshop.services import records
 from ff4workshop.services.event_editing import EventEditor
 from ff4workshop.services.events import Events
 from ff4workshop.services.export import build_rom
@@ -27,6 +28,8 @@ from ff4workshop.services.testing import Options, Testing
 ROOM = 27
 RUN_TRIGGER, NPC_TALK = 0x00EFA5, 0x00F03F
 SWITCHES, MAP_HIGH = 0x1280, 0x1701
+CHECK_IN_THE_AIR = 0x009B3D
+VEHICLE, HEIGHT, WORLD = 0x1704, 0x06B7, 0x1700
 NPC_PLACE, NPC_SIZE = 0x904, 15
 NO = 0x6DB
 """Where the game keeps the answer to a question. ($00:EA8F on, EventCmd_f8)"""
@@ -263,3 +266,37 @@ def test_scene_of_two_walks(rom):
 def test_scene_in_two_places(rom):
     cpu = scene(rom, "m10/travel")
     assert (cpu.ram[0x1702], cpu.ram[0x1706], cpu.ram[0x1707]) == (0, 16, 27)
+
+
+@pytest.mark.parametrize("trigger, world", [(45, 0), (47, 1)])
+def test_what_the_game_checks_while_flying(editor, trigger, world):
+    """The world maps ask for the changed script by itself while the Enterprise is in the air."""
+    source, number = GameTrigger(trigger), FIRST_WORLD_MAP + world
+    choices = [Choice(5, ((9, True), (10, False))), Choice(6, ((9, True),)), Choice(0)]
+    editor.set_choices(number, source, choices)
+    cpu = ready(build_rom(editor.session))
+    ran = note_events(cpu)
+    cpu.ram[VEHICLE], cpu.ram[HEIGHT], cpu.ram[WORLD] = 4, 0x10, world
+    for on, wanted in (((9,), [5]), ((9, 10), [6]), ((10,), [])):
+        cpu.ram[SWITCHES : SWITCHES + 32] = bytes(32)
+        for switch in on:
+            cpu.ram[SWITCHES + (switch >> 3)] |= 1 << (switch & 7)
+        ran.clear()
+        cpu.call(CHECK_IN_THE_AIR)
+        assert ran == wanted, on
+
+
+def test_a_tile_and_the_game_can_run_the_same_script(editor):
+    """New tiles never get the script of the game. If one has it, either can change alone."""
+    source, world = GameTrigger(82), FIRST_WORLD_MAP
+    scripts = editor.session.entries("triggerScript")
+    assert editor._objects.script_with(scripts[82]) != 82
+    tile = the(editor, EventTrigger)
+    editor._objects.change(ROOM, tile, records.run_event(tile.raw, 82))
+    tile = the(editor, EventTrigger)
+    assert len(editor.sharers(world, source)) == len(editor.sharers(ROOM, tile)) == 1
+    before = editor.choices(source)
+    editor.set_choices(world, source, [Choice(7)], alone=True)
+    tile = the(editor, EventTrigger)
+    assert tile.script != 82 and editor.choices(tile) == before
+    assert editor.choices(source) == (Choice(7),) and not editor.sharers(world, source)

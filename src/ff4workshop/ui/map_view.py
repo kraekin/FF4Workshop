@@ -136,7 +136,7 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.bottom.world_form.vehicle_chosen.connect(self.canvas.set_vehicle)
         self.bottom.world_form.areas_changed.connect(self._show_areas)
         self.top.objects.picked.connect(lambda item: self.show_object(item))
-        self.top.scripts.picked.connect(lambda script: self.show_object(script.source))
+        self.top.scripts.picked.connect(self.show_script)
         self.scripts.chosen.connect(self.show_steps)
         self.scripts.text_wanted.connect(self.text_wanted)
         self.scripts.data_wanted.connect(self.data_wanted)
@@ -216,7 +216,8 @@ class MapView(MapMouse, MapSelection, QWidget):
     def _list_objects(self) -> None:
         """Fill the lists. Nothing is selected afterwards."""
         self.top.objects.load(self.maps, self.scene.map.objects)
-        self.top.scripts.load(self.events.on_map(self.scene.map))
+        by_the_game = self.events.by_the_game(self.scene.map.number)
+        self.top.scripts.load(self.events.on_map(self.scene.map) + by_the_game)
         self.bottom.show_details(describe_map(self.maps, self.scene.map))
         self.objects.changed.emit()
 

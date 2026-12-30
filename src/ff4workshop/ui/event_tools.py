@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from PySide6.QtWidgets import QInputDialog
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import EventTrigger, Npc
+from ff4workshop.model.maps import EventTrigger, GameTrigger, Npc
 from ff4workshop.model.scripts import NOTHING, Block, Choice, Spot
 from ff4workshop.services import step_editing
 from ff4workshop.services.event_editing import NAME_LENGTH
@@ -266,11 +266,11 @@ class EventTools(OpenScript):
         item = self.source
         if item is None:
             return False
-        key = (type(item), item.script if isinstance(item, EventTrigger) else item.number)
+        key = (type(item), item.number if isinstance(item, Npc) else item.script)
         others = self.editor.sharers(self.number, item)
         if not others or key in self._agreed:
             return False
-        what = self.script.name if isinstance(item, Npc) else "What this tile does"
+        what = "What this tile does" if isinstance(item, EventTrigger) else self.script.name
         answer = ask_shared_choices(self.window, what, others)
         if answer == EVERYWHERE:
             self._agreed.add(key)
@@ -331,6 +331,7 @@ class EventTools(OpenScript):
         view = self._view
         if not view.edit(edit):
             self.clause, self.spots = before
-        found = view.objects.editor.find(number, item) if item else None
+        placed = item is not None and not isinstance(item, GameTrigger)
+        found = view.objects.editor.find(number, item) if placed else None
         if found is not None and found != view.canvas.selected_object:
             view.show_object(found, scroll=False)

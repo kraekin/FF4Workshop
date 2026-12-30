@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from ff4workshop.codecs.script import Command, ScriptCodec
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import EventTrigger, GameMap, Npc, world_of
+from ff4workshop.model.maps import EventTrigger, GameMap, GameTrigger, Npc, Source, world_of
 from ff4workshop.model.scripts import (
     HALF,
     LAST_EVENT,
@@ -16,6 +16,7 @@ from ff4workshop.model.scripts import (
     split_lines,
 )
 from ff4workshop.services.details import title_of
+from ff4workshop.services.game_triggers import GAME_TRIGGERS, triggers_of
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.step_text import FIRST_WORLD, Step, StepText, flow
 
@@ -38,7 +39,7 @@ class Clause:
 @dataclass(frozen=True)
 class Script:
     name: str
-    source: EventTrigger | Npc | None
+    source: Source | None
     """None for an event that the game runs by itself."""
     clauses: tuple[Clause, ...]
     lines: tuple[int, ...] = field(default=())
@@ -65,14 +66,28 @@ class Events:
                 result.append(self.script_of(item))
         return result
 
-    def script_of(self, item: EventTrigger | Npc) -> Script:
+    def by_the_game(self, number: int) -> list[Script]:
+        """What the program itself runs on a map."""
+        return [self.script_of(trigger) for trigger in triggers_of(number)]
+
+    def trigger_with(self, event: int) -> GameTrigger | None:
+        """The trigger script that the program runs by itself for an event."""
+        scripts = self._session.entries("triggerScript")
+        found = (
+            i for i in GAME_TRIGGERS if any(c.event == event for c in read_choices(scripts[i]))
+        )
+        first = next(found, None)
+        return None if first is None else GameTrigger(first)
+
+    def script_of(self, item: Source) -> Script:
         """What a trigger or character runs."""
-        if isinstance(item, EventTrigger):
+        if isinstance(item, EventTrigger | GameTrigger):
             data, lines = self._session.entries("triggerScript")[item.script], ()
         else:
             data, lines = split_lines(self._session.entries("npcScript")[item.number])
         clauses = tuple(map(self.clause, read_choices(data)))
-        return Script(title_of(self._maps, item), item, clauses, lines)
+        known = GAME_TRIGGERS[item.script].name if isinstance(item, GameTrigger) else None
+        return Script(known or title_of(self._maps, item), item, clauses, lines)
 
     def script_alone(self, event: int) -> Script:
         """An event by itself, such as one that the program runs."""

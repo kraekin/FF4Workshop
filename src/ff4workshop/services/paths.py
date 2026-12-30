@@ -8,7 +8,7 @@ only makes the last one. All of this was measured by running the game's code.
 from dataclasses import dataclass
 
 from ff4workshop.codecs.script import Command
-from ff4workshop.model.maps import EventTrigger, Npc, world_of
+from ff4workshop.model.maps import EventTrigger, Npc, Source, world_of
 from ff4workshop.model.scripts import Block, EventScript, Spot
 from ff4workshop.services.events import Events
 from ff4workshop.services.routes import beside
@@ -56,7 +56,7 @@ _Stage = dict[int, _Someone]
 
 
 def walks(
-    events: Events, script: EventScript, number: int, item: EventTrigger | Npc | None, spot: Spot
+    events: Events, script: EventScript, number: int, item: Source | None, spot: Spot
 ) -> list[Walk]:
     """The walks in a step, if it happens on the map where the event starts or one it leads to."""
     if len(spot) < 2:
@@ -106,7 +106,7 @@ def _people(events: Events, number: int) -> _Stage:
     return {i: _Someone([(npc.x, npc.y)], npc.facing.value) for i, npc in enumerate(npcs[:PARTY])}
 
 
-def _enter(events: Events, number: int, item: EventTrigger | Npc | None) -> _Stage:
+def _enter(events: Events, number: int, item: Source | None) -> _Stage:
     stage = _people(events, number)
     if isinstance(item, EventTrigger):
         stage[PARTY] = _Someone([(item.x, item.y)], 2)
