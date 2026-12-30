@@ -15,7 +15,7 @@ from ff4workshop.services.events import Clause, Events, Script
 from ff4workshop.services.paths import Walk, walks
 from ff4workshop.services.step_checks import StepChecks
 from ff4workshop.services.step_fields import Context
-from ff4workshop.services.step_text import map_after
+from ff4workshop.services.step_flow import map_after
 
 if TYPE_CHECKING:
     from ff4workshop.ui.map_view import MapView
@@ -29,6 +29,8 @@ class OpenScript(QObject):
     """Another script is open, or the same one after a change."""
     text_wanted = Signal(object)
     data_wanted = Signal(object)
+    event_wanted = Signal(int)
+    """Another event should be shown in the drawer."""
 
     def __init__(self, view: "MapView") -> None:
         super().__init__(view)

@@ -3,11 +3,12 @@
 from dataclasses import dataclass
 
 from ff4workshop.model.scripts import HALF, LAST_EVENT, LAST_SWITCH
+from ff4workshop.services import extras
 from ff4workshop.services.event_editing import EventEditor
 from ff4workshop.services.use import Use
 
-SWITCHES, CHARACTERS, EVENTS = "Story switches", "Characters", "Events"
-SCOPES = (SWITCHES, CHARACTERS, EVENTS)
+SWITCHES, COUNTERS, CHARACTERS, EVENTS = "Story switches", "Counters", "Characters", "Events"
+SCOPES = (SWITCHES, COUNTERS, CHARACTERS, EVENTS)
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,11 @@ class SwitchList:
                 Row(i, self._labels.switch(i), uses.of_switch(i).any)
                 for i in range(LAST_SWITCH + 1)
             ]
+        if scope == COUNTERS:
+            return [
+                Row(i, self._labels.counter(i), uses.of_counter(i).any)
+                for i in range(extras.COUNTERS)
+            ]
         if scope == CHARACTERS:
             numbers = (i for i in range(1, 2 * HALF) if i != HALF)
             return [Row(i, self._people.npc_name(i), uses.of_character(i).any) for i in numbers]
@@ -59,6 +65,12 @@ class SwitchList:
                 Group("Turned off by", tuple(found.off), "No event turns it off."),
                 Group("Decides", tuple(found.tests), "Nothing depends on it."),
             )
+        if scope == COUNTERS:
+            found = uses.of_counter(number)
+            return (
+                Group("Changed by", tuple(found.on), "No event changes it."),
+                Group("Looked at by", tuple(found.tests), "Nothing depends on it."),
+            )
         found = uses.of_character(number)
         return (
             Group("Is on", tuple(found.tests), "This character is on no map."),
@@ -68,13 +80,19 @@ class SwitchList:
 
     def own_name(self, scope: str, number: int) -> str:
         """The name that the user has given, if there is one."""
-        table = {SWITCHES: "switchNames", CHARACTERS: "npcNames", EVENTS: "eventNames"}[scope]
+        table = {
+            SWITCHES: "switchNames",
+            COUNTERS: "counterNames",
+            CHARACTERS: "npcNames",
+            EVENTS: "eventNames",
+        }[scope]
         return self._labels.own(table, number)
 
     def rename(self, scope: str, number: int, name: str) -> None:
         """An empty name brings the old one back."""
         rename = {
             SWITCHES: self.editor.name_switch,
+            COUNTERS: self.editor.name_counter,
             CHARACTERS: self.editor.name_character,
             EVENTS: self.editor.set_name,
         }[scope]

@@ -56,6 +56,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.switches = SwitchTool(self, self.view)
         self.switches.edited.connect(self._update)
         self.switches.events_wanted.connect(lambda: self.modes.actions()[EVENTS].setChecked(True))
+        self.view.event_wanted.connect(self.switches.open_event)
         self.data = DataTool(self, self.view)
         self.data.edited.connect(self._data_edited)
         self.data.follow.connect(self.switches.go_to)

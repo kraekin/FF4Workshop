@@ -48,6 +48,7 @@ class MapView(MapMouse, MapSelection, QWidget):
     edited = Signal()
     text_wanted = Signal(object)
     data_wanted = Signal(object)
+    event_wanted = Signal(int)
     picture_wanted = Signal(object, str, str)
     """A page of graphics, a way to lay it out, and a tile or piece."""
     """An item, spell, shop or character to show in its window."""
@@ -140,6 +141,7 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.scripts.chosen.connect(self.show_steps)
         self.scripts.text_wanted.connect(self.text_wanted)
         self.scripts.data_wanted.connect(self.data_wanted)
+        self.scripts.event_wanted.connect(self.event_wanted)
         self.drawer.window_wanted.connect(self.script_place.toggle)
         self.drawer.test_wanted.connect(self.test_script)
         self.drawer.text_wanted.connect(self.text_wanted)

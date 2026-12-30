@@ -103,6 +103,11 @@ class Place(Field):
     """A map and a tile, chosen on the map itself."""
 
 
+@dataclass(frozen=True)
+class Tile(Field):
+    """A tile of the map where the step happens."""
+
+
 def pick(
     label: str, at: int, names: Callable[[Context, bytes], Names], tip: str = "",
     listen: Callable[[Session, int], Piece] | None = None,

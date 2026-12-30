@@ -10,6 +10,7 @@ from ff4workshop.services.characters import SAYS_LINE
 from ff4workshop.services.checks import Checks
 from ff4workshop.services.events import Events
 from ff4workshop.services.export import build_rom
+from ff4workshop.services.extras import change_of, set_change, set_weather, weather_of
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.new_rooms import NewRooms
@@ -17,6 +18,7 @@ from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import CLOSED_CHEST, ObjectTiles
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.routes import Routes
+from ff4workshop.services.weather import RAIN
 
 KAIPO, MISTY_CAVE, DWARF_CASTLE = 2, 108, 265
 
@@ -278,6 +280,14 @@ def test_new_rooms(maps, objects):
     for number in (MISTY_CAVE, 253):
         with pytest.raises(DataError):
             rooms.make(number, KAIPO)
+
+
+def test_a_new_room_has_the_weather_of_the_other_map(maps, objects):
+    maps.session.set_expanded(True)
+    set_weather(maps.session, KAIPO, RAIN)
+    set_change(maps.session, KAIPO, 2)
+    NewRooms(objects._editor, objects).make(27, KAIPO)
+    assert (weather_of(maps.session, 27), change_of(maps.session, 27)) == (RAIN, 2)
 
 
 def test_other_maps_stay_the_same(rom, maps, objects):

@@ -4,18 +4,26 @@ from collections.abc import Callable, Sequence
 
 from PySide6.QtWidgets import QInputDialog
 
+from ff4workshop.codecs.extras import KEYS
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import EventTrigger, GameTrigger, Npc
+from ff4workshop.model.maps import EventTrigger, GameTrigger, Npc, world_of
 from ff4workshop.model.scripts import NOTHING, Block, Choice, Spot
 from ff4workshop.services import step_editing
 from ff4workshop.services.event_editing import NAME_LENGTH
+from ff4workshop.services.extra_fields import running
 from ff4workshop.services.step_fields import MAP_LINE, with_place
 from ff4workshop.services.step_kinds import Kind
 from ff4workshop.services.texts import Texts
-from ff4workshop.ui.event_questions import ask_expand, ask_shared_choices, ask_shared_event
+from ff4workshop.ui.event_questions import (
+    ask_expand,
+    ask_expand_for_steps,
+    ask_shared_choices,
+    ask_shared_event,
+)
 from ff4workshop.ui.open_script import OpenScript
 from ff4workshop.ui.place_dialog import PlaceDialog
 from ff4workshop.ui.shared_question import EVERYWHERE, EXPAND
+from ff4workshop.ui.tile_dialog import TileDialog
 
 Work = Callable[[int], Sequence[Spot] | None]
 
@@ -30,11 +38,23 @@ class EventTools(OpenScript):
             data = self._ask_place(with_place(data, self.number, 0, 0, 2))
             if data is None:
                 return
-        self._insert([Block((self.editor.command(data),))])
+        steps = [data, *kind.below]
+        self._insert([Block((self.editor.command(each),)) for each in steps], first_only=True)
 
-    def _insert(self, blocks: Sequence[Block]) -> None:
+    def _insert(self, blocks: Sequence[Block], *, first_only: bool = False) -> None:
         spot = max(self.spots) if self.spots else None
-        self._change_event("Add step", lambda event: self.editor.add(event, spot, blocks))
+        new = any(command.key in KEYS for block in blocks for command in block.commands)
+        expand = new and not self.editor.session.expanded
+        if expand and not ask_expand_for_steps(self.window, "This step"):
+            return
+
+        def work(event: int) -> Sequence[Spot]:
+            self._make_room(expand)
+            spots = self.editor.add(event, spot, blocks)
+            # An "if" brings its marks along. The next step belongs inside of it.
+            return spots[:1] if first_only else spots
+
+        self._change_event("Add step", work)
 
     def change(self, data: bytes) -> None:
         """Give the chosen step other bytes."""
@@ -66,6 +86,35 @@ class EventTools(OpenScript):
         if data is not None:
             self.change(data)
 
+    def choose_tile(self, place: tuple[int, int]) -> tuple[int, int] | None:
+        """Ask where the camera goes, on the map where the chosen step happens."""
+        number = self.map_of(self.real_spots[0])
+        if number is None or world_of(number) is not None:
+            self.hint.emit("The camera can only move inside of rooms")
+            return None
+        dialog = TileDialog(self.window, self.editor.maps, number, place)
+        chosen = dialog.exec() == TileDialog.DialogCode.Accepted
+        dialog.deleteLater()
+        return dialog.place if chosen else None
+
+    def set_otherwise(self, on: bool) -> None:
+        """Whether an "if" has steps for the other case."""
+        spot = self.real_spots[0]
+        if on != step_editing.has_otherwise(self.steps, spot):
+            self._change_event(
+                "Change step", lambda event: self.editor.set_otherwise(event, spot, on)
+            )
+
+    def run_new_event(self) -> None:
+        """Let the chosen step run an event that has nothing in it yet."""
+        spot = self.real_spots[0]
+
+        def work(event: int) -> None:
+            other = self.editor.new_event(place=self.number)
+            self.editor.change(event, spot, running(other))
+
+        self._change_event("Add event", work)
+
     def _ask_place(self, data: bytes) -> bytes | None:
         dialog = PlaceDialog(self.window, self.editor.maps, data)
         chosen = dialog.exec() == PlaceDialog.DialogCode.Accepted
@@ -93,8 +142,8 @@ class EventTools(OpenScript):
         self._change_event("Delete step", work)
 
     def copy(self) -> None:
-        if self.real_spots:
-            self.clipboard = step_editing.copied(self.steps, self.real_spots)
+        if copied := self._copied():
+            self.clipboard = copied
             count = len(self.clipboard)
             self.hint.emit(f"Copied {count} step{'s' * (count != 1)}")
             self.chosen.emit()
@@ -108,8 +157,15 @@ class EventTools(OpenScript):
             self._insert(self.clipboard)
 
     def duplicate(self) -> None:
-        if self.real_spots:
-            self._insert(step_editing.copied(self.steps, self.real_spots))
+        if copied := self._copied():
+            self._insert(copied)
+
+    def _copied(self) -> Sequence[Block]:
+        """The chosen steps, for another place."""
+        copied = step_editing.copied(self.steps, self.real_spots) if self.real_spots else ()
+        if self.real_spots and not copied:
+            self.hint.emit("The end of an If can only be copied together with its If")
+        return copied
 
     def may_move(self, by: int) -> bool:
         if self.real_spots:

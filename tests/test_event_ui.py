@@ -101,6 +101,7 @@ def test_adding_changing_and_undoing(window):
 
 def test_every_kind_of_step_can_be_added_and_shown(window, monkeypatch):
     monkeypatch.setattr(event_tools.EventTools, "_ask_place", lambda self, data: data)
+    monkeypatch.setattr(event_tools, "ask_expand_for_steps", lambda *_: True)
     tools, form = window.view.scripts, window.view.event_panel.step
     someone(window)
     for each in KINDS:

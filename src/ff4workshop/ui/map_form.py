@@ -23,6 +23,14 @@ from ff4workshop.model.maps import GameMap
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.checks import BARE, Problem
 from ff4workshop.services.details import describe_map
+from ff4workshop.services.extras import (
+    CHANGES,
+    change_of,
+    has_own_mist,
+    set_change,
+    set_weather,
+    weather_of,
+)
 from ff4workshop.services.map_choices import MOTIONS, choices, motion_choice
 from ff4workshop.services.map_editing import LAYER_NAMES, MapEditor
 from ff4workshop.services.maps import Maps
@@ -32,6 +40,8 @@ from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.records import HALF
 from ff4workshop.services.sound.player import Piece
 from ff4workshop.services.sound.tune import song_piece
+from ff4workshop.services.weather import WEATHER
+from ff4workshop.ui.event_questions import ask_expand_for_steps
 from ff4workshop.ui.fields import SearchCombo, narrow_combo, show_number
 from ff4workshop.ui.kit import L, M, mark, set_margins
 from ff4workshop.ui.listening import ListenButton, beside
@@ -177,6 +187,16 @@ class MapForm(QScrollArea):
         self.motion.addItems([name for name, _ in MOTIONS])
         self.motion.activated.connect(self._set_motion)
         form.addRow("Layer 2", self.motion)
+        self.weather, self.change = narrow_combo(), narrow_combo()
+        self.weather.addItems(WEATHER)
+        self.weather.activated.connect(lambda kind: self._set_extra("Weather", kind))
+        self.change.addItems(CHANGES)
+        self.change.setToolTip(
+            "How the screen changes when the party arrives here, and when it comes back"
+        )
+        self.change.activated.connect(lambda kind: self._set_extra("Another screen change", kind))
+        form.addRow("Weather", self.weather)
+        form.addRow("Arriving", self.change)
         self.rate = QSpinBox(maximum=255, keyboardTracking=False)
         self.rate.setSpecialValueText("Never")
         self.rate.setSuffix(" in 256 steps")
@@ -257,6 +277,14 @@ class MapForm(QScrollArea):
         self.motion.setCurrentIndex(motion_choice(bits))
         self.motion.setEnabled(game_map.layer2 is not None)
         self.motion.setToolTip("" if game_map.layer2 else "This map has no layer 2")
+        session = self._maps.session
+        self.weather.setCurrentIndex(weather_of(session, number))
+        self.change.setCurrentIndex(change_of(session, number))
+        self.weather.setToolTip(
+            "Fog cannot be seen here, because this map has mist of its own"
+            if has_own_mist(session, game_map)
+            else "It stops inside of the menu and in battles"
+        )
         self._load_battles(number)
         self.fill.setText(f"Tile {game_map.fill_tile}")
         for box, (key, bit, _, inverted) in zip(self.checks, _CHECKS, strict=True):
@@ -305,6 +333,23 @@ class MapForm(QScrollArea):
 
     def _set_motion(self, index: int) -> None:
         self._apply(lambda: self._editor.set_motion(self._map.number, MOTIONS[index][1]))
+
+    def _set_extra(self, what: str, kind: int) -> None:
+        """The original game has no room for these, so the ROM may have to grow."""
+        session, number = self._maps.session, self._map.number
+        weather = what == "Weather"
+        if kind == (weather_of if weather else change_of)(session, number):
+            return
+        if not session.expanded and not ask_expand_for_steps(self.window(), what):
+            self.load(self._map)
+            return
+
+        def work() -> None:
+            with session.step("Change the weather" if weather else "Change how a map appears"):
+                session.set_expanded(True)
+                (set_weather if weather else set_change)(session, number, kind)
+
+        self._apply(work)
 
     def set_brush_tile(self, tile: int | None) -> None:
         """The tile to paint with. None if there are several."""

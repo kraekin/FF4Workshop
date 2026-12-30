@@ -6,9 +6,26 @@ The window builds its forms from this, so nobody has to know a command number.
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ff4workshop.codecs.extras import (
+    CAMERA,
+    CAMERA_BACK,
+    CHANGE,
+    COUNT,
+    END_IF,
+    EXTRA,
+    LOOK,
+    MARK,
+    OTHERWISE,
+    RUN,
+    SHOW,
+    STOP,
+    WEATHER,
+)
 from ff4workshop.codecs.script import Command
 from ff4workshop.model.scripts import SONGS, SOUNDS
+from ff4workshop.services import extra_fields as extra
 from ff4workshop.services import step_fields as fields
+from ff4workshop.services.extra_text import ADD, SWITCH, THE_PARTY
 from ff4workshop.services.sound.tune import song_piece, sound_piece
 from ff4workshop.services.step_fields import Amount, Context, Field, Marks, Pick
 from ff4workshop.services.step_text import FIRST_WORLD, PARTY
@@ -25,11 +42,13 @@ class Kind:
     note: str = ""
     repeats: bool = False
     """Whether it can run several times in a row."""
+    below: tuple[bytes, ...] = ()
+    """Steps that a new one brings along."""
 
     def fields_for(self, data: bytes) -> tuple[Field, ...]:
         if self.id == "map":
             return fields.WORLD_FIELDS if data[1] >= FIRST_WORLD else fields.ROOM_FIELDS
-        return self.fields
+        return extra.if_fields(data) if self.id == "if" else self.fields
 
 
 def _new(*data: int) -> Callable[[Context], bytes]:
@@ -45,9 +64,20 @@ def _say_fields() -> tuple[Field, ...]:
     )  # fmt: skip
 
 
+def _new_extra(*data: int) -> Callable[[Context], bytes]:
+    return _new(EXTRA, *data)
+
+
+def _new_camera(context: Context) -> bytes:
+    """A map can be smaller than the usual place for new things."""
+    grid = context.maps.get(context.room).grid if context.room is not None else None
+    return bytes((EXTRA, CAMERA, *(grid.nearest(16, 16) if grid else (16, 16)), 1))
+
+
+CONDITIONS = "Conditions and counters"
 TALK, MOVE, PARTY_GROUP, STORY = "Talking", "Movement", "Party and items", "Story"
 PLACES, SCREEN, SOUND = "Places and battles", "Screen", "Sound"
-GROUPS = (TALK, MOVE, STORY, PARTY_GROUP, PLACES, SCREEN, SOUND)
+GROUPS = (TALK, MOVE, STORY, CONDITIONS, PARTY_GROUP, PLACES, SCREEN, SOUND)
 
 KINDS: tuple[Kind, ...] = (
     Kind("say", "Say something", TALK, fields.new_say, _say_fields()),
@@ -76,6 +106,25 @@ KINDS: tuple[Kind, ...] = (
          (Amount("Time", fields.byte_get(1), fields.byte_put(1), "", 1, 254, 8 / 60, " s"),)),
     Kind("speed", "Fast movement", MOVE, _new(0xD7),
          note="The party walks twice as fast from here on. The same step again makes it normal."),
+    Kind("look", "Change how someone looks", MOVE, _new_extra(LOOK, 0, 0x20, 4), extra.LOOK,
+         "Until the map is entered again."),
+    Kind("mark", "Show a bubble", MOVE, _new_extra(MARK, THE_PARTY, 0, 8), extra.MARK,
+         "It appears above the head. The event goes on when it is gone."),
+
+    Kind("if", "If", CONDITIONS, lambda context: extra.test_with(SWITCH, fields.FREE_SWITCH),
+         note="The steps inside of it only run if this is true.",
+         below=(bytes((EXTRA, OTHERWISE, 0, 0)), bytes((EXTRA, END_IF)))),
+    Kind("counter", "Change a counter", CONDITIONS, _new_extra(COUNT, ADD, 0, 1), extra.COUNTER,
+         "Counters are numbers that the game saves, such as how many of something were found. "
+         "They begin at 0 and stop at 0 and 254."),
+    Kind("showCounter", "Put a counter into a text", CONDITIONS, _new_extra(SHOW, 0),
+         extra.SHOW_COUNTER,
+         "Write {gp} in the next text. It shows the counter there."),
+    Kind("runEvent", "Run another event", CONDITIONS, _new_extra(RUN, 0, 0), extra.EVENT,
+         "When the other event is over, this one goes on below. That way several events can "
+         "share the same steps."),
+    Kind("stop", "End the event here", CONDITIONS, _new_extra(STOP),
+         note="Useful inside of an if. An event that was run by another one goes back there."),
 
     Kind("switch", "Turn a switch on or off", STORY, _new(0xF2, fields.FREE_SWITCH), (
         fields.pick("Turn", 0, fields.fixed(("On", 0xF2), ("Off", 0xF3))),
@@ -120,6 +169,9 @@ KINDS: tuple[Kind, ...] = (
     Kind("battle", "Start a battle", PLACES, _new(0xEC, 0),
          (fields.pick("Against", 1, fields.battle_names, "Type the name of a monster"),),
          "The event goes on after a victory."),
+    Kind("change", "Choose the next screen change", PLACES, _new_extra(CHANGE, 1), extra.CHANGE,
+         "Counts once, for the next step that goes to another place. Maps can also have a "
+         "screen change of their own."),
     Kind("cinematic", "Play a cutscene", PLACES, _new(0xFD, 6), (
         fields.pick("Cutscene", 1, fields.cutscene_names),),
          "You can make and change them in the cutscene window. Most of the original ones only "
@@ -129,6 +181,13 @@ KINDS: tuple[Kind, ...] = (
     Kind("moon", "Fly between the worlds", PLACES, _new(0xD3),
          note="For the Big Whale: flies from the overworld to the moon, or back."),
 
+    Kind("camera", "Move the camera", SCREEN, _new_camera, extra.CAMERA,
+         "The party stays where it is. The camera goes back by itself when the event ends, or "
+         "earlier with the step for that."),
+    Kind("cameraBack", "Move the camera back", SCREEN, _new_extra(CAMERA_BACK, 1),
+         extra.CAMERA_BACK, "Back to the party."),
+    Kind("weather", "Change the weather", SCREEN, _new_extra(WEATHER, 1), extra.WEATHER_FIELDS,
+         "Until the map is entered again. Maps can also have weather of their own."),
     Kind("screenFade", "Fade the screen", SCREEN, _new(0xDA),
          note="Fades to black. The same step again brings the picture back."),
     Kind("screenFlash", "Flash the screen", SCREEN, _new(0xD1), repeats=True),
@@ -156,7 +215,13 @@ KINDS: tuple[Kind, ...] = (
          "A sound that never ends goes on until sound 0, another sound or other music plays."),
     Kind("songFade", "Fade the music out", SOUND, _new(0xD8)),
 )  # fmt: skip
-_BY_ID = {kind.id: kind for kind in KINDS}
+_MARKS = (
+    Kind("otherwise", "Otherwise", "", _new_extra(OTHERWISE, 0, 0),
+         note="The steps inside of it run if the condition above is not true."),
+    Kind("endIf", "End of if", "", _new_extra(END_IF),
+         note="From here on, the event is the same for both ways."),
+)  # fmt: skip
+_BY_ID = {kind.id: kind for kind in (*KINDS, *_MARKS)}
 _SAME = {"mapDialog": "say", "eventDialog": "say", "npcDialog": "say"}
 _UNKNOWN = Kind("unknown", "Unknown step", "", _new(), note="It is not known what this step does.")
 

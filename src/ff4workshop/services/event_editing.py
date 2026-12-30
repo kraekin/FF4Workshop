@@ -2,8 +2,10 @@
 
 from collections.abc import Sequence
 
+from ff4workshop.codecs.extras import EXTRA, OTHERWISE
 from ff4workshop.codecs.script import Command
 from ff4workshop.errors import DataError
+from ff4workshop.model.branches import with_lengths
 from ff4workshop.model.maps import EventTrigger, GameTrigger, Npc, Source
 from ff4workshop.model.scripts import (
     HALF,
@@ -58,6 +60,7 @@ class EventEditor:
         if event == NOTHING or event % HALF == HALF - 1 or event > LAST_EVENT:
             raise DataError("The game never runs this event, so it cannot be changed")
         steps.check(script)
+        script = with_lengths(script)
         table, index = event_place(event)
         with self.session.step(name, place):
             self.session.separate(table, index)
@@ -81,6 +84,11 @@ class EventEditor:
 
     def set_times(self, event: int, spot: Spot, times: int, place: int | None = None) -> None:
         script = steps.set_times(self.events.script(event), spot, times)
+        self.store(event, script, "Change step", place)
+
+    def set_otherwise(self, event: int, spot: Spot, on: bool, place: int | None = None) -> None:
+        mark = self.command(bytes((EXTRA, OTHERWISE, 0, 0))) if on else None
+        script = steps.set_otherwise(self.events.script(event), spot, mark)
         self.store(event, script, "Change step", place)
 
     def delete(self, event: int, spots: Sequence[Spot], place: int | None = None) -> None:
@@ -259,6 +267,9 @@ class EventEditor:
 
     def name_switch(self, switch: int, name: str, place: int | None = None) -> None:
         self._name("switchNames", switch, name, "Rename switch", place)
+
+    def name_counter(self, counter: int, name: str, place: int | None = None) -> None:
+        self._name("counterNames", counter, name, "Rename counter", place)
 
     def name_character(self, who: int, name: str, place: int | None = None) -> None:
         self._name("npcNames", who, name, "Rename character", place)

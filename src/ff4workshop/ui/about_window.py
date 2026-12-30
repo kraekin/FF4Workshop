@@ -1,12 +1,12 @@
-"""The About window: what this is, whose work it builds on, and a short flight."""
+"""The About window: what this is, and whose work it builds on."""
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from ff4workshop.errors import WorkshopError
 from ff4workshop.project.session import Session
-from ff4workshop.services.flight import Flight, version_name
-from ff4workshop.ui.about_stage import FlightStage, NightStage, Stage
+from ff4workshop.services.credits import CreditPictures, version_name
+from ff4workshop.ui.about_stage import DayStage, NightStage, Stage
 from ff4workshop.ui.kit import COLORS, XL, L, M, S, mark, set_margins
 from ff4workshop.ui.listening import ListenButton
 
@@ -43,8 +43,8 @@ class AboutWindow(QDialog):
         foot = set_margins(QHBoxLayout(), XL, M)
         foot.setContentsMargins(XL, L, XL, L)
         foot.addLayout(words, 1)
-        if isinstance(self.stage, FlightStage):
-            self.listen = ListenButton(self.stage.flight.music, "Listen to the airship's song")
+        if isinstance(self.stage, DayStage):
+            self.listen = ListenButton(self.stage.pictures.music, "Listen to the airship's song")
             foot.addWidget(self.listen, 0, Qt.AlignmentFlag.AlignBottom)
         self.close_ = QPushButton("Close")
         self.close_.setDefault(True)
@@ -54,10 +54,10 @@ class AboutWindow(QDialog):
 
 
 def _stage(session: Session | None) -> Stage:
-    """Fly over the world of the open ROM. Damaged graphics must not keep the window shut."""
+    """Show the world of the open ROM. Damaged graphics must not keep the window shut."""
     if session is not None:
         try:
-            return FlightStage(Flight(session))
+            return DayStage(CreditPictures(session))
         except (WorkshopError, IndexError):
             pass
     return NightStage()

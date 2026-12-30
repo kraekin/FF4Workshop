@@ -18,7 +18,8 @@ from ff4workshop.model.scripts import (
 from ff4workshop.services.details import title_of
 from ff4workshop.services.game_triggers import GAME_TRIGGERS, triggers_of
 from ff4workshop.services.maps import Maps
-from ff4workshop.services.step_text import FIRST_WORLD, Step, StepText, flow
+from ff4workshop.services.step_flow import FIRST_WORLD, event_of, flow
+from ff4workshop.services.step_text import Step, StepText
 
 _EMPTY = b"\xff"
 _ROOM_ONLY = {
@@ -159,13 +160,17 @@ class Events:
     def name(self, event: int) -> str:
         return self.labels.event(event)
 
-    def needs_room(self, event: int) -> bool:
+    def needs_room(self, event: int, inside: frozenset[int] = frozenset()) -> bool:
         """Whether an event cannot start on a world map.
 
         The window for text overwrites the picture of a world map, and after a battle the game
         always loads a room. Both work once the event has moved the party into one.
         """
-        for command in self.commands(event) if event else ():
+        for command in self.commands(event) if event and event not in inside else ():
+            if command.key == "runEvent" and self.needs_room(
+                event_of(command.data), inside | {event}
+            ):
+                return True
             if command.key in _ROOM_ONLY:
                 return True
             if command.key == "map" and command.data[1] < FIRST_WORLD:

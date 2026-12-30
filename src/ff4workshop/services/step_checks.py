@@ -1,25 +1,19 @@
 """Finding steps that would go wrong in the game."""
 
-from ff4workshop.codecs.cutscene import unpack_cutscene
-from ff4workshop.model.cutscene import End
 from ff4workshop.model.maps import world_of
-from ff4workshop.model.scripts import ENDLESS_SOUNDS, Block, EventScript, Spot
-from ff4workshop.services.cutscenes.names import DARK_AT_THE_END, is_own, is_there
+from ff4workshop.model.scripts import EventScript, Spot
+from ff4workshop.services.cutscenes.names import is_there
 from ff4workshop.services.events import Events
+from ff4workshop.services.extra_checks import extra_problem
 from ff4workshop.services.step_editing import everyone_once
-from ff4workshop.services.step_fields import fades_in
-from ff4workshop.services.step_text import FIRST_WORLD, PARTY, flow
+from ff4workshop.services.step_ends import problems_at_the_end
+from ff4workshop.services.step_flow import FIRST_WORLD, flow
+from ff4workshop.services.step_text import PARTY
 
 _ROOM_ONLY = {
     "eventDialog", "dialogYesNo", "mapDialog", "npcDialog", "battle", "inn", "itemSelect", "door",
+    "camera", "cameraBack", "look", "mark", "weather",
 }  # fmt: skip
-_ENDS_SOUND = {"song", "battle", "cinematic", "map"}
-"""Steps that can bring other music, which also stops a sound."""
-_STAYS_DARK = "This cutscene ends in the dark, so the next step has to go to another place"
-_MAP_STAYS_DARK = (
-    "It stays black here, because the cutscene before ends in the dark. "
-    'Tick "Fades instead of closing in"'
-)
 
 
 def problems(
@@ -29,6 +23,9 @@ def problems(
     found: dict[Spot, str] = {}
     counts: dict[int, tuple[int, int]] = {}
     for spot, command, here in flow(script, number, events.maps):
+        if command.key == "cinematic" and not is_there(events.maps.session, command.data[1]):
+            found[spot] = "This cutscene does not exist"
+            continue
         if here is None:
             continue
         world = world_of(here) is not None
@@ -51,73 +48,16 @@ def problems(
             target = data[1] + (256 if data[4] & 0x80 else 0)
             if not events.maps.exists(target) or not events.maps.is_used(target):
                 found[spot] = "This leads to a map that has no layout"
-    found |= _cutscenes(events, script)
+        elif text := extra_problem(events, command, here, people):
+            found[spot] = text
     for part, blocks in enumerate(script.parts):
         for index, block in enumerate(blocks):
             if not everyone_once(block):
                 found[part, index] = (
                     "Someone moves twice at the same time. Only the last one counts"
                 )
-    for spot in _never_stopped(script):
-        found.setdefault(spot, "This sound goes on after the event. Stop it with sound 0")
-    return found
-
-
-def _cutscenes(events: Events, script: EventScript) -> dict[Spot, str]:
-    """New cutscenes that are gone, and those after which the screen would stay dark."""
-    found: dict[Spot, str] = {}
-    session = events.maps.session
-    for part, blocks in enumerate(script.parts):
-        for index, block in enumerate(blocks):
-            command = block.commands[0]
-            if command.key != "cinematic":
-                continue
-            number = command.data[1]
-            if not is_there(session, number):
-                found[part, index] = "This cutscene does not exist"
-                continue
-            data = session.entries("cutscenes")[number] if is_own(session, number) else b""
-            end = unpack_cutscene(data).end if data else None
-            if end is End.BLACK or (not data and number in DARK_AT_THE_END):
-                found |= _still_dark(part, blocks, index)
-            later = (one.key for after in blocks[index + 1 :] for one in after.commands)
-            if end is End.DARK and next(later, None) not in ("map", "cinematic"):
-                found[part, index] = _STAYS_DARK
-    return found
-
-
-def _still_dark(part: int, blocks: tuple[Block, ...], index: int) -> dict[Spot, str]:
-    """After most original cutscenes, the picture only comes back if a step says so."""
-    for later in range(index + 1, len(blocks)):
-        command = blocks[later].commands[0]
-        if command.key in ("cinematic", "screenFade"):
-            return {}
-        if command.key == "map":
-            after = (one.key for block in blocks[later + 1 :] for one in block.commands)
-            if fades_in(command.data) or "screenFade" in after:
-                return {}
-            return {(part, later): _MAP_STAYS_DARK}
-    return {(part, index): _STAYS_DARK}
-
-
-def _never_stopped(script: EventScript) -> set[Spot]:
-    """Sounds that go on by themselves, and that nothing stops for one of the answers."""
-    found: set[Spot] = set()
-    playing: Spot | None = None
-    for part, blocks in enumerate(script.parts):
-        asked = playing
-        for index, block in enumerate(blocks):
-            for child, command in enumerate(block.commands):
-                if command.key == "soundEffect":
-                    spot = (part, index) if block.times is None else (part, index, child)
-                    playing = spot if command.data[1] in ENDLESS_SOUNDS else None
-                elif command.key in _ENDS_SOUND:
-                    playing = None
-                elif command.key == "dialogYesNo":
-                    asked = playing
-        if playing is not None:
-            found.add(playing)
-        playing = asked
+    for spot, text in problems_at_the_end(events, script).items():
+        found.setdefault(spot, text)
     return found
 
 

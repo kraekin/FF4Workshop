@@ -281,6 +281,43 @@ Source: ROM and code, and edited events run in the simulator (`tests/test_events
 - Trigger script 255 and character script 511 cannot be used: the pointer after them is
   data. Only events 64, 75 and 76 are free in the 1 MB ROM.
 
+## New steps, weather and screen changes (2 MB only)
+
+Source: code, and the patch `patches/extras.asm` run in the simulator (`tests/test_extras_game.py`,
+`test_staging_game.py`, `test_weather_game.py`). The patch is only in ROMs that use some of it.
+
+- `$FC` has no code in the original. With the patch, the next byte is one of 13 new commands
+  (`codecs/extras.py`). No value of them may be 255. An if skips by a number of bytes in two parts of 7 bits.
+- **The game needs the upper half of A to be 0** in the event runner, because it uses `tax` while A
+  has 8 bits. Every routine of the patch ends with `%clean()` for that.
+- `$E0` = 1 tells the main loop that an event is over (`$00:DFA9`). An event that was run by
+  another one must not set it. `$09D3` is the place in the event. Up to 8 events can wait.
+- **224 bytes of the saved game are free:** `$1320`-`$133F`, `$14A0`-`$14FF`, `$1554`-`$155F`,
+  `$1698`-`$169F`, `$16BF`-`$16FF` and `$17F0`-`$17FA`. No code names them, and in 200 million
+  instructions of play and tests only the clearing at power-on and our test start wrote there.
+  The 64 counters are at `$14A0`.
+- The start clears `$7E` and `$7F`. `$7F:B30A`-`$7F:BFFF` is free. The patch uses it from `$B400` on.
+- Room scrolling is `$00:F4D7`, that of world maps `$00:F3AB`. The camera sees the tiles from 7 left and 7
+  above its own, 16 by 14 of them. (`tests/test_staging_game.py`)
+- Pictures of the characters on a map are at `$4200` in the picture memory, `$200` words each. Piece `$1F0` is free
+  and has the bubbles. Objects 0-3 are free. The party is in objects 92, 93, 124 and 125.
+- Someone who joins again has another number: 10 and 12 are Tellah (4), 11 Cecil (1), 13 Yang (7),
+  15 and 20 Kain (2), 16 Rosa (6) and 17 Rydia (3). An if looks for all of them.
+- **Layer 3 only has the windows,** so the weather is there, with pieces at `$6000` and a map at
+  `$6800`. The interrupt at `$00:9260` switches back to the window: dialogue from line `$14` to
+  `8 * $DF + $14`, the item list from `$8F`. `$7F` counts the interrupts of a picture.
+- Cutscenes 10 and 11 and command `$D3` go from a room to a world map without loading a room, so a camera that
+  is away has to be forgotten there. (`test_leaving_a_room_while_the_camera_is_away`)
+- New weather starts with black colours. Fog only works out its colours in every 8th picture, and showed
+  as a white flash with those of the snow before that. (User test, `test_no_flash_when_the_weather_changes`)
+- `$15:C8E5` sets layer 3 only once, at the start (`$2109` = `$29`, `$210C` = 2). So whoever changes it
+  has to put it back: in menus, on world maps (`$212D` = 1), and in the next room.
+- Bit 0 of byte 9 of the map properties makes layer 2 see-through. 29 original maps have it. Fog needs what
+  does that, and only map 108 would look different, as it is the only one with layer 2 in front.
+  (All 29 drawn with and without it)
+- Places in the ROM: code at `$13:8000`, bubbles `$13:9200`, one byte for each map `$13:9500`, rain `$15:8000`,
+  snow `$0E:E900`, fog `$0E:A700`. Tables that the expanded ROM has moved were there.
+
 ## Cutscenes
 Found in the loading code. The player was proven in the simulator, which compares every screen
 of it with the preview (`tests/test_cutscenes_game.py`).

@@ -1,24 +1,22 @@
 """Describing the steps of an event as plain sentences."""
 
 import re
-from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 
 from ff4workshop.codecs.script import Command
-from ff4workshop.model.maps import FIRST_WORLD_MAP, WORLD_COUNT, Npc, is_high, world_of
+from ff4workshop.model.branches import END_IF, IF, OTHERWISE
+from ff4workshop.model.maps import Npc, is_high, world_of
 from ff4workshop.model.scripts import ENDLESS_SOUNDS, HALF, SILENCE, EventScript, Spot
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.cutscenes.names import title as cutscene_title
+from ff4workshop.services.extra_text import ExtraText
 from ff4workshop.services.maps import WORLDS, Maps
+from ff4workshop.services.step_flow import FIRST_WORLD, flow
 from ff4workshop.services.text_codes import CONTROL_CODES
 from ff4workshop.services.verify import split_strings
 
 PARTY = 12
-FIRST_WORLD = 0xFB
-"""Map numbers from here on mean a world map."""
-_LEAVES_THE_MAP = (0x0A, 0x0B)
-"""Cutscenes that take the party back to where it came from."""
-
 ACTIONS = (
     "walks up", "walks right", "walks down", "walks left",
     "faces up", "faces right", "faces down", "faces left", "appears or disappears",
@@ -65,34 +63,20 @@ class Step:
     """The map where it happens, if that can be told."""
 
 
-def map_after(command: Command, number: int | None, maps: Maps) -> int | None:
-    """The map after a step, starting from the one before it."""
-    data = command.data
-    if command.key == "cinematic" and data[1] in _LEAVES_THE_MAP:
-        return None
-    if command.key != "map":
-        return number
-    if data[1] >= FIRST_WORLD:
-        world = data[1] - FIRST_WORLD
-        return FIRST_WORLD_MAP + world if world < WORLD_COUNT else None
-    target = data[1] + (HALF if data[4] & 0x80 else 0)
-    return target if maps.exists(target) else None
-
-
-def flow(
-    script: EventScript, number: int | None, maps: Maps
-) -> Iterator[tuple[Spot, Command, int | None]]:
-    """Every command with its place in the event and the map where it happens."""
-    for part, blocks in enumerate(script.parts):
-        asked_on = number
-        for index, block in enumerate(blocks):
-            for child, command in enumerate(block.commands):
-                spot = (part, index) if block.times is None else (part, index, child)
-                yield spot, command, number
-                if command.key == "dialogYesNo":
-                    asked_on = number
-                number = map_after(command, number, maps)
-        number = asked_on
+def _nested(steps: list[Step]) -> tuple[Step, ...]:
+    """Put the steps of each "if" below it."""
+    rows: list[list[Step]] = [[]]
+    for step in steps:
+        if step.kind in (OTHERWISE, END_IF) and len(rows) > 1:
+            inside = tuple(rows.pop())
+            rows[-1][-1] = replace(rows[-1][-1], children=inside)
+        rows[-1].append(step)
+        if step.kind in (IF, OTHERWISE):
+            rows.append([])
+    while len(rows) > 1:
+        inside = tuple(rows.pop())
+        rows[-1][-1] = replace(rows[-1][-1], children=inside)
+    return tuple(rows[0])
 
 
 class StepText:
@@ -129,6 +113,7 @@ class StepText:
             "switch": self._switch,
             "unknownFC": lambda d, m: "Unknown command, which would crash the game",
             "wait": lambda d, m: f"Wait {seconds(d[1])}",
+            **ExtraText(maps).describe,
         }
 
     def steps(
@@ -148,10 +133,11 @@ class StepText:
                 ))
                 for index, block in enumerate(blocks)
             ]  # fmt: skip
+            nested = _nested(steps)
             if part:
-                result.append(Step(_ANSWER_NO, "no", children=tuple(steps), spot=(part,)))
+                result.append(Step(_ANSWER_NO, "no", children=nested, spot=(part,)))
             else:
-                result += steps
+                result += nested
         return tuple(result)
 
     @staticmethod

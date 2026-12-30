@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from ff4workshop.codecs.extras import COMMANDS, EXTRA
 from ff4workshop.errors import DataError
 from ff4workshop.schema.tables import Schema
 
@@ -39,6 +40,8 @@ class ScriptCodec:
         if i >= len(data):
             raise DataError(f"The {self.encoding} script ends inside a command")
         entry = self._commands.get(data[i], self._default)
+        if data[i] == EXTRA and self.encoding == "event" and i + 1 < len(data):
+            entry = COMMANDS.get(data[i + 1], entry)
         if entry is None:
             raise DataError(f"Unknown {self.encoding} command ${data[i]:02X}")
         key, length = entry

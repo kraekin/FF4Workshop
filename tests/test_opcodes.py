@@ -4,6 +4,7 @@ import pytest
 from cpu import Cpu
 from test_testing import RUN_EVENT
 
+from ff4workshop.codecs.extras import EXTRA
 from ff4workshop.codecs.script import ScriptCodec
 from ff4workshop.model.scripts import ENDLESS_SOUNDS, SOUNDS
 from ff4workshop.project.session import Session
@@ -64,6 +65,8 @@ def test_every_command_is_as_long_as_the_game_reads(rom, codec):
     old = Session.new(rom, "Test").entries("eventScript")[16]
     for value in (0x00, 0xB7, 0xC0, 0xCF, *commands_of(rom)):
         data = bytes((value, 2, 0x31, 0x32, 0x33, 0x34, 0x35))
+        if value == EXTRA:
+            continue  # Only the patch gives it a meaning. test_extras_game.py runs that.
         if value == REPEAT:
             data = bytes((REPEAT, 2, 3, 0xC0, 0xC1, 0x05, 0xD1))
             assert read_step(rom, old, data) == (data[3:6], 6)

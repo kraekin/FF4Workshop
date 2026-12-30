@@ -2,8 +2,17 @@
 
 from collections.abc import Iterable, Sequence
 
+from ff4workshop.codecs.extras import KEYS
 from ff4workshop.codecs.script import Command
 from ff4workshop.errors import DataError
+from ff4workshop.model.branches import (
+    IF,
+    branch_at,
+    branches,
+    is_balanced,
+    marks,
+    whole,
+)
 from ff4workshop.model.scripts import (
     LONGEST_GROUP,
     SKIPS_TO_END,
@@ -23,8 +32,11 @@ def check(script: EventScript) -> None:
     """Refuse what the game would misread."""
     for part in script.parts:
         asked = False
+        branches(part)
         for block in part:
             if block.times is not None:
+                if any(command.key in KEYS for command in block.commands):
+                    raise DataError("This step cannot be repeated")
                 inside = sum(len(command.data) for command in block.commands)
                 if inside > LONGEST_GROUP:
                     raise DataError(
@@ -33,6 +45,8 @@ def check(script: EventScript) -> None:
                 if not 1 <= block.times <= MOST_TIMES:
                     raise DataError(f"A step can run 1 to {MOST_TIMES} times")
             for command in block.commands:
+                if command.key in KEYS and _END in command.data:
+                    raise DataError("A value of a step is too high")
                 if command.key == "song" and command.data[1] >= SONGS:
                     raise DataError(
                         f"There is no music {command.data[1]}, and the game would freeze. "
@@ -94,8 +108,10 @@ def delete(script: EventScript, spots: Iterable[Spot]) -> EventScript:
     # The last part comes first, because deleting a question takes the part after it away.
     for number in reversed(range(len(script.parts))):
         kept = []
+        places = {spot[1] for spot in chosen if len(spot) == 2 and spot[0] == number}
+        gone = whole(script.parts[number], places)
         for index, block in enumerate(script.parts[number]):
-            if (number, index) in chosen:
+            if index in gone:
                 continue
             left = tuple(
                 command
@@ -111,12 +127,21 @@ def delete(script: EventScript, spots: Iterable[Spot]) -> EventScript:
 
 def copied(script: EventScript, spots: Iterable[Spot]) -> tuple[Block, ...]:
     """The chosen steps in their order. Those from inside a group become steps of their own."""
-    whole = {spot for spot in spots if len(spot) == 2}
+    chosen: set[Spot] = set()
+    for number in {spot[0] for spot in spots if len(spot) == 2}:
+        part = script.parts[number]
+        places = whole(part, (spot[1] for spot in spots if len(spot) == 2 and spot[0] == number))
+        # The marks of an "if" only make sense together.
+        chosen |= {(number, place) for place in places}
+        for place in places:
+            mark = branch_at(part, place) if marks(part[place].commands[0]) else None
+            if mark and mark.start not in places:
+                chosen.discard((number, place))
     result = []
-    for spot in sorted(set(spots)):
+    for spot in sorted(chosen.union(spot for spot in spots if len(spot) == 3)):
         if len(spot) == 2:
             result.append(script.block(spot))
-        elif len(spot) == 3 and spot[:2] not in whole:
+        elif len(spot) == 3 and spot[:2] not in chosen:
             block = script.block(spot)
             alone = block.times == 1
             result.append(Block((script.command(spot),), None if alone else block.times))
@@ -124,19 +149,23 @@ def copied(script: EventScript, spots: Iterable[Spot]) -> tuple[Block, ...]:
 
 
 def may_move(script: EventScript, spots: Sequence[Spot], by: int) -> bool:
-    return bool(_run_of(spots)) and _moved(script, spots, by) is not None
+    return _moved(script, spots, by) is not None
 
 
 def move(script: EventScript, spots: Sequence[Spot], by: int) -> Edit:
     """Move neighbouring steps up or down, within their part or group."""
-    result = _moved(script, spots, by) if _run_of(spots) else None
+    result = _moved(script, spots, by)
     if result is None:
         raise DataError("These steps cannot be moved there")
     return result
 
 
 def _moved(script: EventScript, spots: Sequence[Spot], by: int) -> Edit | None:
-    spots = sorted(spots)
+    chosen = spots = sorted(spots)
+    if spots and all(len(spot) == 2 for spot in spots):
+        spots = _with_ifs(script, spots)
+    if not _run_of(spots):
+        return None
     first, last = spots[0][-1], spots[-1][-1]
     inside = len(spots[0]) == 3
     block = script.block(spots[0]) if inside else None
@@ -146,11 +175,29 @@ def _moved(script: EventScript, spots: Sequence[Spot], by: int) -> Edit | None:
     held = row[first : last + 1]
     del row[first : last + 1]
     row[first + by : first + by] = held
+    if not inside:
+        passed = script.parts[spots[0][0]][last + 1 : last + 1 + by]
+        passed = passed or script.parts[spots[0][0]][first + by : first]
+        # A single mark can take in one step more or less, but not get between those of others.
+        crosses = any(marks(block.commands[0]) for block in passed)
+        if not is_balanced(tuple(row)) or (crosses and not is_balanced(tuple(held))):
+            return None
     if inside:
         script = script.with_block(spots[0][:2], Block(tuple(row), block.times))
     else:
         script = script.with_part(spots[0][0], row)
-    return script, tuple((*spot[:-1], spot[-1] + by) for spot in spots)
+    return script, tuple((*spot[:-1], spot[-1] + by) for spot in chosen)
+
+
+def _with_ifs(script: EventScript, spots: Sequence[Spot]) -> list[Spot]:
+    """The chosen steps, with everything that is inside of a chosen "if"."""
+    result = set(spots)
+    for number, place in spots:
+        part = script.parts[number]
+        if part[place].key == IF and is_balanced(part):
+            branch = branch_at(part, place)
+            result.update((number, each) for each in range(branch.start, branch.end + 1))
+    return sorted(result)
 
 
 def _run_of(spots: Sequence[Spot]) -> bool:
@@ -189,6 +236,21 @@ def split(script: EventScript, spot: Spot) -> Edit:
     blocks = tuple(Block((command,), times) for command in block.commands)
     spots = tuple((part, index + i) for i in range(len(blocks)))
     return script.with_block((part, index), *blocks), spots
+
+
+def has_otherwise(script: EventScript, spot: Spot) -> bool:
+    branch = branch_at(script.parts[spot[0]], spot[1])
+    return branch is not None and branch.otherwise is not None
+
+
+def set_otherwise(script: EventScript, spot: Spot, mark: Command | None) -> EventScript:
+    """Let an "if" have steps for the other case, or delete these."""
+    part = script.parts[spot[0]]
+    branch = branch_at(part, spot[1])
+    end = branch.end
+    if mark is None:
+        return delete(script, [(spot[0], branch.otherwise)])
+    return script.with_part(spot[0], (*part[:end], Block((mark,)), *part[end:]))
 
 
 def _moves(block: Block) -> bool:

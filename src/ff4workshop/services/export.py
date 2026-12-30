@@ -45,6 +45,7 @@ from ff4workshop.services.cutscenes.setting_list import values_of
 from ff4workshop.services.data.item_rules import rule_changes
 from ff4workshop.services.data.joining import member_changes
 from ff4workshop.services.data.summons import summon_changes
+from ff4workshop.services.extras import extra_bytes, extra_data
 from ff4workshop.services.sound.placing import sound_changes
 from ff4workshop.services.ways_out import remembered_table
 
@@ -78,6 +79,13 @@ class _Writer:
                 raise ExportError(f"{name} would overwrite {other}")
         self._written.append((offset, end, name))
         self.data[offset:end] = data
+
+    def blank(self, start: int, end: int) -> None:
+        """Empty a place that nothing uses any more, so that something else can go there."""
+        for first, stop, other in self._written:
+            if start < stop and first < end:
+                raise ExportError(f"{other} is in a place that should become free")
+        self.data[start:end] = bytes([_FILLER]) * (end - start)
 
 
 def pool_use(session: Session, pool: Pool, expanded: bool | None = None) -> PoolUse:
@@ -123,6 +131,8 @@ def _only_expanded(session: Session) -> list[PoolUse]:
         size = sum(len(block) for block in session.entries(key).blocks if block != blank)
         if size:
             result.append(PoolUse(name, size, 0))
+    if size := extra_bytes(session):
+        result.append(PoolUse("New steps, weather and changes of the screen", size, 0))
     more = 0
     for key, table in session.schema.tables.items():
         if table.more:
@@ -242,17 +252,18 @@ def _expand(session: Session, writer: _Writer) -> None:
     for pool in MOVED:
         for key in pool.tables:
             if pointers := session.table(key).pointers:
-                blank = bytes([_FILLER]) * pointers.length
-                writer.write(pointers.offset, blank, f"Old {pool.name} pointers")
-        start = _start(session, pool)
-        # Not written, because other things have a place there.
-        writer.data[start : pool.end] = bytes([_FILLER]) * (pool.end - start)
+                writer.blank(pointers.offset, pointers.offset + pointers.length)
+        writer.blank(_start(session, pool), pool.end)
     for table in map(session.table, MOVED_TABLES):
-        writer.write(table.offset, bytes([_FILLER]) * table.length, f"Old {table.name}")
+        writer.blank(table.offset, table.end)
     if cutscenes := cutscene_data(session):
         _patch(writer, "cutscenes", "The code for cutscenes")
     for offset, data in cutscenes:
         writer.write(offset, data, "Cutscenes")
+    if extra_bytes(session):
+        _patch(writer, "extras", "The code for new steps")
+        for offset, data, name in extra_data(session):
+            writer.write(offset, data, name)
 
 
 def _patch(writer: _Writer, name: str, title: str) -> None:

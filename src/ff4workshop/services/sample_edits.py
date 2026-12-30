@@ -27,6 +27,7 @@ from ff4workshop.services.data.forms import Entry
 from ff4workshop.services.data.levels import Growth
 from ff4workshop.services.event_editing import EventEditor
 from ff4workshop.services.events import Events
+from ff4workshop.services.extras import set_change, set_weather
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.new_rooms import NewRooms
@@ -186,14 +187,17 @@ class _Things:
         item = GameTrigger(place) if kind == "game" else self._item(number, kind, place)
         self.events.set_choices(number, item, choices, alone=kind == "event")
 
+    def script(self, number: int, commands: str) -> None:
+        """Write an event with a number of its own, so that others can run it."""
+        codec = ScriptCodec(self.maps.session.schema, "event")
+        self.events.store(number, EventScript.parse(codec, bytes.fromhex(commands)), "Sample")
+
     def _event(self, commands: str) -> int:
         """Make an event. In the 2 MB ROM, it is one that the original cannot have."""
         free = self.events.uses.free_events()
         first = HALF if self.maps.session.expanded else 1
         number = next(event for event in free if event >= first)
-        codec = ScriptCodec(self.maps.session.schema, "event")
-        script = EventScript.parse(codec, bytes.fromhex(commands))
-        self.events.store(number, script, "Sample")
+        self.script(number, commands)
         return number
 
     def fight(self, what: str, *values: Any) -> None:
@@ -253,6 +257,13 @@ class _Things:
         battles.set_rate(number, rate)
         battles.set_group(number, group)
 
+    def weather(self, number: int, kind: int) -> None:
+        set_weather(self.maps.session, number, kind)
+
+    def change(self, number: int, kind: int) -> None:
+        """How the screen changes on the way to a map."""
+        set_change(self.maps.session, number, kind)
+
     def area(self, world: int, x: int, y: int, rate: int, group: int) -> None:
         """Change the random battles of the part of a world map that has a tile."""
         battles = WorldBattles(self.maps)
@@ -279,6 +290,9 @@ _THINGS = {
         "chest",
         "event",
         "runs",
+        "script",
+        "weather",
+        "change",
         "npc",
         "door",
         "room",

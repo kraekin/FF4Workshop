@@ -19,6 +19,7 @@ from ff4workshop.services.data.joining import (
 )
 from ff4workshop.services.data.levels import Levels
 from ff4workshop.services.data.member_lists import GROWTH, record_of
+from ff4workshop.services.extras import MOST
 from ff4workshop.services.world_rules import UNDERGROUND, Vehicle
 
 BASE = 0x1000
@@ -31,6 +32,8 @@ _EVENT_SWITCHES = 0x1280
 _CHEST_SWITCHES = 0x12A0
 _NPC_SWITCHES = 0x12E0
 _ITEMS = 0x1440
+_COUNTERS = 0x14A0
+"""64 bytes that the original never uses."""
 _ITEM_SLOTS = 48
 _NAMES = 0x1500
 _SPELLS = 0x1560
@@ -130,6 +133,12 @@ class GameState:
 
     def chest_opened(self, number: int) -> bool:
         return self._bit(_CHEST_SWITCHES, number)
+
+    def counter(self, number: int) -> int:
+        return self._get(_COUNTERS + number)
+
+    def set_counter(self, number: int, value: int) -> None:
+        self._set(_COUNTERS + number, min(max(value, 0), MOST))
 
     # Items and spells
 

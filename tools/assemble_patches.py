@@ -19,18 +19,22 @@ PATCHES = ROOT / "src/ff4workshop/patches"
 ASAR = Path(os.environ.get("ASAR", ROOT.parent / "asar/asar.exe"))
 _SIZE = 0x200000
 _HEADER = range(0x7FC0, 0x7FE0)
+VACATED = range(0x98000, 0x99700)
+"""Data that the expanded ROM has elsewhere. New code is there, so it is empty before a patch."""
 _JOIN = 4
 """Changes closer together than this are stored as one."""
 
 
 def assemble(source: Path, rom: bytes) -> dict:
-    before = rom + b"\xff" * (_SIZE - len(rom))
+    before = bytearray(rom + b"\xff" * (_SIZE - len(rom)))
+    before[VACATED.start : VACATED.stop] = b"\xff" * len(VACATED)
     with tempfile.TemporaryDirectory() as folder:
         target = Path(folder) / "patched.sfc"
         target.write_bytes(before)
-        subprocess.run(
-            [ASAR, "--fix-checksum=off", source, target], check=True, capture_output=True, text=True
-        )
+        command = [ASAR, "--fix-checksum=off", source, target]
+        done = subprocess.run(command, check=False, capture_output=True, text=True)
+        if done.returncode:
+            raise SystemExit(f"{source.name} cannot be assembled\n{done.stdout}{done.stderr}")
         after = target.read_bytes()
     if len(after) != len(before):
         raise SystemExit(f"{source.name} changed the size of the ROM")

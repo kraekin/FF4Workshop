@@ -29,8 +29,9 @@ from ff4workshop.model.maps import HALF, is_high
 from ff4workshop.model.scripts import Spot
 from ff4workshop.model.texts import TextRef
 from ff4workshop.services.cutscenes.names import is_there
+from ff4workshop.services.extra_fields import with_fitting_colours
 from ff4workshop.services.sound.player import Piece
-from ff4workshop.services.step_editing import MOST_TIMES, times_of
+from ff4workshop.services.step_editing import MOST_TIMES, has_otherwise, times_of
 from ff4workshop.services.step_fields import (
     MAP_LINE,
     Amount,
@@ -39,8 +40,10 @@ from ff4workshop.services.step_fields import (
     Marks,
     Pick,
     Place,
+    Tile,
     place_of,
 )
+from ff4workshop.services.step_flow import event_of
 from ff4workshop.services.step_kinds import kind_of
 from ff4workshop.services.texts import Texts
 from ff4workshop.ui.event_tools import EventTools
@@ -102,9 +105,23 @@ class StepForm(QWidget):
         row.addWidget(self.edit)
         row.addWidget(self.new_line)
         row.addStretch(1)
+        self.otherwise = QCheckBox("Other steps if it is not true")
+        self.otherwise.setToolTip('Adds or deletes the part of the "if" called Otherwise')
+        self.otherwise.clicked.connect(tools.set_otherwise)
+        self.open_event = QPushButton("Open this event")
+        self.open_event.clicked.connect(lambda: tools.event_wanted.emit(event_of(self._data)))
+        self.new_event = QPushButton("New event")
+        self.new_event.setToolTip("Make an empty event, and run it here")
+        self.new_event.clicked.connect(tools.run_new_event)
+        self._events = QWidget()
+        row = set_margins(QHBoxLayout(self._events), 0, M)
+        row.addWidget(self.open_event)
+        row.addWidget(self.new_event)
+        row.addStretch(1)
         self.technical = Technical()
         layout = set_margins(QVBoxLayout(self), L, L)
-        for widget in (self.name, self.problem, self._body, self._texts, self._times, self.note,
+        for widget in (self.name, self.problem, self._body, self.otherwise, self._events,
+                       self._texts, self._times, self.note,
                        self.technical):  # fmt: skip
             layout.addWidget(widget)
         layout.insertWidget(layout.indexOf(self._texts), self.show_data)
@@ -142,6 +159,12 @@ class StepForm(QWidget):
         )
         self.new_line.setVisible(kind.id == "say" and command.data[0] == MAP_LINE)
         self._show_link(kind.id)
+        self.otherwise.setVisible(kind.id == "if")
+        if kind.id == "if":
+            self.otherwise.setChecked(has_otherwise(script, spots[0]))
+        self._events.setVisible(kind.id == "runEvent")
+        if kind.id == "runEvent":
+            self.open_event.setEnabled(bool(event_of(command.data)))
         self._show_times(kind.repeats and len(spots[0]) == 2)
         note = kind.note
         if self._context.map != self._tools.number:
@@ -160,8 +183,8 @@ class StepForm(QWidget):
         self._data, self._says = b"", None
         self._build(None, ())
         self._body.hide()
-        self._texts.hide()
-        self.show_data.hide()
+        for widget in (self._texts, self.show_data, self.otherwise, self._events):
+            widget.hide()
         self._show_times(bool(together))
         if together:
             self.name.setText("At the same time")
@@ -265,8 +288,14 @@ class StepForm(QWidget):
             return self._marks(place, field)
         button = QPushButton("Choose...", autoDefault=False)
         button.setSizePolicy(narrow_combo().sizePolicy())
-        button.clicked.connect(self._tools.choose_place)
+        choose = self._choose_tile if isinstance(field, Tile) else self._tools.choose_place
+        button.clicked.connect(lambda: choose(place) if isinstance(field, Tile) else choose())
         return button
+
+    def _choose_tile(self, place: int) -> None:
+        chosen = self._tools.choose_tile(self._fields[place][0].get(self._data))
+        if chosen is not None:
+            self._put(place, chosen)
 
     def _heard(self, field: Pick, value: int) -> Piece:
         return field.listen(self._context.maps.session, value)
@@ -300,6 +329,9 @@ class StepForm(QWidget):
         elif isinstance(field, Marks):
             for box in widget.findChildren(QCheckBox):
                 box.setChecked(bool(value & box.property("bit")))
+        elif isinstance(field, Tile):
+            widget.setText(f"{value[0]}, {value[1]}")
+            widget.setToolTip("Click to choose another place")
         elif isinstance(field, Place):
             place = place_of(self._data)
             maps = self._context.maps
@@ -313,7 +345,11 @@ class StepForm(QWidget):
     def _put(self, place: int, value: object) -> None:
         field = self._fields[place][0]
         if value is not None and value != field.get(self._data):
-            self._tools.change(field.put(self._data, value))
+            data = field.put(self._data, value)
+            looks = kind_of(self._tools.editor.command(data)).id == "look"
+            if looks and data[3] != self._data[3]:
+                data = with_fitting_colours(self._context, data)
+            self._tools.change(data)
 
     # Texts
 

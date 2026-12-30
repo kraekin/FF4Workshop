@@ -26,7 +26,11 @@ class TextPicture:
 
     def dialogue(self, page: Page) -> tuple[bytes, int, int]:
         """The pixels, width and height of a page in its window."""
-        return self._window([page.row(row) for row in range(ROWS)], COLUMNS, _MARGIN)
+        return self.box([page.row(row) for row in range(ROWS)], COLUMNS)
+
+    def box(self, rows: Sequence[bytes], width: int) -> tuple[bytes, int, int]:
+        """A window like that of a dialogue, for any number of rows."""
+        return self._window(rows, width, _MARGIN)
 
     def row(self, tiles: bytes, width: int) -> tuple[bytes, int, int]:
         """A window with one row."""

@@ -22,7 +22,14 @@ from PySide6.QtWidgets import (
 
 from ff4workshop.errors import WorkshopError
 from ff4workshop.services.event_editing import NAME_LENGTH
-from ff4workshop.services.switch_list import CHARACTERS, EVENTS, SCOPES, SWITCHES, SwitchList
+from ff4workshop.services.switch_list import (
+    CHARACTERS,
+    COUNTERS,
+    EVENTS,
+    SCOPES,
+    SWITCHES,
+    SwitchList,
+)
 from ff4workshop.services.use import Use
 from ff4workshop.ui.kit import COLORS, XL, L, M, WindowState, mark, set_margins
 
@@ -30,6 +37,8 @@ _DATA = Qt.ItemDataRole.UserRole
 _ABOUT = {
     SWITCHES: "A story switch remembers that something has happened. Events turn it on or off, "
     "and what characters and tiles do can depend on it.",
+    COUNTERS: "A counter is a number from 0 to 254 that the game saves. Every counter is 0 when "
+    "the game starts. Events change them, and an if can look at them. Counters need the 2 MB ROM.",
     CHARACTERS: "Every character can be shown or hidden by events. This affects every "
     "map with that character, from the next time a map is entered.",
     EVENTS: "Everything that happens in the game is an event. Several characters and tiles can "

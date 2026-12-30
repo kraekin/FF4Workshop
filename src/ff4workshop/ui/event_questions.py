@@ -71,6 +71,21 @@ def ask_expand(parent: QWidget) -> bool:
     return box.clickedButton() is expand
 
 
+def ask_expand_for_steps(parent: QWidget, what: str) -> bool:
+    """Offer to expand the ROM, because the original one has no room for something new."""
+    box = QMessageBox(QMessageBox.Icon.Question, "FF4Workshop", "", parent=parent)
+    box.setText(f"{what} needs the 2 MB ROM.")
+    box.setInformativeText(
+        "The original game cannot do this. Expanding the ROM to 2 MB makes room for the new code. "
+        "Everything else plays the same."
+    )
+    expand = box.addButton("Expand the ROM", QMessageBox.ButtonRole.AcceptRole)
+    box.addButton(QMessageBox.StandardButton.Cancel)
+    _set_default(box, expand)
+    box.exec()
+    return box.clickedButton() is expand
+
+
 def _set_default(box: QMessageBox, button: QPushButton) -> None:
     box.setDefaultButton(button)
     # The default button has bolder text, which the box does not plan for.

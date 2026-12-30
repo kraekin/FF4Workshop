@@ -5,15 +5,33 @@ item commands gives the same result as playing to that point, except for chests 
 """
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cached_property
 from importlib import resources
 
+from ff4workshop.codecs.script import Command
 from ff4workshop.errors import DataError
+from ff4workshop.model.branches import taken
 from ff4workshop.model.maps import GameMap
 from ff4workshop.services.events import Clause, Events, Script
+from ff4workshop.services.extra_checks import DEEPEST
+from ff4workshop.services.extra_text import (
+    ADD,
+    AT_LEAST,
+    EXACTLY,
+    GP,
+    ITEM,
+    MEMBER,
+    NOT,
+    SET,
+    SWITCH,
+    gp_of,
+    person,
+)
 from ff4workshop.services.game_state import GameState
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.step_flow import event_of
 
 _FIRST_WORLD = 0xFB
 
@@ -57,6 +75,26 @@ def chosen_clause(state: GameState, script: Script) -> Clause | None:
     return next((clause for clause in script.clauses if matches(state, clause)), None)
 
 
+def holds(state: GameState, data: bytes) -> bool:
+    """What an "if" would find. A chance comes true if it is at least one half."""
+    kind, value = data[2] & ~NOT, data[3]
+    if kind == SWITCH:
+        yes = state.switch(value)
+    elif kind == ITEM:
+        yes = value in state.items
+    elif kind == GP:
+        yes = state.gp >= gp_of(data) * 100
+    elif kind == MEMBER:
+        yes = value in map(person, state.party)
+    elif kind == AT_LEAST:
+        yes = state.counter(value) >= data[4]
+    elif kind == EXACTLY:
+        yes = state.counter(value) == data[4]
+    else:
+        yes = value >= 50
+    return yes != bool(data[2] & NOT)
+
+
 class Story:
     def __init__(self, maps: Maps, events: Events) -> None:
         self._maps = maps
@@ -83,7 +121,7 @@ class Story:
     def run(self, state: GameState, event: int, game_map: GameMap | None) -> None:
         """Apply what an event changes for good."""
         high = game_map.high_npcs if game_map else state.high_npcs
-        for command in self._events.commands(event):
+        for command in self._steps(state, event):
             data = command.data
             if command.key == "map":
                 if data[1] < _FIRST_WORLD:
@@ -104,9 +142,25 @@ class Story:
                 state.give_spell(data[1], data[2])
             elif command.key == "gp":
                 state.gp += data[1] * (100 if data[0] == 0xE5 else -100)
+            elif command.key == "counter":
+                now, amount = state.counter(data[3]), data[4]
+                value = {SET: amount, ADD: now + amount}.get(data[2], now - amount)
+                state.set_counter(data[3], value)
             elif command.key == "characterGraphics":
                 state.lead_with(data[1])
         state.high_npcs = high
+
+    def _steps(self, state: GameState, event: int, depth: int = 0) -> Iterator[Command]:
+        """What runs, one by one, because a step can decide about the ones after it."""
+        try:
+            part = self._events.script(event).parts[0]
+            for command in taken(part, lambda command: holds(state, command.data)):
+                if command.key != "runEvent":
+                    yield command
+                elif depth < DEEPEST:
+                    yield from self._steps(state, event_of(command.data), depth + 1)
+        except DataError:
+            return
 
     def find(self, number: int, event: int) -> tuple[Script, Clause]:
         """The first thing on a map that can run an event."""

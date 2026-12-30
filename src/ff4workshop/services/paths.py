@@ -8,12 +8,14 @@ only makes the last one. All of this was measured by running the game's code.
 from dataclasses import dataclass
 
 from ff4workshop.codecs.script import Command
+from ff4workshop.model.branches import skipped
 from ff4workshop.model.maps import EventTrigger, Npc, Source, world_of
 from ff4workshop.model.scripts import Block, EventScript, Spot
 from ff4workshop.services.events import Events
 from ff4workshop.services.routes import beside
 from ff4workshop.services.step_fields import place_of
-from ff4workshop.services.step_text import PARTY, map_after
+from ff4workshop.services.step_flow import map_after
+from ff4workshop.services.step_text import PARTY
 
 _WAYS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 _WALKS, _TURNS = range(4), range(4, 8)
@@ -65,7 +67,10 @@ def walks(
     stage = _enter(events, number, item)
     for part, blocks in enumerate(script.parts):
         asked = here, {who: someone.copy() for who, someone in stage.items()}
+        passed = skipped(blocks, spot[1]) if part == spot[0] else ()
         for index, block in enumerate(blocks):
+            if index in passed:
+                continue
             if (part, index) == spot[:2]:
                 chosen = [block.commands[spot[2]]] if len(spot) == 3 else block.commands
                 return _chosen(stage, block, chosen)

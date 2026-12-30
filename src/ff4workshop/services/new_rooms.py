@@ -2,6 +2,7 @@
 
 from ff4workshop.codecs.tilemap import pack
 from ff4workshop.errors import DataError
+from ff4workshop.services.extras import EXTRAS
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.object_editing import ObjectEditor
@@ -33,7 +34,7 @@ class NewRooms:
         self._battles = RandomBattles(objects.maps)
 
     def make(self, number: int, like: int) -> None:
-        """Copy the tiles and properties of a map, but none of the things on it."""
+        """Copy the tiles, properties and weather of a map, but none of the things on it."""
         if why := why_no_room(self._maps, number):
             raise DataError(why)
         layers = self._editor.layers(like)
@@ -42,6 +43,7 @@ class NewRooms:
         layers[LAYER1] = self._without_things(like)
         with self._session.step("Make a new room", number):
             self._copy_properties(number, like)
+            self._session.set_entry(EXTRAS, number, self._session.entries(EXTRAS)[like])
             table = "mapLayouts2" if number >= HALF else "mapLayouts1"
             for layer, key in ((LAYER1, "layout1"), (LAYER2, "layout2")):
                 slot = self._editor.free_slot(table)

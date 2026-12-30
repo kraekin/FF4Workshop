@@ -1,4 +1,4 @@
-"""The moving picture of the About window: a flight over the world, or the night sky."""
+"""The moving picture of the About window: airships bring the credits, box by box."""
 
 import math
 import random
@@ -6,6 +6,8 @@ import random
 from PySide6.QtCore import QElapsedTimer, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
+    QFont,
+    QFontMetrics,
     QImage,
     QKeyEvent,
     QLinearGradient,
@@ -18,15 +20,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
-from ff4workshop.model.maps import Facing
-from ff4workshop.services.flight import (
-    PAGES,
-    SHIP_SIZE,
-    STEERING,
-    WORLD_SIZE,
-    Flight,
-    letter_count,
-)
+from ff4workshop.services.credits import PAGES, PLACE, CreditPictures, Drawing, Parade
 from ff4workshop.ui.map_picture import colour_table, indexed_image
 from ff4workshop.ui.world_picture import WorldPicture
 
@@ -35,60 +29,38 @@ SIZE = QSize(256, 176) * ZOOM
 _TICK = 16
 _SECOND = 60
 """Everything counts in screen refreshes of the console, 60 each second."""
-_LETTER_TIME = 2
-_READING_TIME = 5 * _SECOND
 _SEA_TIME = 8
 """The sea moves this often. More would only cost time."""
 _LATE = 6
 """After a pause, do not catch up further than this."""
-_SHIP_AT = QPoint(120, 40)
-_WINDOW_AT = QPoint(8, 88)
-_SHADOW = QPoint(5, 20)
-_KEYS = {
-    Qt.Key.Key_Up: Facing.UP, Qt.Key.Key_Right: Facing.RIGHT,
-    Qt.Key.Key_Down: Facing.DOWN, Qt.Key.Key_Left: Facing.LEFT,
-}  # fmt: skip
+_SHIP_ZOOM = 6
+_DECK = 190
+"""How far down the bottom of a ship is."""
+_ROPE = 46
+_SHADOW = QPoint(40, 70)
 
 
 class Stage(QWidget):
-    """Shows the pages of text one after another, letter by letter. A click goes on."""
+    """One ship after another comes in with a box, waits, and flies off. A click sends it on."""
 
-    def __init__(self, pages: tuple[tuple[str, ...], ...] = PAGES) -> None:
+    has_shadow = False
+
+    def __init__(self) -> None:
         super().__init__()
-        self.pages = pages
+        self.parade = Parade()
         self.setFixedSize(SIZE)
         self.setAccessibleName("About FF4Workshop")
-        self.setAccessibleDescription(" ".join(row for page in pages for row in page if row))
-        self.page, self.time, self._since, self._shown = 0, 0, 0, 0
+        self.setAccessibleDescription(" ".join(row for page in PAGES for row in page if row))
+        self.time, self._shown = 0, 0
+        self._boxes: dict[int, QImage] = {}
         self._clock = QElapsedTimer()
         self._timer = QTimer(self, timerType=Qt.TimerType.PreciseTimer, interval=_TICK)
         self._timer.timeout.connect(self._tick)
-
-    @property
-    def rows(self) -> tuple[str, ...]:
-        return self.pages[self.page]
-
-    @property
-    def letters(self) -> int:
-        return self._since // _LETTER_TIME
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
     def advance(self, frames: int) -> None:
         self.time += frames
-        self._since += frames
-        if self._since >= letter_count(self.rows) * _LETTER_TIME + _READING_TIME:
-            self.show_page(self.page + 1)
-        self.update()
-
-    def show_page(self, page: int) -> None:
-        self.page, self._since = page % len(self.pages), 0
-
-    def go_on(self) -> None:
-        """Show the rest of the page at once, or the next one if all of it is there."""
-        full = letter_count(self.rows) * _LETTER_TIME
-        if self._since < full:
-            self._since = full
-        else:
-            self.show_page(self.page + 1)
+        self.parade.advance(frames)
         self.update()
 
     def _tick(self) -> None:
@@ -98,7 +70,13 @@ class Stage(QWidget):
             self.advance(min(due, _LATE))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        self.go_on()
+        self.parade.hurry()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        if event.key() == Qt.Key.Key_Space:
+            self.parade.hurry()
+        else:
+            super().keyPressEvent(event)
 
     def showEvent(self, event) -> None:  # noqa: N802
         self._shown = 0
@@ -110,69 +88,76 @@ class Stage(QWidget):
         self._timer.stop()
         super().hideEvent(event)
 
-
-class FlightStage(Stage):
-    """The Enterprise over the overworld, drawn from the open ROM. Arrow keys steer it."""
-
-    def __init__(self, flight: Flight) -> None:
-        super().__init__((PAGES[0], STEERING, *PAGES[1:]))
-        self.flight = flight
-        self._world = WorldPicture(flight.world)
-        self._ship_table = colour_table(flight.ship_colours)
-        self._text_table = colour_table(flight.text_colours)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-
-    def advance(self, frames: int) -> None:
-        self.flight.course.advance(frames)
-        super().advance(frames)
-        if self.flight.world.advance(self.time // _SEA_TIME * _SEA_TIME):
-            self._world.draw()
-
-    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
-        if facing := _KEYS.get(event.key()):
-            self.flight.course.steer(facing)
-        elif event.key() == Qt.Key.Key_Space:
-            self.go_on()
-        else:
-            super().keyPressEvent(event)
-
     def paintEvent(self, _: QPaintEvent) -> None:  # noqa: N802
         painter = QPainter(self)
-        self._paint_world(painter)
-        ship = indexed_image(self.flight.ship(self.time), SHIP_SIZE, SHIP_SIZE, self._ship_table)
-        shadow = ship.copy()
-        dark = QPainter(shadow)
-        dark.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-        dark.fillRect(shadow.rect(), QColor(0, 0, 0, 90))
-        dark.end()
-        size = shadow.size() * ZOOM
-        bob = round(math.sin(self.time / 24) * ZOOM)
-        painter.drawImage(QRect((_SHIP_AT + _SHADOW) * ZOOM, size), shadow)
-        painter.drawImage(QRect(_SHIP_AT * ZOOM + QPoint(0, bob), size), ship)
-        pixels, width, height = self.flight.window(self.rows, self.letters)
-        window = indexed_image(pixels, width, height, self._text_table)
-        painter.drawImage(QRect(_WINDOW_AT * ZOOM, window.size() * ZOOM), window)
+        self._paint_back(painter)
+        self._paint_ship(painter)
         painter.end()
 
-    def _paint_world(self, painter: QPainter) -> None:
-        """The world has no edge: what leaves on one side comes back on the other."""
-        course = self.flight.course
-        corner = QPoint(course.x, course.y) - _SHIP_AT
-        first = QPoint(corner.x() % WORLD_SIZE, corner.y() % WORLD_SIZE) * -ZOOM
-        whole = WORLD_SIZE * ZOOM
-        for right in (0, whole):
-            for down in (0, whole):
-                origin = first + QPoint(right, down)
-                if self.rect().intersects(QRect(origin, QSize(whole, whole))):
-                    self._world.render(painter, origin, ZOOM, self.rect())
+    def _paint_ship(self, painter: QPainter) -> None:
+        page = self.parade.page
+        if page not in self._boxes:
+            self._boxes[page] = self._box(PAGES[page])
+        ship, box = self._ship(), self._boxes[page]
+        # Whatever is wider has to be outside at the ends of the way.
+        way = (self.width() + max(ship.width(), box.width()) + _SHADOW.x() * 2) // 2
+        middle = self.width() // 2 + round(self.parade.place * way)
+        bob = round(math.sin(self.time / 24) * ZOOM)
+        at = QPoint(middle - ship.width() // 2, _DECK - ship.height() + bob)
+        hung = QPoint(middle - box.width() // 2, _DECK + _ROPE + bob)
+        if self.has_shadow:
+            painter.drawImage(at + _SHADOW, _shadow(ship))
+        for side in (-1, 1):
+            deck = QPoint(middle + side * ship.width() // 4, _DECK + bob - ship.height() // 4)
+            corner = QPoint(middle + side * (box.width() // 2 - 24), hung.y() + ZOOM * 2)
+            for colour, width in (("#20160e", ZOOM * 2), ("#d8b878", ZOOM)):
+                painter.setPen(QPen(QColor(colour), width))
+                painter.drawLine(deck, corner)
+        painter.drawImage(hung, box)
+        painter.drawImage(at, ship)
+
+    def _paint_back(self, painter: QPainter) -> None:
+        raise NotImplementedError
+
+    def _ship(self) -> QImage:
+        raise NotImplementedError
+
+    def _box(self, rows: tuple[str, ...]) -> QImage:
+        raise NotImplementedError
+
+
+class DayStage(Stage):
+    """The airships of the game over its overworld, drawn from the open ROM."""
+
+    has_shadow = True
+
+    def __init__(self, pictures: CreditPictures) -> None:
+        super().__init__()
+        self.pictures = pictures
+        self._world = WorldPicture(pictures.world)
+
+    def advance(self, frames: int) -> None:
+        super().advance(frames)
+        if self.pictures.world.advance(self.time // _SEA_TIME * _SEA_TIME):
+            self._world.draw()
+
+    def _paint_back(self, painter: QPainter) -> None:
+        self._world.render(painter, QPoint(*PLACE) * -ZOOM, ZOOM, self.rect())
+
+    def _ship(self) -> QImage:
+        parade = self.parade
+        return _image(self.pictures.ship(parade.page, parade.to_right, self.time), _SHIP_ZOOM)
+
+    def _box(self, rows: tuple[str, ...]) -> QImage:
+        return _image(self.pictures.box(rows), ZOOM)
 
 
 class NightStage(Stage):
-    """Two moons over a dark land, painted here, for when no ROM is open."""
+    """Two moons over a dark land and a ship, painted here, for when no ROM is open."""
 
     def __init__(self) -> None:
         super().__init__()
-        self._back = self._paint_back()
+        self._back = self._paint_land()
         chance = random.Random(4)
         self._stars = [
             (QPointF(chance.uniform(0, SIZE.width()), chance.uniform(0, 250)),
@@ -180,8 +165,8 @@ class NightStage(Stage):
             for _ in range(110)
         ]  # fmt: skip
 
-    def paintEvent(self, _: QPaintEvent) -> None:  # noqa: N802
-        painter = QPainter(self)
+    def _paint_back(self, painter: QPainter) -> None:
+        painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.fillRect(self.rect(), QColor("#070a1c"))
         painter.setPen(Qt.PenStyle.NoPen)
@@ -190,13 +175,11 @@ class NightStage(Stage):
             painter.setBrush(QColor(225, 232, 255, bright))
             painter.drawEllipse(place, size, size)
         painter.drawImage(0, 0, self._back)
-        self._paint_window(painter)
-        painter.end()
+        painter.restore()
 
     @staticmethod
-    def _paint_back() -> QImage:
-        image = QImage(SIZE, QImage.Format.Format_ARGB32_Premultiplied)
-        image.fill(0)
+    def _paint_land() -> QImage:
+        image = _empty(SIZE)
         painter = QPainter(image)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
@@ -212,30 +195,86 @@ class NightStage(Stage):
         painter.end()
         return image
 
-    def _paint_window(self, painter: QPainter) -> None:
-        box = QRectF(QRect(_WINDOW_AT * ZOOM, QSize(240, 80) * ZOOM)).adjusted(4, 4, -4, -4)
-        blue = QLinearGradient(box.topLeft(), box.bottomLeft())
+    def _ship(self) -> QImage:
+        """A wooden ship with two propellers above it, seen from the side."""
+        image = _empty(QSize(168, 110))
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if not self.parade.to_right:
+            painter.translate(image.width(), 0)
+            painter.scale(-1, 1)
+        painter.setPen(QPen(QColor("#5a3b22"), 5))
+        for x, top in ((50, 22), (104, 14)):
+            painter.drawLine(x, top, x, 66)
+        painter.setPen(QPen(QColor("#dfe6f5"), 5, c=Qt.PenCapStyle.RoundCap))
+        for x, top in ((50, 22), (104, 14)):
+            reach = 8 + 24 * abs(math.cos(self.time / 3 + x))
+            painter.drawLine(QPointF(x - reach, top), QPointF(x + reach, top))
+        hull = QPainterPath(QPointF(8, 52))
+        hull.lineTo(32, 64)
+        hull.lineTo(128, 64)
+        hull.lineTo(162, 50)
+        hull.quadTo(146, 102, 104, 104)
+        hull.lineTo(44, 104)
+        hull.quadTo(14, 96, 8, 52)
+        wood = QLinearGradient(0, 50, 0, 104)
+        wood.setColorAt(0, QColor("#c98b4e"))
+        wood.setColorAt(1, QColor("#5e3519"))
+        painter.setPen(QPen(QColor("#2c190c"), 3))
+        painter.setBrush(wood)
+        painter.drawPath(hull)
+        painter.drawLine(20, 78, 146, 78)
+        painter.setBrush(QColor("#ffe08a"))
+        for x in (56, 80, 104):
+            painter.drawEllipse(QPointF(x, 90), 5, 5)
+        painter.end()
+        return image
+
+    def _box(self, rows: tuple[str, ...]) -> QImage:
+        font = QFont(self.font())
+        font.setPixelSize(27)
+        font.setBold(True)
+        metrics = QFontMetrics(font)
+        wide = max(metrics.horizontalAdvance(row) for row in rows)
+        image = _empty(QSize(wide + 76, len(rows) * 44 + 44))
+        painter = QPainter(image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        area = QRectF(image.rect()).adjusted(4, 4, -4, -4)
+        blue = QLinearGradient(area.topLeft(), area.bottomLeft())
         blue.setColorAt(0, QColor("#2a3f9e"))
         blue.setColorAt(1, QColor("#0c1550"))
         painter.setPen(QPen(QColor("#f4f6ff"), 5))
         painter.setBrush(blue)
-        painter.drawRoundedRect(box, 9, 9)
-        font = painter.font()
-        font.setPixelSize(27)
-        font.setBold(True)
+        painter.drawRoundedRect(area, 9, 9)
         painter.setFont(font)
-        left = self.letters
-        for number, row in enumerate(self.rows):
-            shown = ""
-            for letter in row:
-                left -= letter != " "
-                if left < 0:
-                    break
-                shown += letter
-            at = QPointF(box.left() + 34, box.top() + 58 + number * 46)
+        for number, row in enumerate(rows):
+            line = QRect(0, 22 + number * 44, image.width(), 44)
             for move, colour in ((2, "#050818"), (0, "#ffffff")):
                 painter.setPen(QColor(colour))
-                painter.drawText(at + QPointF(move, move), shown)
+                painter.drawText(line.translated(move, move), Qt.AlignmentFlag.AlignCenter, row)
+        painter.end()
+        return image
+
+
+def _empty(size: QSize) -> QImage:
+    image = QImage(size, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(0)
+    return image
+
+
+def _image(drawing: Drawing, zoom: int) -> QImage:
+    table = colour_table(drawing.colours)
+    image = indexed_image(drawing.pixels, drawing.width, drawing.height, table)
+    return image.scaled(image.size() * zoom)
+
+
+def _shadow(ship: QImage) -> QImage:
+    shadow = ship.copy()
+    painter = QPainter(shadow)
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    painter.fillRect(shadow.rect(), QColor(0, 0, 0, 90))
+    painter.end()
+    return shadow
 
 
 def _paint_moon(painter: QPainter, at: QPointF, size: float, light: QColor, dark: QColor) -> None:

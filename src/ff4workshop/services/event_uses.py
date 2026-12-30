@@ -4,10 +4,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from operator import is_
 
+from ff4workshop.codecs.script import Command
 from ff4workshop.model.maps import EventTrigger, Npc
 from ff4workshop.model.scripts import HALF, LAST_EVENT
 from ff4workshop.services.events import Events, Script
+from ff4workshop.services.extra_text import AT_LEAST, EXACTLY, NOT, SWITCH
 from ff4workshop.services.game_triggers import GAME_TRIGGERS
+from ff4workshop.services.step_flow import event_of
 from ff4workshop.services.step_text import has_high_npcs
 from ff4workshop.services.use import Use
 
@@ -68,6 +71,7 @@ class EventUses:
         self._by_event: dict[int, dict[Use, None]] = {}
         self._switches: dict[int, SwitchUses] = {}
         self._people: dict[int, SwitchUses] = {}
+        self._counters: dict[int, SwitchUses] = {}
 
     def of_event(self, event: int) -> list[Use]:
         """What runs an event."""
@@ -83,6 +87,11 @@ class EventUses:
         self._look_up()
         return self._people.get(who, SwitchUses())
 
+    def of_counter(self, counter: int) -> SwitchUses:
+        """What changes a counter, under "on", and what depends on it."""
+        self._look_up()
+        return self._counters.get(counter, SwitchUses())
+
     def is_referenced(self, event: int) -> bool:
         """Whether anything can run an event, even a script that no map uses."""
         self._look_up()
@@ -92,7 +101,8 @@ class EventUses:
         source = tuple(self._session.entries(key) for key in _SOURCES)
         if self._read_from and all(map(is_, source, self._read_from)):
             return
-        self._by_event, self._switches, self._people = {}, {}, {}
+        self._by_event, self._switches, self._people, self._counters = {}, {}, {}, {}
+        self._followed: set[tuple[int, int | None, Use]] = set()
         self._in_scripts: set[int] = set()
         self._shown: set[tuple[int, int]] = set()
         for event, text in EVENTS_BY_THE_GAME.items():
@@ -155,11 +165,20 @@ class EventUses:
         self._by_event.setdefault(event, {})[use] = None
         self._follow(event, number, use)
 
-    def _follow(self, event: int, number: int | None, use: Use) -> None:
-        """Look for the switches that an event changes."""
+    def _follow(self, event: int, number: int | None, use: Use, by: int | None = None) -> None:
+        """Look for the switches that an event changes. It can be run by another event."""
+        if (event, number, use) in self._followed:
+            return
+        self._followed.add((event, number, use))
+        start = use
         text = f"{self._events.name(event)} ({use.text})" if use.place else use.text
-        use = Use(text if use.place else self._events.name(event), use.place, event)
+        shown = by if by is not None and use.place else event
+        use = Use(text if use.place else self._events.name(event), use.place, shown)
         for _, command, here in self._events.flow(event, number):
+            if command.key == "runEvent" and event_of(command.data):
+                self._by_event.setdefault(event_of(command.data), {})[use] = None
+                self._follow(event_of(command.data), here, start, shown)
+            self._look_at_extra(command, use)
             if command.key != "switch":
                 continue
             which, changed = command.data[1], self._switch
@@ -168,6 +187,21 @@ class EventUses:
                 which += HALF if here is not None and has_high_npcs(self._maps, here) else 0
             uses = changed(which)
             (uses.off if command.data[0] & 1 else uses.on)[use] = None
+
+    def _look_at_extra(self, command: Command, use: Use) -> None:
+        """The steps that only the expanded ROM has."""
+        data = command.data
+        if command.key == "counter":
+            self._counter(data[3]).on[use] = None
+        elif command.key == "showCounter":
+            self._counter(data[2]).tests[use] = None
+        elif command.key == "if" and data[2] & ~NOT == SWITCH:
+            self._switch(data[3]).tests[use] = None
+        elif command.key == "if" and data[2] & ~NOT in (AT_LEAST, EXACTLY):
+            self._counter(data[3]).tests[use] = None
+
+    def _counter(self, number: int) -> SwitchUses:
+        return self._counters.setdefault(number, SwitchUses())
 
     # Free numbers
 

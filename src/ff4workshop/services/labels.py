@@ -51,6 +51,9 @@ class Labels:
             return self.of("initEventSwitch", index)
         return f"Switch {index}"
 
+    def counter(self, index: int) -> str:
+        return self.own("counterNames", index) or f"Counter {index + 1}"
+
     def event(self, index: int) -> str:
         if index == 0:
             return "Nothing"
