@@ -1,23 +1,104 @@
 # FF4Workshop
 
 A desktop editor for Final Fantasy IV on the SNES, for the US release "Final Fantasy II"
-version 1.1.
+version 1.1. Change the maps, events, battles, graphics, music and cutscenes, then start the
+game right where you made the change.
 
-**In early development.** The app can show every map with its objects,
-paint maps and world maps, make new rooms, edit chests, doors, event triggers and
-characters, change all dialogue, names and battle texts with a preview in the game's own
-font, expand the ROM to 2 MB to make room for more, and start the game in your emulator
-on any tile. It edits event scripts and what they depend on, shows on the map where people
-walk, and lists where every story switch is used. Items, spells, shops, characters, monsters,
-battles, graphics, battle animations and music can all be edited, and new monsters can be added.
+| Maps | Events |
+|---|---|
+| [![The Town of Baron in the map editor](docs/images/maps.png)](docs/images/maps.png) | [![An event in Village Mist, with the path of the party on the map](docs/images/events.png)](docs/images/events.png) |
+| **Cutscenes** | **Graphics** |
+| [![The Red Wings bomb Damcyan, above the timeline of the cutscene](docs/images/cutscenes.png)](docs/images/cutscenes.png) | [![A boss in the graphics editor, next to its preview in battle](docs/images/graphics.png)](docs/images/graphics.png) |
 
-Nothing is released yet. The first release will be 1.0, when every feature is done.
+> **Not released yet.** All planned features are in and work in the game. What is left before
+> version 1.0 is a user guide and final testing. Until then you can [run it from source](#run-it-from-source).
 
-You need your own copy of the game. This project does not include or distribute ROMs or
-game data. Your ROM is never modified: edits are saved in a project, and exported to a
-new ROM or a patch.
+## What you need
+
+- Windows 10 or 11.
+- Your own copy of the game: **Final Fantasy II (US), version 1.1**. No other version works, and
+  the editor tells you if yours is a different one.
+- To test your changes, a SNES emulator. [Mesen](https://www.mesen.ca/) is the one used during
+  development.
+
+This project does not include or distribute ROMs or game data, so please do not ask for them.
+
+## What you can edit
+
+**Maps**
+- Paint all 383 maps and the three world maps, with stamps, fill, copy and paste.
+- Place chests, doors, event triggers and NPCs, and make new rooms.
+- Change tilesets, tile properties, music, encounters and colours.
+
+**Events and story**
+- Edit every event script in plain language, with the path of each character shown on the map.
+- See where every story switch is used.
+- Edit all dialogue, names and menu texts, with a preview in the game's own font.
+- Make new cutscenes on a timeline, and change the original ones.
+
+**Game data**
+- Items, spells, commands, shops, inns, characters, level growth and starting gear.
+- Monsters, their attacks and scripts, battle formations and encounters. You can add up to 31 new
+  monsters.
+
+**Graphics**
+- Draw tiles, sprites, portraits, monsters, battle backgrounds and the font, or import images.
+- Change palettes and battle animations, with a live preview.
+
+**Music and sound**
+- Play and edit every song and sound effect in a piano roll.
+- Import MIDI files as songs, and WAV files as instruments.
+
+**Things the original game cannot do**
+- Events with if and otherwise, counters, and events that run other events.
+- A camera that moves without the party, and "!" and "?" bubbles.
+- Rain, snow and fog, and other screen changes between rooms.
+
+These need the larger 2 MB ROM, and so do new monsters, new cutscenes and most changes to the
+original ones. The editor can expand the ROM for you, and the game itself plays the same.
+
+## Getting started
+
+1. Choose **File > New project from ROM** and pick your ROM. It is only read, never changed.
+2. Pick a map on the left. **Tiles**, **Objects** and **Events** in the toolbar decide what you
+   edit.
+3. To try something out, right-click a tile and choose **Test here**. The first time, the editor
+   asks for your emulator. You can also start at a point in the story or go straight into a battle.
+4. Save your project. It only holds your changes, and every edit can be undone.
+5. When you are done, choose **File > Export ROM** for a new ROM, or **File > Export patch** for a
+   BPS patch. To share your work, share the patch and not the ROM.
+
+## Run it from source
+
+You need [Git](https://git-scm.com/) and [uv](https://docs.astral.sh/uv/). uv installs the right
+Python and everything else by itself.
+
+```
+git clone https://github.com/kraekin/FF4Workshop.git
+cd FF4Workshop
+uv run ff4workshop
+```
+
+To build a single `FF4Workshop.exe` in the `build` folder, you also need Visual Studio 2022 with
+the C++ tools:
+
+```
+uv run python tools/build_app.py
+```
+
+To run the tests, put your ROM in the project folder. Without it, the tests that need it are
+skipped.
+
+```
+uv run pytest
+```
+
+[docs/ENGINE_NOTES.md](docs/ENGINE_NOTES.md) describes how the game stores its data, and how each
+fact was proven.
 
 ## Credits
+
+Created by Kraekin, with assistance from AI.
 
 - [everything8215/ff4](https://github.com/everything8215/ff4), the disassembly whose data
   definitions this project builds on (GPL-3.0).

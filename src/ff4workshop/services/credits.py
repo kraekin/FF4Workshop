@@ -21,8 +21,13 @@ from ff4workshop.services.world_scene import WorldScene
 PAGES = (
     ("FF4Workshop", "", "An editor for", "Final Fantasy IV"),
     ("Built on the disassembly", "of the game", "by everything8215"),
-    ("With thanks to pinkpuff", "for ff4kster, and to all", "who explored this game", "before us"),
-    ("Created by Kraekin,", "with AI as co-pilot"),
+    (
+        "With thanks to pinkpuff",
+        "for ff4kster, and to all",
+        "who explored the game",
+        "in the past.",
+    ),
+    ("Created by Kraekin,", "With assistance from AI"),
 )
 """What the boxes say, row by row."""
 SHIPS = 1, 2, 3, 5
