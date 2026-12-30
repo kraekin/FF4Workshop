@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QLabel,
     QLineEdit,
+    QPushButton,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -42,7 +43,8 @@ _COLUMNS = 3
 def look_of(entry: Entry) -> tuple:
     """What has to be the same for a field to stay when another value is shown."""
     boxes = entry.choices if entry.shape == FLAGS else ()
-    return entry.name, entry.shape, entry.least, entry.most, boxes, entry.listen is not None
+    buttons = entry.listen is not None, entry.original is not None
+    return entry.name, entry.shape, entry.least, entry.most, boxes, buttons
 
 
 def new_form() -> QFormLayout:
@@ -54,8 +56,9 @@ def new_form() -> QFormLayout:
 
 
 def add_field(
-    form: QFormLayout, entry: Entry, put: Callable[[Any], None], labels: int = LABELS
-) -> QWidget:
+    form: QFormLayout, entry: Entry, put: Callable[[Any], None], labels: int = LABELS,
+    reset: Callable[[], None] = lambda: None,
+) -> QWidget:  # fmt: skip
     field = _field(entry, put)
     field.setToolTip(entry.tip)
     shown = field
@@ -63,8 +66,31 @@ def add_field(
         field.listen = button = ListenButton(lambda: field.entry.listen(field.currentData()))
         shown = beside(field, button)
         shown.setMaximumWidth(_WIDE)
+    if entry.original is not None:
+        field.reset = _reset_button(reset)
+        shown = beside(field, field.reset)
+        shown.layout().addStretch(1)
     form.addRow(_label(None if entry.shape == CHECK else entry, labels), shown)
     return field
+
+
+def _reset_button(reset: Callable[[], None]) -> QPushButton:
+    """It is only there while the value is changed, but always keeps its room."""
+    button = QPushButton("Reset", autoDefault=False)
+    room = button.sizePolicy()
+    room.setRetainSizeWhenHidden(True)
+    button.setSizePolicy(room)
+    button.hide()
+    button.clicked.connect(reset)
+    return button
+
+
+def _in_words(entry: Entry, value: Any) -> str:
+    if entry.shape == CHOICE:
+        return dict(entry.choices).get(value, str(value))
+    if entry.shape == CHECK:
+        return "on" if value else "off"
+    return f"{value / SCREENS:.2f} s" if entry.shape == TIME else f"{value}{entry.suffix}"
 
 
 class EntryForm(QWidget):
@@ -189,6 +215,10 @@ class FlagGrid(QWidget):
 def show_entry(field: QWidget, entry: Entry) -> None:
     value = entry.get()
     field.entry = entry
+    if entry.original is not None:
+        field.reset.setVisible(value != entry.original)
+        words = _in_words(entry, entry.original)
+        field.reset.setToolTip(f"Go back to the value of the original game: {words}")
     if isinstance(field, FlagGrid):
         field.show_value(value)
         return
@@ -202,6 +232,7 @@ def show_entry(field: QWidget, entry: Entry) -> None:
         elif isinstance(field, QLineEdit):
             if field.text() != value:
                 field.setText(value)
+            field.setModified(False)
         elif isinstance(field, SearchCombo):
             values, names = zip(*entry.choices, strict=True)
             field.set_names(list(names), list(values))

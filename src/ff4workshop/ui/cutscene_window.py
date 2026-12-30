@@ -6,11 +6,9 @@ from PySide6.QtCore import QPoint, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QDialog,
-    QHBoxLayout,
     QLabel,
     QMenu,
     QMessageBox,
-    QPushButton,
     QSplitter,
     QStackedWidget,
     QVBoxLayout,
@@ -28,6 +26,7 @@ from ff4workshop.services.cutscenes.motion import camera_at
 from ff4workshop.services.cutscenes.program_sections import ProgramSections
 from ff4workshop.services.cutscenes.sections import CutsceneSections
 from ff4workshop.ui.cutscene_buttons import CutsceneButtons
+from ff4workshop.ui.cutscene_footer import CutsceneFooter
 from ff4workshop.ui.cutscene_list import CutsceneList
 from ff4workshop.ui.cutscene_menus import effect_menu, object_menu
 from ff4workshop.ui.cutscene_player import CutscenePlayer
@@ -66,12 +65,12 @@ class CutsceneWindow(QDialog):
         self.film = FilmPane(book)
         self.timeline = Timeline(book.events.labels)
         self.form = DataForm(_LABELS)
-        self.problem = mark(QLabel(wordWrap=True), role="error")
+        self.footer = footer = CutsceneFooter(book, *shortcuts[:2])
+        self.problem, self.try_it, self.restore = footer.problem, footer.try_it, footer.restore
         self.buttons = buttons = CutsceneButtons()
         self.add_object, self.add_effect = buttons.add_object, buttons.add_effect
         self.copy_object, self.point = buttons.copy_object, buttons.point
         self.remove = buttons.remove
-        self.try_it = QPushButton("Test in the game", autoDefault=False)
         self._build()
         self._connect()
         self._state.restore(self, self._splitters)
@@ -86,13 +85,9 @@ class CutsceneWindow(QDialog):
         self.split.setStretchFactor(1, 1)
         self.split.setSizes([260, 770, 345])
         self.form.setMinimumWidth(360)
-        self.try_it.setToolTip("Start the game right before this cutscene")
-        buttons = set_margins(QHBoxLayout(), 0, M)
-        buttons.addWidget(self.problem, 1)
-        buttons.addWidget(self.try_it, 0, Qt.AlignmentFlag.AlignBottom)
         layout = set_margins(QVBoxLayout(self), XL, L)
         layout.addWidget(self.split, 1)
-        layout.addLayout(buttons)
+        layout.addWidget(self.footer)
         self._splitters = [self.split, self.centre, self.left]
         self.setMinimumSize(1300, 760)
         self.resize(1400, 960)
@@ -144,7 +139,8 @@ class CutsceneWindow(QDialog):
         self.list.chosen.connect(self._open_other)
         self.new.clicked.connect(lambda: self._add(self.book.new))
         self.copy.clicked.connect(lambda: self._add(lambda: self.book.copy(self.number)))
-        self.delete.clicked.connect(self._put_back_or_delete)
+        self.delete.clicked.connect(lambda: self._do(lambda: self.book.delete(self.number)))
+        self.restore.clicked.connect(lambda: self._do(lambda: self.book.put_back(self.number)))
         for widget in (self.stage, self.timeline):
             widget.changed.connect(self._pull)
             widget.released.connect(self._pulled)
@@ -154,6 +150,7 @@ class CutsceneWindow(QDialog):
         self.player.moved.connect(self._show_moment)
         self.player.playing_changed.connect(self._show_moment)
         self.form.wanted.connect(self._do)
+        self.form.settled.connect(self.book.session.end_merge)
         self.copy_object.clicked.connect(self._copy_object)
         self.point.clicked.connect(self._change_point)
         self.remove.clicked.connect(self._remove)
@@ -208,6 +205,7 @@ class CutsceneWindow(QDialog):
         if number != self.number:
             self._leave()
         self.number = number
+        self.footer.show_state(number)
         uses = self.book.uses(number)
         self.uses.show_uses({"Events": uses} if uses else {})
         self.pages.setCurrentWidget(self.centre if self.has_timeline else self.film)
@@ -361,12 +359,10 @@ class CutsceneWindow(QDialog):
 
     def _pulled(self) -> None:
         self._show_problems()
+        self.list.show_all(self.number)
+        self.footer.show_state(self.number)
         self.book.session.end_merge()
         self.edited.emit()
-
-    def _put_back_or_delete(self) -> None:
-        book, number = self.book, self.number
-        self._do(lambda: (book.put_back if book.is_original(number) else book.delete)(number))
 
     def _add(self, make: Callable[[], int]) -> None:
         def work() -> None:

@@ -40,8 +40,6 @@ class Showing:
     ends_with_song: bool = False
     begins_with: tuple[str, int] | None = None
     """A setting and its value while another cutscene is played first, to keep that short."""
-    look_at: int = 0
-    """A screen that shows best what can be set."""
     goes_back: bool = True
     """Whether a test in the game has to return to the map where it began."""
 
@@ -62,27 +60,24 @@ _SHOWN = {
     those.TENT: Showing(
         bytes.fromhex("FEFB96CA00"), _LONG, memory=((0x1A03, 1),), is_moment=4,
     ),
-    those.PROLOGUE: Showing(look_at=1500),
     those.WALLS_1: _wall(), those.WALLS_2: _wall(those.WALLS_1),
     those.WALLS_3: _wall(those.WALLS_1, those.WALLS_2),
     those.WHALE_TO_GIANT: Showing(
-        _IN_THE_WHALE, state=_whale(*_ON_THE_MOON), look_at=600, goes_back=False,
+        _IN_THE_WHALE, state=_whale(*_ON_THE_MOON), goes_back=False,
     ),
     those.WHALE_STARTS: Showing(
-        _IN_THE_WHALE, state=_whale(*_ON_THE_EARTH), look_at=150, goes_back=False,
+        _IN_THE_WHALE, state=_whale(*_ON_THE_EARTH), goes_back=False,
     ),
     those.WHALE_FLIES: Showing(
-        _IN_THE_WHALE, state=_whale(*_ON_THE_EARTH), look_at=600, goes_back=False,
+        _IN_THE_WHALE, state=_whale(*_ON_THE_EARTH), goes_back=False,
     ),
-    those.WHALE_TO_MOON: Showing(bytes.fromhex("FEFB28E800"), look_at=500, goes_back=False),
-    those.PROPHECY: Showing(look_at=700),
-    those.TELESCOPE: Showing(bytes.fromhex("FE7C000000"), waits_for_button=True, look_at=100),
-    those.PLANETS_1: Showing(look_at=1000),
+    those.WHALE_TO_MOON: Showing(bytes.fromhex("FEFB28E800"), goes_back=False),
+    those.TELESCOPE: Showing(bytes.fromhex("FE7C000000"), waits_for_button=True),
     # The first scene of the planets makes the picture of the Earth for the second one.
     those.PLANETS_2: Showing(
-        bytes((0xFD, those.PLANETS_1)), begins_with=("planets_1_length", 60), look_at=600,
+        bytes((0xFD, those.PLANETS_1)), begins_with=("planets_1_length", 60),
     ),
-    those.CREDITS: Showing(ends_with_song=True, look_at=1500, goes_back=False),
+    those.CREDITS: Showing(ends_with_song=True, goes_back=False),
 }  # fmt: skip
 _PARKED = {
     those.SHIP: "ship_place", those.NEAR_BARON: "baron_place", those.NEAR_CASTLE: "castle_place",

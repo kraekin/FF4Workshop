@@ -22,6 +22,7 @@ from ff4workshop.services.cutscenes.book import CutsceneBook
 from ff4workshop.services.cutscenes.colour_names import colour_choices, kind_choices
 from ff4workshop.services.cutscenes.kinds import object_kinds
 from ff4workshop.services.cutscenes.lights import FARTHEST, MOST_LIGHTS
+from ff4workshop.services.cutscenes.map_choice import MapChoice
 from ff4workshop.services.cutscenes.map_tiles import MapTiles
 from ff4workshop.services.data.forms import CHECK, CHOICE, NUMBER, TIME, Entry, Section
 from ff4workshop.services.sound.names import sound_name
@@ -132,6 +133,8 @@ class _Sections:
             return [first, *self._more_places()]
         if kind is Kind.TILES:
             return [first, self._choose_tiles()]
+        if kind is Kind.PARK:
+            return [first, self._choose_place()]
         return [first]
 
     # Each kind
@@ -261,6 +264,17 @@ class _Sections:
             self._value("Down", NUMBER, 3, tip="In tiles of the world map"),
             self._value("The party gets out of its vehicle", CHECK, 5),
         ]
+
+    def _choose_place(self) -> Section:
+        def put(x: int, y: int, world: int) -> None:
+            effect = self._effect
+            new = replace(effect, values=(*effect.values[:2], x, y, world, *effect.values[5:]))
+            self._put(editing.with_effect(self._scene, self._index, new), "Park a vehicle")
+
+        vehicle, _, x, y, world = self._effect.values[:5]
+        choice = MapChoice(self._book.events.maps, self._book.pictures, PARKED[vehicle],
+                           world, x, y, put, _WORLDS)  # fmt: skip
+        return Section("Its place on the map", shape="spot", data=choice)
 
     def _switch(self) -> list[Entry]:
         return [

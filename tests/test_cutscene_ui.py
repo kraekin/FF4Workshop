@@ -51,7 +51,7 @@ def test_making_one(cutscenes, window):  # noqa: F811
     assert cutscenes.number == 0 and not cutscenes.delete.isEnabled()
     cutscenes.new.click()
     assert cutscenes.number == 65 and cutscenes.stage.isVisible()
-    assert cutscenes.delete.text() == "Delete" and cutscenes.delete.isEnabled()
+    assert cutscenes.delete.isEnabled() and not cutscenes.restore.isEnabled()
     # An object, which then flies somewhere else.
     cutscenes.put_object(2)
     assert cutscenes.choice == Choice(ACTOR, 0)
@@ -302,15 +302,15 @@ def test_changing_an_original(cutscenes, window):  # noqa: F811
     )
     cutscenes.choose(Choice(EFFECT, index))
     before = cutscenes.scene
-    assert not entries("cutscenes")[54] and cutscenes.delete.text() == "Put back"
+    assert not entries("cutscenes")[54] and not cutscenes.restore.isEnabled()
     spot = cutscenes.stage._spots()[1]
     pull(cutscenes.stage, cutscenes.stage.point_of(spot.x, spot.y).toPoint(),
          QPoint(9, 9), QPoint(60, 40))  # fmt: skip
     assert cutscenes.scene != before and entries("cutscenes")[54]
     assert cutscenes.scene.effects[index].values[:2] == before.effects[index].values[:2]
-    cutscenes.refresh()
-    assert cutscenes.delete.isEnabled()
-    cutscenes.delete.click()
+    assert cutscenes.restore.isEnabled()
+    assert cutscenes.list.items.currentItem().toolTip().endswith("changed")
+    cutscenes.restore.click()
     assert cutscenes.scene == before and not entries("cutscenes")[54]
     window._undo()
     assert cutscenes.scene != before

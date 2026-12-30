@@ -1,11 +1,9 @@
 """The form for the cutscenes of the original game that have no timeline."""
 
-from collections.abc import Callable
-from dataclasses import dataclass
-
 from ff4workshop.services.cutscenes import setting_list as those
 from ff4workshop.services.cutscenes.book import CutsceneBook
-from ff4workshop.services.cutscenes.picture import CutscenePictures
+from ff4workshop.services.cutscenes.map_choice import MapChoice
+from ff4workshop.services.cutscenes.overview import world_size
 from ff4workshop.services.cutscenes.setting_list import place, settings_of
 from ff4workshop.services.cutscenes.settings import ANGLE_STEP, Setting
 from ff4workshop.services.cutscenes.showing import place_parts
@@ -57,17 +55,11 @@ _ABOUT = {
     those.LOUDER: "Changes the volume of the music that plays.",
     those.LAST_BATTLE: "Sets the HP of everybody before the final battle.",
 }
-
-
-@dataclass(frozen=True)
-class Spot:
-    """A place on a world map, and what a click on the map does."""
-
-    pictures: CutscenePictures
-    world: int
-    x: int
-    y: int
-    put: Callable[[int, int], None]
+_PLACED = {
+    those.SHIP: "The ship", those.NEAR_BARON: "The Enterprise", those.NEAR_CASTLE: "The Enterprise",
+    those.WHALE_TO_GIANT: "The Big Whale", those.WHALE_TO_MOON: "The Big Whale",
+}  # fmt: skip
+"""What the places are for."""
 
 
 class ProgramSections:
@@ -113,7 +105,7 @@ class ProgramSections:
             setting.name, shape, lambda: self._book.settings[setting.key],
             lambda value: self._put(setting, value), choices=choices,
             least=setting.least, most=setting.most, suffix=setting.suffix, step=setting.step,
-            tip=setting.tip,
+            tip=setting.tip, original=setting.value,
         )  # fmt: skip
 
     def _put(self, setting: Setting, value: int) -> None:
@@ -128,6 +120,7 @@ class ProgramSections:
             setting.name, NUMBER,
             lambda: round(self._book.settings[setting.key] * _DEGREES / _CIRCLE), put,
             most=_DEGREES - 1, suffix="\N{DEGREE SIGN}", step=3,
+            original=round(setting.value * _DEGREES / _CIRCLE),
             tip=f"{setting.tip}. {_AROUND}".removeprefix(". "),
         )  # fmt: skip
 
@@ -140,16 +133,23 @@ class ProgramSections:
             parts[part] = value
             self._put(setting, place(*parts))
 
-        def number(name: str, part: int) -> Entry:
-            return Entry(name, NUMBER, lambda: now()[part], lambda value: put(part, value),
-                         tip="In tiles of the map")  # fmt: skip
+        def part(name: str, shape: str, part: int, **more) -> Entry:
+            return Entry(name, shape, lambda: now()[part], lambda value: put(part, value),
+                         original=place_parts(setting.value)[part], **more)  # fmt: skip
 
         x, y, world = now()
-        entries = [number("Across", 0), number("Down", 1)]
+        last, worlds = world_size(self._book.pictures, world or setting.world) - 1, ()
+        tip = "In tiles of the map"
+        entries = [
+            part("Across", NUMBER, 0, most=last, tip=tip),
+            part("Down", NUMBER, 1, most=last, tip=tip),
+        ]
         if setting.most > _ONE_WORLD:
-            entries.insert(0, Entry("World", CHOICE, lambda: now()[2],
-                                    lambda value: put(2, value), choices=_WORLDS))  # fmt: skip
-        spot = Spot(self._book.pictures, world if world else setting.world, x, y,
-                    lambda x, y: self._put(setting, place(x, y, now()[2])))  # fmt: skip
-        return Section(title, tuple(entries), "Click the map to choose the place.",
-                       shape="spot", data=spot)  # fmt: skip
+            worlds = _WORLDS
+            entries.insert(0, part("World", CHOICE, 2, choices=worlds))
+        spot = MapChoice(
+            self._book.events.maps, self._book.pictures, _PLACED[self._number],
+            world or setting.world, x, y,
+            lambda x, y, world: self._put(setting, place(x, y, world if worlds else 0)), worlds,
+        )  # fmt: skip
+        return Section(title, tuple(entries), shape="spot", data=spot)

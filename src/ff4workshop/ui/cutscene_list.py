@@ -35,7 +35,7 @@ class CutsceneList(QWidget):
         self.items.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.new = QPushButton("New", autoDefault=False)
         self.copy = QPushButton("Copy", autoDefault=False)
-        self.delete = QPushButton("Put back", autoDefault=False)
+        self.delete = QPushButton("Delete", autoDefault=False)
         self.new.setToolTip("Make a new cutscene")
         column = set_margins(QVBoxLayout(self), 0, M)
         column.addWidget(self.items, 1)
@@ -80,12 +80,10 @@ class CutsceneList(QWidget):
             "Make a new cutscene that is the same as this one" if timeline
             else "This one has no timeline, so there can only be one of it"
         )  # fmt: skip
-        self.delete.setText("Put back" if original else "Delete")
-        self.delete.setEnabled(not original or book.is_changed(wanted))
+        self.delete.setEnabled(not original)
         self.delete.setToolTip(
-            "Delete this cutscene" if not original
-            else "Make it as in the original game again" if book.is_changed(wanted)
-            else "It is as in the original game"
+            "The cutscenes of the original game cannot be deleted" if original
+            else "Delete this cutscene"
         )  # fmt: skip
 
     def _add_group(self, name: str, numbers: Sequence[int]) -> None:

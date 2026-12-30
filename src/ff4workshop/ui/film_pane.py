@@ -56,8 +56,6 @@ class FilmPane(QWidget):
         self._maker = FilmMaker()
         self._turns = Turns()
         self._picture = ShotPicture()
-        self._from_start = False
-        """Whether Play begins at the start, because only a good moment was chosen before."""
         self.view = ShotView()
         self.player = FilmPlayer(book.session)
         self.slider = QSlider(Qt.Orientation.Horizontal)
@@ -70,8 +68,8 @@ class FilmPane(QWidget):
         self._later.timeout.connect(self._record)
         self._look = QTimer(self, interval=_LOOK)
         self._look.timeout.connect(self._show_newest)
-        self.slider.valueChanged.connect(self._go_to)
-        self.player.moved.connect(self._moved)
+        self.slider.valueChanged.connect(self.player.go)
+        self.player.moved.connect(self._show)
         self.player.playing_changed.connect(self._playing_changed)
 
     @property
@@ -86,8 +84,7 @@ class FilmPane(QWidget):
             self.stop()
             how = showing(self._book.session, number)
             self._number, self._film, self._wanted = number, None, None
-            self.player.time, self.player.song = how.look_at, song_before(self._book.events, number)
-            self._from_start = bool(how.look_at)
+            self.player.time, self.player.song = 0, song_before(self._book.events, number)
             shows, moment = number in PICTURES, bool(how.is_moment)
             self.player.setVisible(shows and not moment)
             self.slider.setVisible(shows and not moment)
@@ -174,29 +171,16 @@ class FilmPane(QWidget):
         film, player = self._film, self.player
         if film is None or not film.shots:
             return
-        if self._from_start and player.playing:
-            self._from_start = False
-            player.time = 0
-            player._restart()
         self._turns.take()
         self.view.show_image(self._picture.draw(film.shots[min(player.time, film.length - 1)]))
         self._turns.give(_TURN if player.playing else None)
         self._show_length()
-
-    def _moved(self) -> None:
-        if not self.player.playing:
-            self._from_start = False
-        self._show()
 
     def _show_length(self) -> None:
         with QSignalBlocker(self.slider):
             self.slider.setRange(0, max(self._film.length - 1, 0))
             self.slider.setValue(self.player.time)
         self.player.show_count()
-
-    def _go_to(self, time: int) -> None:
-        self._from_start = False
-        self.player.go(time)
 
     def _playing_changed(self) -> None:
         self._show()

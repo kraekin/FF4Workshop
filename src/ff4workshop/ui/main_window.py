@@ -22,6 +22,7 @@ from ff4workshop.ui.animation_tool import AnimationTool
 from ff4workshop.ui.autosave import Autosave
 from ff4workshop.ui.cutscene_tool import CutsceneTool
 from ff4workshop.ui.data_tool import DataTool
+from ff4workshop.ui.fields import UndoKeys
 from ff4workshop.ui.kit import M, WindowState
 from ff4workshop.ui.main_menus import MainMenus
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
@@ -46,6 +47,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self._expanded = False
         """The ROM size that the map view was last drawn for."""
         self.state = WindowState("main")
+        self._undo_keys = UndoKeys(self)
         self.autosave = Autosave(self, lambda text: self.statusBar().showMessage(text, 10_000))
         self.view = MapView()
         self.tester = Tester(self)

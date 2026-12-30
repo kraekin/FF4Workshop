@@ -35,6 +35,8 @@ class Entry:
     """Gives something to play for a value, such as a song that is chosen."""
     step: int = 1
     """How far an arrow of a number field goes."""
+    original: Any = None
+    """The value of the original game, if the form offers to go back to it."""
 
 
 @dataclass(frozen=True)

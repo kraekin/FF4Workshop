@@ -1,17 +1,19 @@
 """Small input fields that several forms share."""
 
-from PySide6.QtCore import QSignalBlocker, QSize, Qt
-from PySide6.QtGui import QIcon, QPainter, QPaintEvent
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, QSize, Qt
+from PySide6.QtGui import QIcon, QKeySequence, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QApplication,
     QComboBox,
     QCompleter,
+    QDoubleSpinBox,
     QLabel,
     QLineEdit,
     QSpinBox,
     QStyle,
     QStyleOptionComboBox,
+    QWidget,
 )
 from shiboken6 import isValid
 
@@ -29,6 +31,45 @@ def finish_typing() -> None:
         # The change can have replaced the field.
         if isValid(field) and field.isVisible():
             field.setFocus()
+
+
+class UndoKeys(QObject):
+    """Lets the keys for undo reach the project while a field has the focus.
+
+    Every field with text keeps these keys for itself, although it has nothing to undo once its
+    value is in the project. Only text that is still being typed is undone by the field.
+    """
+
+    def __init__(self, parent: QObject) -> None:
+        super().__init__(parent)
+        QApplication.instance().focusChanged.connect(self._follow)
+
+    def _follow(self, old: QWidget | None, new: QWidget | None) -> None:
+        if old is not None and isValid(old):
+            old.removeEventFilter(self)
+        if isinstance(new, QAbstractSpinBox | QComboBox | QLineEdit):
+            new.installEventFilter(self)
+
+    _KEYS = QKeySequence.StandardKey.Undo, QKeySequence.StandardKey.Redo
+
+    def eventFilter(self, field: QObject, event: QEvent) -> bool:  # noqa: N802
+        if event.type() != QEvent.Type.ShortcutOverride:
+            return False
+        if not any(map(event.matches, self._KEYS)) or _is_typing(field):
+            return False
+        event.ignore()
+        return True
+
+
+def _is_typing(field: QObject) -> bool:
+    """Whether there is text that is not in the project yet. True for everything unknown."""
+    if isinstance(field, QSpinBox | QDoubleSpinBox):
+        special = field.specialValueText() if field.value() == field.minimum() else ""
+        text = f"{field.prefix()}{field.textFromValue(field.value())}{field.suffix()}"
+        return field.text() != (special or text)
+    if isinstance(field, QComboBox):
+        return field.isEditable() and field.currentText() != field.itemText(field.currentIndex())
+    return not isinstance(field, QLineEdit) or field.isModified()
 
 
 class NarrowCombo(QComboBox):

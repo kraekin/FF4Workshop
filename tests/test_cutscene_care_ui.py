@@ -20,7 +20,8 @@ from ff4workshop.services.cutscenes.limits import circle_groups
 from ff4workshop.services.cutscenes.object_commands import _object
 from ff4workshop.services.cutscenes.picture import CutscenePictures
 from ff4workshop.services.export import build_rom
-from ff4workshop.ui.camera_map import CameraMap
+from ff4workshop.ui.camera_map import CameraMap, PlaceMap
+from ff4workshop.ui.spot_dialog import SpotDialog
 
 SHIP = 2
 
@@ -103,6 +104,37 @@ def test_changed_tiles_begin_where_the_camera_is_now(cutscenes):  # noqa: F811
     cutscenes.player.go(100)
     cutscenes.put_effect(Kind.TILES)
     assert cutscenes.scene.effects[-1].values[:4] == (125, 150, 1, 1)
+
+
+def choose_on_map(cutscenes, monkeypatch, x: int, y: int) -> None:  # noqa: F811
+    def work(dialog) -> int:
+        dialog._clicked(x, y)
+        return dialog.DialogCode.Accepted
+
+    monkeypatch.setattr(SpotDialog, "exec", work)
+    cutscenes.form.findChild(PlaceMap).button.click()
+
+
+def test_choosing_on_the_map_where_the_camera_is(cutscenes, monkeypatch):  # noqa: F811
+    cutscenes.new.click()
+    cutscenes.choose(Choice(CAMERA))
+    before = cutscenes.scene
+    for x, y in ((10, 20), (30, 40)):
+        choose_on_map(cutscenes, monkeypatch, x, y)
+        assert cutscenes.scene.camera == (CameraKey(0, x * 16, y * 16),)
+    # Each choice is a step of its own.
+    cutscenes.footer.undo.click()
+    assert cutscenes.scene.camera == (CameraKey(0, 160, 320),)
+    cutscenes.footer.undo.click()
+    assert cutscenes.scene == before
+
+
+def test_choosing_on_the_map_where_a_vehicle_is(cutscenes, monkeypatch):  # noqa: F811
+    cutscenes.new.click()
+    cutscenes.put_effect(Kind.PARK)
+    before = cutscenes.scene.effects[-1].values
+    choose_on_map(cutscenes, monkeypatch, 12, 34)
+    assert cutscenes.scene.effects[-1].values == (*before[:2], 12, 34, *before[4:])
 
 
 def test_the_small_map_has_the_colours_of_now(cutscenes, window):  # noqa: F811

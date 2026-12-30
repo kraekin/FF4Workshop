@@ -4,6 +4,7 @@ from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QFormLayout,
     QLabel,
     QScrollArea,
@@ -16,7 +17,7 @@ from ff4workshop.services.data.forms import (
     Section,
 )  # fmt: skip
 from ff4workshop.ui.behaviour_table import BehaviourTable
-from ff4workshop.ui.camera_map import CameraMap, SpotMap
+from ff4workshop.ui.camera_map import CameraMap, PlaceMap, SpotMap
 from ff4workshop.ui.entry_fields import LABELS, add_field, look_of, new_form, show_entry
 from ff4workshop.ui.formation_view import FormationView, MonsterView
 from ff4workshop.ui.kit import L, M, S, mark, set_margins
@@ -36,6 +37,8 @@ _SHAPES = {
 class DataForm(QScrollArea):
     wanted = Signal(object)
     """Something that changes the project, to be run by the window."""
+    settled = Signal()
+    """The next change is a new step to undo, even if it is to the same value."""
 
     def __init__(self, labels: int = LABELS) -> None:
         super().__init__(widgetResizable=True)
@@ -97,6 +100,8 @@ class DataForm(QScrollArea):
             if section.shape in _SHAPES:
                 table = _SHAPES[section.shape]()
                 table.wanted.connect(self.wanted)
+                if isinstance(table, PlaceMap):
+                    table.settled.connect(self.settled)
                 self._tables.append(table)
                 part.addWidget(table)
             if section.entries:
@@ -112,7 +117,12 @@ class DataForm(QScrollArea):
         form = new_form()
         for entry in section.entries:
             place = len(self._fields)
-            field = add_field(form, entry, lambda value, p=place: self._put(p, value), self._labels)
+            field = add_field(
+                form, entry, lambda value, p=place: self._put(p, value), self._labels,
+                lambda *_, p=place: self._reset(p),
+            )  # fmt: skip
+            if isinstance(field, QAbstractSpinBox):
+                field.editingFinished.connect(self.settled)
             field.setProperty("section", section.title)
             self._fields.append(field)
         return form
@@ -121,6 +131,11 @@ class DataForm(QScrollArea):
         entry = self._entries[place]
         if value is not None and value != entry.get():
             self.wanted.emit(lambda: entry.set(value))
+
+    def _reset(self, place: int) -> None:
+        self.settled.emit()
+        self._put(place, self._entries[place].original)
+        self.settled.emit()
 
 
 def _look_of(section: Section) -> tuple:

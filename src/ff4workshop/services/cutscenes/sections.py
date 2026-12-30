@@ -24,7 +24,9 @@ from ff4workshop.services.cutscenes.compiling import can_show_vehicles
 from ff4workshop.services.cutscenes.editing import ACTOR, CAMERA, EFFECT, Choice
 from ff4workshop.services.cutscenes.effect_sections import effect_sections
 from ff4workshop.services.cutscenes.kinds import object_kinds
+from ff4workshop.services.cutscenes.map_choice import MapChoice
 from ff4workshop.services.cutscenes.motion import camera_at, own_place
+from ff4workshop.services.cutscenes.overview import TILE, middle_of, world_size
 from ff4workshop.services.cutscenes.zoom import most_zoom
 from ff4workshop.services.data.forms import (
     CHECK,
@@ -38,10 +40,10 @@ from ff4workshop.services.data.forms import (
 )
 
 _FAR_AWAY = 9999
-_LOOK = "Click the map to look there, or pull the picture."
+_LOOK = "Choose where it looks on the map, or pull the picture."
 _FROM_PARTY = (
     "In the game, the camera begins where the party is, and goes the same way from there. "
-    "Click the map to show another place."
+    "Choose another place on the map to show it here."
 )
 _PARTY_NOTE = (
     "In the game, the camera stays where the party is. This is only the place that is shown here."
@@ -80,12 +82,20 @@ def seconds(time: int) -> str:
 
 @dataclass(frozen=True)
 class CameraPlace:
-    """What the small map of the world shows, and what a click on it does."""
+    """What the small map of the world shows, and where another place goes."""
 
     book: CutsceneBook
     scene: Cutscene
     time: int
     put: Callable[[int, int], None]
+
+    @property
+    def choice(self) -> MapChoice:
+        # The world has no end for the camera: it begins again at the other side.
+        x, y = (int(v) % world_size(self.book.pictures, self.scene.world)
+                for v in middle_of(self.scene, self.time))  # fmt: skip
+        return MapChoice(self.book.events.maps, self.book.pictures, "The camera", self.scene.world,
+                         x, y, lambda x, y, _: self.put(x * TILE, y * TILE))  # fmt: skip
 
 
 class CutsceneSections:
@@ -232,7 +242,7 @@ class CutsceneSections:
         time = self._time
 
         def put(x: int, y: int) -> None:
-            self._put(editing.put_camera(self._scene, time, x, y), "Move the camera", "map")
+            self._put(editing.put_camera(self._scene, time, x, y), "Move the camera")
 
         def place(name: str, key: str) -> Entry:
             def change(scene: Cutscene, value: int) -> Cutscene:
