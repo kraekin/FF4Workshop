@@ -92,10 +92,15 @@ class CutscenePlayer(QWidget):
             self._restart()
             self._timer.start()
         else:
-            self._timer.stop()
-            listener().stop(self)
+            self.stop()
         self._show()
         self.playing_changed.emit()
+
+    def stop(self) -> None:
+        """Stop without telling anyone."""
+        self.playing = False
+        self._timer.stop()
+        listener().stop(self)
 
     def _restart(self) -> None:
         """Count the time from this moment, and begin the sound here."""

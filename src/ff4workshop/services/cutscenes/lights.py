@@ -106,6 +106,7 @@ def lights_of(effect: Effect) -> tuple[Light, ...]:
 
 
 def lights(scene: Cutscene) -> Iterator[Light]:
-    for effect in scene.effects:
-        if effect.kind is Kind.LIGHTS:
-            yield from lights_of(effect)
+    """All of them, those that begin first in front."""
+    found = [effect for effect in scene.effects if effect.kind is Kind.LIGHTS]
+    for effect in sorted(found, key=lambda one: one.start):
+        yield from lights_of(effect)

@@ -301,7 +301,7 @@ project has cutscenes)
   cutscene. All these banks (`$00`-`$3F`) have the same variables and hardware registers below `$8000`.
 - It moves things by adding a speed in 1/256 pixel on every screen. `legs.py` counts the same way.
 - Afterwards it puts back `$0600`-`$06FF`, `$0DDB`-`$0FDA` (colours and tile properties), `$7F4800`-`$7F4BFF` and
-  `$1700`-`$1707`, which it keeps at `$7FA000`-`$7FA7FF`. Its variables are at `$7FAC00`-`$7FB2C6`.
+  `$1700`-`$1707`, which it keeps at `$7FA000`-`$7FA7FF`. Its variables are at `$7FAC00`-`$7FB309`.
   Nothing in the disassembly uses `$7FA000`-`$7FBFFF`.
 - A second block of its code is at `$20:F600`.
 - It has 16 steps from one zoom level of the game to the next, because whole levels can be seen to jump
@@ -381,6 +381,8 @@ simulator to see that this cutscene, and no other one, became different (`tests/
   (`$0ACD`), the other look (`$0ACE`), in a ring (`$C7`), the place (`$0AD4`, `$0AD5`), and how far they spread
   across and down (`$0AD0`, `$0AD1`, a higher number is narrower). A long one has the stages
   0, 1, 2, 3, 2, 3, 2, 3 (`_00e1b4`). Their places have 8 bits, so those at the edge come back at the other side.
+  Our player knows the high bytes as well, and takes away the parts that are not on the screen
+  (`Edges` in `patches/cutscenes.asm`, `test_explosions_leave_the_screen_with_the_map`).
 - A colour over the map is taken away from its colours: `$2131` = `$83`, `$212D` = 0, and `$2132` gets the
   strength (`$81`) and which of red, green and blue to lower (`$83`, `$20`, `$40`, `$80`). It stays until `$E7A6` or
   the next map. After the second Bomb Ring, an event ends it.
@@ -399,7 +401,17 @@ simulator to see that this cutscene, and no other one, became different (`tests/
   there or not, X, Y, world. To get out of one: `$1704`, `$06AC` and `$067B` = 0, `$1705` = 2, `$1A02` = 1.
 - `$D3` = 1 hides the party on a map with rooms. A step that goes to a map with the bit `$20` sets `$CA` to 1,
   which is 2 once the map is there. Then `$80` goes up by 1 on each screen, until 15.
-- The tile at X, Y of a world map is at column X mod 64 and row Y mod 64 of the map in video memory.
+- The tile at X, Y of a world map is at column X mod 64 and row Y mod 64 of the map in video memory. When
+  the camera moves on by a tile, the game loads one line from the map again: counted from the first tile
+  in memory, column 63 or row 62 on the way right or down, and 1 on the way left or up. (Simulator)
+- On a map with rooms, layer 1 is at `$1800` in video memory, 64 by 32 pieces of 8 pixels: the right half of
+  each row is `$400` later. There are 16 rows of tiles, from 7 above the party to 8 below. (Simulator)
+- So a changed tile is only sent when its place is in memory, and again when it has been loaded again
+  (`services/cutscenes/tile_changes.py`, `tests/test_cutscene_limits_game.py`).
+- The console does not draw for 38 lines of 1,364 clocks. On a flight, the game's interrupt takes up to 22 of
+  them. A changed piece takes about 125 clocks on a world and 150 on a map with rooms, and each run
+  330 more, so large changes are spread over a few screens. They end by line 34. (Counted from the
+  cycles of each instruction)
 - The whirlpool changes its colours when the clock plus 1 is a multiple of 4.
 - Zoom tables: 0xA73CE for airships and 0xA74AE for the Lunar Whale, which sees more. The colours
   for it are at 0xAC5A9 and 0xAC3E0. The game makes 16 lists for airships at `$7F0000` + `$200` for each

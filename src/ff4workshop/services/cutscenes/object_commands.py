@@ -1,18 +1,19 @@
 """The commands for objects, their shadows, and lights: where they are, and how they move."""
 
 from collections.abc import Iterator
-from dataclasses import astuple, dataclass
+from dataclasses import astuple, dataclass, replace
+from functools import lru_cache
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.cutscene import Actor, Cutscene, Effect, Kind, Start
+from ff4workshop.model.cutscene import Actor, CameraKey, Cutscene, Effect, Start
 from ff4workshop.services.cutscenes.commands import Do, Pictures, word
 from ff4workshop.services.cutscenes.fitting import Piece, fit_both
 from ff4workshop.services.cutscenes.kinds import FLASHING, SHADOW_COLOURS, WHITE, object_kinds
 from ff4workshop.services.cutscenes.legs import legs
-from ff4workshop.services.cutscenes.lights import ahead, circles, lights, lights_of
+from ff4workshop.services.cutscenes.lights import ahead, circles, lights_of
+from ff4workshop.services.cutscenes.limits import MOST_OBJECTS, circle_groups
 from ff4workshop.services.cutscenes.motion import (
     is_shown,
-    of_kind,
     picture_at,
     place_at,
     shadow_at,
@@ -20,14 +21,11 @@ from ff4workshop.services.cutscenes.motion import (
 from ff4workshop.services.cutscenes.rows import colour_rows
 from ff4workshop.services.cutscenes.zoom import Zoom
 
-MOST_OBJECTS = 32
-"""Shadows and lights count as well."""
 FROM_START = 0x80
 """Added to the number of an object: its place depends on where the party was."""
-MOST_CIRCLES = 4
-"""The game can move so many groups of lights at once."""
 _ABOVE_ALL = 0x10
 """Added to colours, so that an object is in front of every part of a map with rooms."""
+_NOWHERE = CameraKey(0, 0, 0)
 _Command = tuple[int, bytes]
 _Speeds = dict[int, tuple[bool, int, int]]
 """When an object gets another speed, counted from its start, and whether it jumps there."""
@@ -43,22 +41,15 @@ class _Part:
     picture: int
 
 
-def objects_needed(scene: Cutscene) -> int:
-    shadows = sum(bool(actor.shadow) for actor in scene.actors)
-    return len(scene.actors) + shadows + sum(1 for _ in lights(scene))
-
-
 def object_commands(zoom: Zoom, scene: Cutscene, pictures: Pictures) -> Iterator[_Command]:
     rows = colour_rows(scene)
-    if objects_needed(scene) > MOST_OBJECTS:
-        raise DataError(f"There are more than {MOST_OBJECTS} objects and shadows")
     slots = iter(range(MOST_OBJECTS))
 
     def row_of(colours: int) -> int:
         return rows.index(colours) * 2 | _ABOVE_ALL * scene.is_room
 
-    for number, effect in enumerate(of_kind(scene, Kind.LIGHTS)):
-        if effect.start >= scene.length:
+    for effect, group in circle_groups(scene):
+        if group is None or effect.start >= scene.length:
             continue
         own = [next(slots) for _ in lights_of(effect)]
         for slot, light in zip(own, lights_of(effect), strict=True):
@@ -69,39 +60,64 @@ def object_commands(zoom: Zoom, scene: Cutscene, pictures: Pictures) -> Iterator
                 bytes((Do.PUT, slot)) + word(x) + word(y) + word(0) * 2
                 + word(pictures.place(look)) + bytes((row_of(light.actor.colours),)),
             )  # fmt: skip
-        yield effect.start, _circling(effect, number % MOST_CIRCLES, own[0])
+        yield effect.start, _circling(effect, group, own[0])
         if effect.end < scene.length:
-            yield effect.end, bytes((Do.LIGHTS_OFF, number % MOST_CIRCLES))
+            yield effect.end, bytes((Do.LIGHTS_OFF, group))
             for slot in own:
                 yield effect.end, bytes((Do.HIDE, slot))
-    shadows = []
-    for actor in scene.actors:
-        kind = object_kinds().get(actor.kind)
-        if kind is None:
-            raise DataError(f"There is no object number {actor.kind}")
-        parts, below = [], []
-        for time in range(actor.start, scene.length):
-            if (place := place_at(zoom, scene, actor, time)) is None:
-                break
-            look = pictures.place(picture_at(actor, place))
-            parts.append(_Part(time, place.x, place.y, look))
-            if actor.shadow:
-                x, y, picture = shadow_at(zoom, scene, actor, place, time)
-                below.append(_Part(time, x, y, pictures.place(picture)))
-        slot = next(slots)
-        if actor.shadow:
-            shadows.append((actor, below))
-        if not parts:
-            continue
-        if kind.turns and actor.colours < WHITE:
-            yield parts[0].time, bytes((Do.TURN, rows.index(actor.colours) + 1, actor.colours))
-        if actor.colours == FLASHING:
-            yield parts[0].time, bytes((Do.SHINE, rows.index(FLASHING) + 1))
-        yield from _shown(scene, slot, row_of(actor.colours), parts, actor)
-    for actor, parts in shadows:
-        yield from _shown(
-            scene, next(slots), row_of(SHADOW_COLOURS), parts, actor, own_way=actor.shadow_stays
+    own = [next(slots) for _ in scene.actors]
+    below = [next(slots) if actor.shadow else None for actor in scene.actors]
+    found = [
+        _object(
+            zoom, _stage(scene, actor), pictures, actor, own[i], below[i], row_of(actor.colours),
+            row_of(SHADOW_COLOURS) if actor.shadow else 0,
         )
+        for i, actor in enumerate(scene.actors)
+    ]  # fmt: skip
+    for commands, _ in found:
+        yield from commands
+    for _, commands in found:
+        yield from commands
+
+
+def _stage(scene: Cutscene, actor: Actor) -> Cutscene:
+    """What the commands of an object depend on besides itself."""
+    return replace(
+        scene, actors=(), effects=(), camera=scene.camera if actor.on_ground else (_NOWHERE,)
+    )
+
+
+@lru_cache(512)
+def _object(
+    zoom: Zoom, scene: Cutscene, pictures: Pictures, actor: Actor, slot: int, below: int | None,
+    row: int, shadow_row: int,
+) -> tuple[tuple[_Command, ...], tuple[_Command, ...]]:  # fmt: skip
+    """The commands for an object, and those for its shadow. They are kept, because only a few
+    objects are different after each change."""
+    kind = object_kinds().get(actor.kind)
+    if kind is None:
+        raise DataError(f"There is no object number {actor.kind}")
+    parts, shadow = [], []
+    for time in range(actor.start, scene.length):
+        if (place := place_at(zoom, scene, actor, time)) is None:
+            break
+        look = pictures.place(picture_at(actor, place))
+        parts.append(_Part(time, place.x, place.y, look))
+        if actor.shadow:
+            x, y, picture = shadow_at(zoom, scene, actor, place, time)
+            shadow.append(_Part(time, x, y, pictures.place(picture)))
+    if not parts:
+        return (), ()
+    first, colours = [], (row & ~_ABOVE_ALL) // 2 + 1
+    if kind.turns and actor.colours < WHITE:
+        first.append((parts[0].time, bytes((Do.TURN, colours, actor.colours))))
+    if actor.colours == FLASHING:
+        first.append((parts[0].time, bytes((Do.SHINE, colours))))
+    own = (*first, *_shown(scene, slot, row, parts, actor))
+    if below is None:
+        return own, ()
+    stays = actor.shadow_stays
+    return own, tuple(_shown(scene, below, shadow_row, shadow, actor, own_way=stays))
 
 
 def _circling(effect: Effect, group: int, slot: int) -> bytes:

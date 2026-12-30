@@ -8,9 +8,10 @@ from ff4workshop.codecs.cutscene import pack_cutscene, unpack_cutscene
 from ff4workshop.errors import DataError
 from ff4workshop.model.cutscene import CUTSCENE_COUNT, ORIGINAL_CUTSCENES, Cutscene
 from ff4workshop.model.data_refs import CUTSCENE, DataRef
-from ff4workshop.services.cutscenes.checks import Problem, problems
+from ff4workshop.services.cutscenes.checks import problems
 from ff4workshop.services.cutscenes.choice_lists import ChoiceLists
 from ff4workshop.services.cutscenes.editing import new_cutscene
+from ff4workshop.services.cutscenes.limits import Problem
 from ff4workshop.services.cutscenes.names import is_own, is_there, new_name, new_numbers, title
 from ff4workshop.services.cutscenes.originals import ORIGINALS, original
 from ff4workshop.services.cutscenes.picture import CutscenePictures

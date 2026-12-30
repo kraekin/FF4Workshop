@@ -62,7 +62,10 @@ def blasts(
             continue
         x, y, across, down = box_at(max(born, effect.start))
         if ring:
-            right, below = _RING[(turn * count + number) % len(_RING)]
+            # Each one that begins takes the next place, and every fourth begins at the same time.
+            earlier = sum(other % _STAGES < number % _STAGES for other in range(count))
+            place = turn * count + earlier + number // _STAGES
+            right, below = _RING[place % len(_RING)]
         else:
             chance = Random(effect.start * 4096 + turn * 16 + number)
             right = (chance.randrange(256) & SPREADS[across]) - SPREADS[across] // 2

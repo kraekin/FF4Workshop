@@ -102,7 +102,10 @@ lorom
 !MiddleY = $7FB2C2
 !Tint = $7FB2C4                 ; 1 if the colour of the map changes with the next screen
 !Layers = $7FB2C5               ; which layers are seen from the next screen on, or 0
-!Last = $7FB2C6
+!AimX = $7FB2C6                 ; where new explosions are, which can be far beside the screen
+!AimY = $7FB2C8
+!Blasts = $7FB2CA               ; for each explosion, 4 bytes: the high bytes of its X and Y
+!Last = $7FB309
 
 ; Flags
 !HasVehicles = $01              ; those of the map can be seen
@@ -1153,6 +1156,7 @@ Show:
         lda.l   !Exploding
         beq     .calm
         %near(!Explosions)
+        jsr     Edges
 .calm
         lda.l   !Flags
         and     #$01
@@ -1181,6 +1185,154 @@ Show:
         sta.l   !Time
         lda     #$0000
         sep     #$20
+        rts
+
+; The game only knows the low byte of where an explosion is, so one beside the screen would come
+; in again on the other side. This takes away what is not on the screen.
+Edges:
+        ldx     #$0000
+.next
+        lda     $0A6D,x         ; the stage, or $FC and more before it begins
+        bmi     .done
+        bne     .placed
+        lda     $7A
+        and     #$07
+        bne     .placed
+        lda     $0A6E,x         ; It has just begun, less than 128 pixels from there.
+        sec
+        sbc.l   !AimX
+        sta     $20
+        lda.l   !AimX
+        clc
+        adc     $20
+        lda.l   !AimX+1
+        adc     #$00
+        bit     $20
+        bpl     .right
+        dec
+.right
+        sta.l   !Blasts,x
+        lda     $0A6F,x
+        sec
+        sbc.l   !AimY
+        sta     $20
+        lda.l   !AimY
+        clc
+        adc     $20
+        lda.l   !AimY+1
+        adc     #$00
+        bit     $20
+        bpl     .below
+        dec
+.below
+        sta.l   !Blasts+1,x
+.placed
+        lda.l   !Blasts,x
+        ora.l   !Blasts+1,x
+        bne     .look
+        lda     $0A6E,x         ; Its parts are up to 16 pixels to each side.
+        cmp     #$10
+        bcc     .look
+        cmp     #$F1
+        bcs     .look
+        lda     $0A6F,x
+        cmp     #$E0
+        bcc     .done
+.look
+        jsr     .parts
+.done
+        inx
+        inx
+        inx
+        inx
+        txa
+        cmp     $0ACF
+        bne     .next
+        lda     #$00
+        rts
+.parts
+        lda     $0A6E,x
+        sta     $22
+        lda.l   !Blasts,x
+        sta     $23
+        lda     $0A6F,x
+        sta     $24
+        lda.l   !Blasts+1,x
+        sta     $25
+        lda     #$01
+        sta     $26             ; the bit for a part that begins left of the screen
+        phx
+        rep     #$20
+        txa
+        asl
+        asl
+        tay
+        lsr
+        lsr
+        lsr
+        lsr
+        tax
+        lda     #$0000
+        sep     #$20
+.part
+        lda     $0301,y
+        cmp     #$F0
+        beq     .gone
+        sec
+        sbc     $24
+        jsr     .far
+        clc
+        adc     $24
+        cmp     #$00E0
+        bcc     .on_line
+        cmp     #$FFF1
+        bcc     .hide
+.on_line
+        lda     #$0000
+        sep     #$20
+        lda     $0300,y
+        sec
+        sbc     $22
+        jsr     .far
+        clc
+        adc     $22
+        cmp     #$0100
+        bcc     .shown
+        cmp     #$FFF1
+        bcc     .hide
+        lda     #$0000
+        sep     #$20
+        lda     $0500,x
+        ora     $26
+        sta     $0500,x
+        bra     .gone
+.hide
+        lda     #$0000
+        sep     #$20
+        lda     #$F0
+        sta     $0301,y
+        bra     .gone
+.shown
+        lda     #$0000
+        sep     #$20
+.gone
+        asl     $26
+        asl     $26
+        iny
+        iny
+        iny
+        iny
+        lda     $26             ; 0 after four parts
+        bne     .part
+        plx
+        rts
+.far                            ; A becomes 16 bits, from -128 to 127.
+        rep     #$20
+        and     #$00FF
+        cmp     #$0080
+        bcc     .positive
+        ora     #$FF00
+.positive
         rts
 
 ; Colours 1 to 7 of a set move on by one, for water that turns.
@@ -2017,30 +2169,38 @@ Shine:
 
 DoAim:                          ; X, Y, spread across and down, with $80 in the one across if it
         %begin()                ; depends on where the party was
+        rep     #$20
+        lda.w   $0000,x
+        sta.l   !AimX
         lda.w   $0002,x
-        bmi     .from_party
-        sta     $0AD0
-        lda.w   $0000,x
-        sta     $0AD4
-        lda.w   $0001,x
-        sta     $0AD5
-        bra     .down
-.from_party
-        and     #$7F
-        sta     $0AD0
-        lda.w   $0000,x
+        sta.l   !AimY
+        lda     #$0000
+        sep     #$20
+        lda.w   $0004,x
+        bpl     .aimed
+        rep     #$20
+        lda.l   !AimX
         sec
         sbc.l   !OffX
-        sta     $0AD4
-        lda.w   $0001,x
+        sta.l   !AimX
+        lda.l   !AimY
         sec
         sbc.l   !OffY
-        sta     $0AD5
-.down
-        lda.w   $0003,x
+        sta.l   !AimY
+        lda     #$0000
+        sep     #$20
+        lda.w   $0004,x
+        and     #$7F
+.aimed
+        sta     $0AD0
+        lda.w   $0005,x
         sta     $0AD1
+        lda.l   !AimX
+        sta     $0AD4
+        lda.l   !AimY
+        sta     $0AD5
         lda     #$00
-        %finish(4)
+        %finish(6)
 
 DoTint:                         ; which colours the map loses, and how much of them
         %begin()

@@ -4,13 +4,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.cutscene import CameraKey
+from ff4workshop.services.cutscenes.motion import CameraView
 from ff4workshop.services.scene import Scene
 from ff4workshop.services.world_scene import WorldScene
 
 _TILE = 16
 _MOST = 24
-"""How many tiles one effect can change. The game gets them as one command."""
+"""How many tiles one effect can change. The game has little time to change them."""
 
 
 @dataclass(frozen=True)
@@ -22,7 +22,7 @@ class MapTiles:
     last: int
     """The last place on the map, across and down."""
 
-    def at_camera(self, camera: CameraKey) -> tuple[int, ...]:
+    def at_camera(self, camera: CameraView) -> tuple[int, ...]:
         """The values of a new effect: the tile in the middle of the screen, as it is."""
         x, y = (max(0, min(place // _TILE, self.last)) for place in (camera.x, camera.y))
         game_map = self.scene.map

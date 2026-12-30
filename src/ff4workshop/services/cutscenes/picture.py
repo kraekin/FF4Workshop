@@ -4,7 +4,7 @@ A picture has 256 by 224 colour numbers. The first 128 are the colours of the ma
 are the eight sets of colours for objects.
 """
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from functools import lru_cache
 from operator import is_
@@ -23,6 +23,7 @@ from ff4workshop.services.cutscenes.kinds import (
     SHADOW_COLOURS,
     UPSIDE_DOWN,
     WHITE,
+    Part,
     Picture,
     object_kinds,
 )
@@ -123,6 +124,7 @@ class CutscenePictures:
                 self._pieces[first + i] = pixels[i * 64 : i * 64 + 64]
 
     def world(self, number: int) -> World:
+        self._refresh()
         return self._backdrops.world(number)
 
     def room(self, number: int) -> Room:
@@ -158,9 +160,8 @@ class CutscenePictures:
             def box(born: int) -> Box:
                 return explosion_box(self._zoom, scene, effect, born)
 
-            for x, y, picture in blasts(effect, time, box):
-                for part in picture:
-                    yield Shown(x + part.x & 0xFF, y + part.y & 0xFF, part.tile, part.look, row)
+            for x, y, parts in blasts(effect, time, box):
+                yield from _seen(parts, x, y, row)
         for light in lights(scene):
             if place := light.place(time):
                 kind, row = object_kinds()[light.actor.kind], rows.index(light.actor.colours)
@@ -174,7 +175,8 @@ class CutscenePictures:
             row = rows.index(actor.colours)
             yield from _on_screen(picture_at(actor, place), place.x, place.y, row, time)
         for actor, place in there:
-            if actor.shadow:
+            # Maps with rooms have no colours for shadows.
+            if actor.shadow and SHADOW_COLOURS in rows:
                 x, y, picture = shadow_at(self._zoom, scene, actor, place, time)
                 yield from _on_screen(picture, x, y, rows.index(SHADOW_COLOURS), time)
 
@@ -283,7 +285,11 @@ def _tinted(colours: list[int], without: int, strength: int) -> list[int]:
 
 
 def _on_screen(picture: Picture, x: int, y: int, row: int, time: int) -> Iterator[Shown]:
-    for part in picture.frame(time):
+    yield from _seen(picture.frame(time), x, y, row)
+
+
+def _seen(parts: Iterable[Part], x: int, y: int, row: int) -> Iterator[Shown]:
+    for part in parts:
         at_x, at_y = x + part.x, y + part.y
         if -16 < at_x < 256 and -16 < at_y < 224:
             yield Shown(at_x, at_y, part.tile, part.look, row)

@@ -11,6 +11,7 @@ from ff4workshop.model.maps import FIRST_WORLD_MAP, Facing, Npc
 from ff4workshop.project.session import Session
 from ff4workshop.services.cutscenes.map_tiles import MapTiles
 from ff4workshop.services.cutscenes.motion import CameraView, layer_at
+from ff4workshop.services.cutscenes.tile_changes import BEFORE, LOADED
 from ff4workshop.services.cutscenes.zoom import CAMERA, LINES, MAP_MIDDLE, MIDDLE_X, Zoom
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.scene import BACK1, BACK2, CELLS, FRONT1, FRONT2, SIZE, Scene, open_scene
@@ -26,10 +27,6 @@ _PARTY_HIGHER = 3
 """The party is drawn so many pixels above its tile."""
 LEADER = 0
 """The preview shows Cecil as the party. The game shows whoever the player has chosen."""
-_LOADED = 64
-"""The game has so many tiles of a world in memory, in each direction."""
-_BEFORE = 31
-"""And so many of them are to the left of the camera, or above it."""
 _ROWS_KEPT = 1500
 _ROOM_LINE = 1
 """A background is shown one line later than sprites."""
@@ -135,7 +132,8 @@ class Room:
         self._pictures[BACK1] = bytearray(self._pictures[BACK1])
         self._pictures[FRONT1] = bytearray(self._pictures[FRONT1])
         for x, y, word in _pieces(changes):
-            at = (y * SIZE + x) * _PIECE
+            # A map goes on at its other side.
+            at = (y % (CELLS * 2) * SIZE + x % (CELLS * 2)) * _PIECE
             for part, picture in enumerate((BACK1, FRONT1)):
                 rows = self.scene.tiles.piece(word, part)
                 for line, row in enumerate(rows):
@@ -211,7 +209,7 @@ class World:
         left = camera.x - CAMERA
         middle_x = left + MIDDLE_X
         middle_y = camera.y + MAP_MIDDLE
-        first_x, first_y = (camera.x >> 4) - _BEFORE, (camera.y >> 4) - _BEFORE
+        first_x, first_y = (camera.x >> 4) - BEFORE, (camera.y >> 4) - BEFORE
         result = bytearray()
         for line, down in enumerate(view.rows):
             y = _loaded(middle_y + down, first_y)
@@ -237,7 +235,7 @@ class World:
             first %= width
             tiles = self.tiles[start : start + width] * 2
             behind, line = self.tileset.behind, y & 15
-            tiles = tiles[first : first + _LOADED]
+            tiles = tiles[first : first + LOADED]
             found = b"".join([behind[tile][line] for tile in tiles])
             if new := self._changed.get(y >> 3):
                 found = self._with_changes(found, new, y & 7, first)
@@ -259,7 +257,7 @@ class World:
 def _loaded(place: int, first: int) -> int:
     """The game has only a part of the map in memory, and shows it over and over."""
     start = first * _TILE
-    return (place - start) % (_LOADED * _TILE) + start
+    return (place - start) % (LOADED * _TILE) + start
 
 
 @lru_cache(20_000)

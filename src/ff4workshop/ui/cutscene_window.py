@@ -22,8 +22,9 @@ from ff4workshop.model.cutscene import Cutscene, Kind
 from ff4workshop.model.data_refs import CUTSCENE, DataRef
 from ff4workshop.services.cutscenes import editing
 from ff4workshop.services.cutscenes.book import CutsceneBook
-from ff4workshop.services.cutscenes.checks import when
 from ff4workshop.services.cutscenes.editing import ACTOR, CAMERA, EFFECT, SCENE, Choice
+from ff4workshop.services.cutscenes.limits import when
+from ff4workshop.services.cutscenes.motion import camera_at
 from ff4workshop.services.cutscenes.program_sections import ProgramSections
 from ff4workshop.services.cutscenes.sections import CutsceneSections
 from ff4workshop.ui.cutscene_buttons import CutsceneButtons
@@ -205,9 +206,7 @@ class CutsceneWindow(QDialog):
 
     def _open(self, number: int) -> None:
         if number != self.number:
-            self.player.set_playing(False)
-            self.player.time, self.choice, self._on_key = 0, Choice(), False
-            self.timeline.scale = None
+            self._leave()
         self.number = number
         uses = self.book.uses(number)
         self.uses.show_uses({"Events": uses} if uses else {})
@@ -223,11 +222,21 @@ class CutsceneWindow(QDialog):
             self.choice = Choice()
         self.stage.forget_pictures()
         self._show_scene()
+        if self.player.playing:
+            # What the form is about may be gone.
+            self._show_chosen()
 
-    def _show_scene(self) -> None:
+    def _leave(self) -> None:
+        """Begin at the start with another cutscene. This one may be gone already."""
+        self.player.stop()
+        self.player.time, self.choice, self._on_key = 0, Choice(), False
+        self.timeline.scale = None
+
+    def _show_scene(self, problems: bool = True) -> None:
         self.player.load(self.scene)
         self._show_moment()
-        self._show_problems()
+        if problems:
+            self._show_problems()
 
     def _show_problems(self) -> None:
         # The events of the game take care of what is unusual in the original ones.
@@ -245,10 +254,10 @@ class CutsceneWindow(QDialog):
         if playing:
             self.timeline.follow()
             return
-        self._show_form()
-        self.buttons.show_state(scene, self.choice, time)
+        self._show_chosen()
 
-    def _show_form(self) -> None:
+    def _show_chosen(self) -> None:
+        self.buttons.show_state(self.scene, self.choice, self.player.time)
         sections = CutsceneSections(self.book, self.number, self.choice, self.player.time)
         self.form.show_sections((self.ref, self.choice), sections.all(), [])
 
@@ -299,7 +308,8 @@ class CutsceneWindow(QDialog):
         self.player.set_playing(False)
         values = None
         if kind is Kind.TILES:
-            values = self.book.pictures.map_tiles(self.scene).at_camera(self.scene.camera[0])
+            camera = camera_at(self.scene, self.player.time)
+            values = self.book.pictures.map_tiles(self.scene).at_camera(camera)
         scene = editing.add_effect(self.scene, kind, self.player.time, values)
         self._change(scene, "Add an effect", Choice(EFFECT, len(scene.effects) - 1))
 
@@ -346,9 +356,11 @@ class CutsceneWindow(QDialog):
             self.problem.setText(f"{error}.")
             mark(self.problem, role="error")
         else:
-            self._show_scene()
+            # Looking for problems takes a moment, and can wait until the end.
+            self._show_scene(problems=False)
 
     def _pulled(self) -> None:
+        self._show_problems()
         self.book.session.end_merge()
         self.edited.emit()
 
@@ -358,8 +370,9 @@ class CutsceneWindow(QDialog):
 
     def _add(self, make: Callable[[], int]) -> None:
         def work() -> None:
-            self.number = make()
-            self.player.time, self.choice = 0, Choice()
+            number = make()
+            self._leave()
+            self.number = number
 
         self._do(work)
 

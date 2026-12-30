@@ -122,8 +122,8 @@ KINDS: tuple[Kind, ...] = (
          "The event goes on after a victory."),
     Kind("cinematic", "Play a cutscene", PLACES, _new(0xFD, 6), (
         fields.pick("Cutscene", 1, fields.cutscene_names),),
-         "You can make new ones in the cutscene window. Those of the original game cannot be "
-         "changed, and most only look right on the map they were made for."),
+         "You can make and change them in the cutscene window. Most of the original ones only "
+         "look right on the map they were made for."),
     Kind("door", "Open a secret door", PLACES, _new(0xD5),
          note="Opens a closed secret passage right next to the party, with a sound."),
     Kind("moon", "Fly between the worlds", PLACES, _new(0xD3),

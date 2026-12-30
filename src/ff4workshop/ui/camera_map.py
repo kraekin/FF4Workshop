@@ -4,6 +4,7 @@ from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPaintEvent, QPen, QPolygonF
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from ff4workshop.services.cutscenes.backdrop import World
 from ff4workshop.services.cutscenes.overview import TILE, middle_of, seen, small_world
 from ff4workshop.services.cutscenes.picture import CutscenePictures
 from ff4workshop.services.cutscenes.program_sections import Spot
@@ -19,8 +20,8 @@ class SmallMap(QWidget):
 
     wanted = Signal(object)
 
-    _worlds: dict[tuple, QImage] = {}
-    """Making one takes a moment, so they are kept."""
+    _kept: tuple[World | None, QImage] = None, QImage()
+    """Making one takes a moment, so the last one is kept, for all of these."""
 
     def __init__(self) -> None:
         super().__init__()
@@ -36,14 +37,12 @@ class SmallMap(QWidget):
         return QSize(_SIZE, _SIZE)
 
     def _show_world(self, pictures: CutscenePictures, world: int) -> None:
-        tiles = pictures.world(world).tiles
-        key = world, tiles
-        if key not in self._worlds:
-            self._worlds.clear()
+        now = pictures.world(world)
+        if SmallMap._kept[0] is not now:
             width, pixels = small_world(pictures, world)
             image = QImage(pixels, width, width, width * 3, QImage.Format.Format_RGB888)
-            self._worlds[key] = image.copy()
-        self._image = self._worlds[key]
+            SmallMap._kept = now, image.copy()
+        self._image = SmallMap._kept[1]
         self._width = self._image.width()
         self.update()
 

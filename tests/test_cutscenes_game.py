@@ -229,12 +229,14 @@ def test_a_number_without_a_cutscene_does_nothing(rom):
     assert cpu.count - count < 10_000 and cpu.ram[0x1700:0x1708] == before
 
 
-@pytest.mark.parametrize("name", ["arrival", "ambush", "tanks", "giant", "fleet", "world", "moon"])
+@pytest.mark.parametrize(
+    "name", ["arrival", "ambush", "tanks", "giant", "fleet", "world", "moon", "m19d/edges"]
+)
 def test_the_sheet_plays_and_comes_back(rom, name):
     maps = Maps(Session.new(rom, "Test"))
     testing = Testing(maps, Events(maps))
     checks = {c.id: c for sheet in load_sheets(testing) for c in sheet.checks}
-    start = checks[f"m19/{name}"].start
+    start = checks[name if "/" in name else f"m19/{name}"].start
     made = testing.with_maps(sample(testing.session, start["edit"]))
     # Only the end is new here. What happens before has its own tests.
     book = CutsceneBook(made._events)

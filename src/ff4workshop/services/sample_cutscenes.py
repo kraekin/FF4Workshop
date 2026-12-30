@@ -5,7 +5,9 @@ from dataclasses import replace
 from ff4workshop.errors import DataError
 from ff4workshop.model.cutscene import (
     GREEN,
+    ON_MAP,
     RED,
+    RING,
     ROOM,
     SPIRAL,
     Actor,
@@ -229,10 +231,29 @@ def floor() -> Cutscene:
     )  # fmt: skip
 
 
+def edges() -> Cutscene:
+    """Explosions over Baron, which the camera leaves behind. At the end it jumps a little."""
+    x, y = _tile(102, 157)
+    camera = ((0, 0), (130, 0), (240, 800), (270, 800), (380, 0), (430, 0), (450, 8), (470, 0))
+    keys = tuple(
+        CameraKey(time, x + right, y, 0, Way.WAIT if time in (380, 430, 450) else Way.STEADY)
+        for time, right in camera
+    )
+    blasts = Effect(Kind.EXPLOSIONS, 90, 290, (x + 8, y + 8, 8, 0, 0, 0, RING | ON_MAP))
+    return Cutscene(520, keys, effects=(*_fades(520), blasts))
+
+
+def town() -> Cutscene:
+    """In the Town of Baron, where the party is."""
+    return Cutscene(
+        200, (CameraKey(0, *_tile(16, 26)),), ROOM, start=Start.HERE, end=End.STAY
+    )  # fmt: skip
+
+
 _SCENES = {
     one.__name__: one
     for one in (
-        arrival, ambush, tanks, moon, fleet, giant, village, landing, lookout, floor,
+        arrival, ambush, tanks, moon, fleet, giant, village, landing, lookout, floor, edges, town,
     )
 }  # fmt: skip
 
@@ -256,6 +277,17 @@ class CutsceneEdits:
         scene = self._book.scene(original)
         whale = _actor(_WHALE, Key(80, -40, 150), Key(500, 280, 150), shadow=24)
         self._book.put(original, replace(scene, actors=(*scene.actors, whale)), "Add the whale")
+
+    def tiles(self, number: int, start: int, place: list[int], like: list[int]) -> None:
+        """Change tiles, X, Y, across and down, to one from another place of the map."""
+        scene, (x, y) = self._book.scene(number), like
+        tiles = self._book.pictures.map_tiles(scene)
+        game_map, count = tiles.scene.map, place[2] * place[3]
+        tile = game_map.layer1[y * game_map.grid.width + x]
+        pieces = tiles.pieces(*place[2:], bytes((tile,)) * count)
+        effect = Effect(Kind.TILES, start, 0, (*place, *pieces))
+        new = replace(scene, effects=(*scene.effects, effect))
+        self._book.put(number, new, "Change map tiles")
 
     def silent(self, number: int) -> None:
         """Without its music, so that the one of the map goes on."""

@@ -16,7 +16,6 @@ from ff4workshop.errors import DataError
 from ff4workshop.model.cutscene import (
     ON_MAP,
     RING,
-    SCREENS,
     Angle,
     Cutscene,
     Effect,
@@ -27,14 +26,14 @@ from ff4workshop.model.cutscene import (
 from ff4workshop.rom.address import to_cpu
 from ff4workshop.services.cutscenes.commands import Do, Pictures, word
 from ff4workshop.services.cutscenes.explosions import SPREADS, last_new
-from ff4workshop.services.cutscenes.extras import change_tiles, set_values
+from ff4workshop.services.cutscenes.extras import set_values
 from ff4workshop.services.cutscenes.kinds import (
     FLASHING,
     GROUND_EXPLOSION,
 )
 from ff4workshop.services.cutscenes.legs import FINE, legs
+from ff4workshop.services.cutscenes.limits import check_playable
 from ff4workshop.services.cutscenes.motion import (
-    CameraView,
     brightness_at,
     camera_at,
     explosion_box,
@@ -51,6 +50,7 @@ from ff4workshop.services.cutscenes.object_commands import (
     object_commands,
 )
 from ff4workshop.services.cutscenes.rows import EXPLOSION_LOOKS, colour_rows, loaded_rows
+from ff4workshop.services.cutscenes.tile_changes import tile_changes
 from ff4workshop.services.cutscenes.zoom import Zoom
 
 _NONE = 0xFFFF
@@ -64,8 +64,7 @@ _VEHICLES, _DARK, _SONG, _HERE, _CUT, _STAY, _BLACK, _SONG_FIRST = (
 _VOLUMES = 0x87, 0x89
 """What the sound program is told, to be half as loud and to be as loud as before."""
 _ALL_LAYERS, _WITHOUT_LAYER_1 = 0x17, 0x16
-FASTEST_CAMERA = 8
-"""The game can load one line of the map for each screen, and needs two for a corner."""
+_FAR = 0x4000
 
 
 @lru_cache(2)
@@ -129,6 +128,7 @@ def room_needed(zoom: Zoom, scenes: Iterable[bytes], places: Sequence[range]) ->
 @lru_cache(512)
 def compile_cutscene(zoom: Zoom, data: bytes, pictures: Pictures) -> bytes:
     scene = unpack_cutscene(data)
+    check_playable(scene)
     commands: dict[int, list[bytes]] = defaultdict(list)
     for time, command in _all_commands(zoom, scene, pictures):
         commands[time].append(command)
@@ -176,6 +176,8 @@ def _all_commands(zoom: Zoom, scene: Cutscene, pictures: Pictures) -> Iterator[t
     yield from object_commands(zoom, scene, pictures)
     yield from _changes(scene)
     yield from _explosions(zoom, scene)
+    for time, data in tile_changes(scene):
+        yield time, bytes((Do.TILES, len(data))) + data
     for effect in scene.effects:
         if effect.kind is Kind.SOUND:
             yield effect.start, bytes((Do.SOUND, *effect.values))
@@ -187,9 +189,6 @@ def _all_commands(zoom: Zoom, scene: Cutscene, pictures: Pictures) -> Iterator[t
             yield effect.start, bytes((Do.VOLUME, _VOLUMES[effect.values[0]]))
         elif effect.kind is Kind.BUTTON:
             yield effect.start, bytes((Do.BUTTON,))
-        elif effect.kind is Kind.TILES:
-            data = change_tiles(scene, effect)
-            yield effect.start, bytes((Do.TILES, len(data))) + data
         elif effect.kind in (Kind.PARK, Kind.SWITCH):
             for address, keep, value in set_values(effect):
                 yield (
@@ -201,15 +200,11 @@ def _all_commands(zoom: Zoom, scene: Cutscene, pictures: Pictures) -> Iterator[t
 def _camera(scene: Cutscene) -> Iterator[tuple[int, bytes]]:
     if scene.is_room:
         return
-    views = [camera_at(scene, time) for time in range(scene.length)]
-    for time in range(1, scene.length):
-        if camera_step(views[time - 1], views[time]) > FASTEST_CAMERA:
-            raise DataError(f"The camera moves too fast after {time / SCREENS:.1f} seconds")
     now = 0, 0
-    for leg in legs(scene.camera):
-        if leg.at < scene.length and (speeds := (leg.speed_x, leg.speed_y)) != now:
+    for time, speeds in sorted(_camera_speeds(scene).items()):
+        if time < scene.length and speeds != now:
             now = speeds
-            yield leg.at, bytes((Do.CAMERA,)) + word(leg.speed_x) + word(leg.speed_y)
+            yield time, bytes((Do.CAMERA,)) + word(speeds[0]) + word(speeds[1])
     now = 0
     for leg in legs(zoom_keys(scene.camera, scene.angle)):
         if leg.at >= scene.length:
@@ -221,9 +216,15 @@ def _camera(scene: Cutscene) -> Iterator[tuple[int, bytes]]:
         now = leg.speed_x
 
 
-def camera_step(before: CameraView, now: CameraView) -> int:
-    """How far the camera moves in one screen, in pixels."""
-    return max(abs(now.x - before.x), abs(now.y - before.y))
+def _camera_speeds(scene: Cutscene) -> dict[int, tuple[int, int]]:
+    """The speed of the camera from each of these times on."""
+    result, path = {}, legs(scene.camera)
+    for i, leg in enumerate(path):
+        if i and leg.jump:
+            # It goes there within one screen, since the map has to come along.
+            result[leg.at - 1] = leg.x - path[i - 1].x, leg.y - path[i - 1].y
+        result[leg.at] = leg.speed_x, leg.speed_y
+    return result
 
 
 def _changes(scene: Cutscene) -> Iterator[tuple[int, bytes]]:
@@ -282,7 +283,12 @@ def _aim(scene: Cutscene, effect: Effect, box: tuple[int, int, int, int]) -> byt
     top = y if ring else y - SPREADS[down] // 2
     if effect.values[6] & ON_MAP and scene.start is Start.HERE:
         across |= FROM_START
-    return bytes((Do.AIM, left & 0xFF, top & 0xFF, across, down))
+    return bytes((Do.AIM,)) + word(_within(left)) + word(_within(top)) + bytes((across, down))
+
+
+def _within(place: int) -> int:
+    """Far beside the screen is all the same."""
+    return max(-_FAR, min(place, _FAR))
 
 
 def _explode(scene: Cutscene, effect: Effect) -> bytes:
