@@ -10,8 +10,12 @@ game right where you made the change.
 | **Cutscenes** | **Graphics** |
 | [![The Red Wings bomb Damcyan, above the timeline of the cutscene](docs/images/cutscenes.png)](docs/images/cutscenes.png) | [![A boss in the graphics editor, next to its preview in battle](docs/images/graphics.png)](docs/images/graphics.png) |
 
-> **Not released yet.** All planned features are in and work in the game. What is left before
-> version 1.0 is a user guide and final testing. Until then you can [run it from source](#run-it-from-source).
+**[Download the beta](https://github.com/kraekin/FF4Workshop/releases)**: one `.exe`, with nothing to install.
+
+> **This is a beta.** All planned features are in, and each one was tested in the game. The game has
+> not been played all the way from New Game to the credits with an edited ROM yet. There should not be
+> any major problems, but if you find one, please report it on the
+> [Issues tab](https://github.com/kraekin/FF4Workshop/issues). Keep a copy of your project now and then.
 
 ## What you need
 
@@ -67,6 +71,8 @@ original ones. The editor can expand the ROM for you, and the game itself plays 
 4. Save your project. It only holds your changes, and every edit can be undone.
 5. When you are done, choose **File > Export ROM** for a new ROM, or **File > Export patch** for a
    BPS patch. To share your work, share the patch and not the ROM.
+
+The [user guide](docs/GUIDE.md) explains the rest.
 
 ## Run it from source
 

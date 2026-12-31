@@ -13,6 +13,27 @@ from ff4workshop.services.names import Names
 from ff4workshop.services.verify import verify_all
 
 
+@pytest.mark.parametrize("seed", range(20))
+def test_patches_of_parts_that_moved(seed):
+    rng = random.Random(seed)
+    source = rng.randbytes(3000) + bytes(rng.randrange(400)) + rng.randbytes(1000)
+    target = bytearray()
+    for _ in range(rng.randrange(12)):
+        start = rng.randrange(len(source))
+        part = source[start : start + rng.choice((1, 3, 11, 12, 40, 900))]
+        target += rng.choice((part, rng.randbytes(rng.randrange(1, 30)), b"\xff" * len(part)))
+    for old in (source, source[:5], b""):
+        assert apply_patch(old, create_patch(old, bytes(target))) == target
+
+
+def test_a_patch_does_not_hold_what_has_only_moved():
+    source = random.Random(1).randbytes(5000)
+    target = source[:1000] + b"\xff" * 9000 + b"new" + source[1003:4999]
+    patch = create_patch(source, target)
+    assert apply_patch(source, patch) == target
+    assert len(patch) < 60 and b"new" in patch
+
+
 def test_patches():
     generator = random.Random(4)
     source = generator.randbytes(1000)

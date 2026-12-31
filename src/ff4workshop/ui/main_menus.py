@@ -1,6 +1,7 @@
 """The menus of the main window."""
 
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QKeySequence
 
 from ff4workshop.services.pictures.battle_pages import (
     BACKDROPS,
@@ -25,6 +26,7 @@ from ff4workshop.ui import data_tool
 from ff4workshop.ui.about_window import AboutWindow
 from ff4workshop.ui.test_menu import TestMenu
 
+GUIDE = "https://github.com/kraekin/FF4Workshop/blob/main/docs/GUIDE.md"
 _GRAPHICS = (
     (TILES, WORLD, MOVING, LIGHT),
     (SPRITES, VEHICLES, PORTRAITS),
@@ -111,7 +113,14 @@ class MainMenus:
         self.menuBar().addMenu(self.tests)
         self._needs_rom += self.tests.actions()
         about = self.menuBar().addMenu("&Help")
+        guide = self._action("&User guide", self._guide, rom=False)
+        guide.setToolTip("Opens in your browser")
+        about.addAction(guide)
+        about.addSeparator()
         about.addAction(self._action("&About FF4Workshop", self._about, rom=False))
+
+    def _guide(self) -> None:
+        QDesktopServices.openUrl(QUrl(GUIDE))
 
     def _about(self) -> None:
         window = AboutWindow(self.session, self)

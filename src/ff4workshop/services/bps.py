@@ -21,19 +21,81 @@ def _number(value: int) -> bytes:
 
 
 def create_patch(source: bytes, target: bytes) -> bytes:
-    """Describe the target as unchanged stretches of the source and new bytes."""
-    patch = bytearray(_MAGIC + _number(len(source)) + _number(len(target)) + _number(0))
+    """Describe the target by what is in the source, wherever it was, and by new bytes.
+
+    The larger ROM has most tables somewhere else. The patch only says where they were, because a
+    patch that people share must not have the game itself in it.
+    """
+    writer = _PatchWriter(source, target)
+    places: dict[bytes, int] = {}
+    for place in range(0, len(source) - _KEY + 1, _STEP):
+        places.setdefault(source[place : place + _KEY], place)
     at = 0
     while at < len(target):
-        start = at
-        same = at < len(source) and source[at] == target[at]
-        while at < len(target) and (at < len(source) and source[at] == target[at]) == same:
-            at += 1
-        patch += _number((at - start - 1) << 2 | (_SOURCE_READ if same else _TARGET_READ))
-        if not same:
-            patch += target[start:at]
-    patch += zlib.crc32(source).to_bytes(4, "little") + zlib.crc32(target).to_bytes(4, "little")
-    return bytes(patch) + zlib.crc32(patch).to_bytes(4, "little")
+        if (size := _same(source, at, target, at)) >= _SHORT:
+            writer.add(at, size, _SOURCE_READ)
+        elif at and (size := _same(target, at - 1, target, at)) >= _KEY:
+            writer.add(at, size, _TARGET_COPY, at - 1)
+        elif (place := places.get(target[at : at + _KEY])) is not None:
+            # It may have begun a little earlier, because not every place is in the list.
+            back = 0
+            while at - back > writer.done and place > back:
+                if source[place - back - 1] != target[at - back - 1]:
+                    break
+                back += 1
+            size = _same(source, place, target, at)
+            writer.add(at - back, size + back, _SOURCE_COPY, place - back)
+        else:
+            size = 1
+        at += size
+    return writer.finish()
+
+
+_KEY, _STEP, _SHORT = 12, 4, 4
+"""How many bytes must be the same to look like a moved part, how far apart the places are that
+are looked at, and how many are enough where nothing has moved."""
+
+
+def _same(one: bytes, first: int, two: bytes, second: int) -> int:
+    """How many bytes are the same from these places on."""
+    most, size, step = min(len(one) - first, len(two) - second), 0, 16
+    if most <= 0 or one[first] != two[second]:
+        return 0
+    while size < most and step:
+        length = min(step, most - size)
+        if one[first + size : first + size + length] == two[second + size : second + size + length]:
+            size += length
+            step *= 2
+        else:
+            step = length // 2
+    return size
+
+
+class _PatchWriter:
+    def __init__(self, source: bytes, target: bytes) -> None:
+        self._source, self._target = source, target
+        self._patch = bytearray(_MAGIC + _number(len(source)) + _number(len(target)) + _number(0))
+        self._copied = {_SOURCE_COPY: 0, _TARGET_COPY: 0}
+        self.done = 0
+        """The target is described up to here."""
+
+    def add(self, at: int, size: int, action: int, place: int = 0) -> None:
+        """Bytes that need not be in the patch. Those before them that nothing describes do."""
+        if new := self._target[self.done : at]:
+            self._patch += _number((len(new) - 1) << 2 | _TARGET_READ) + new
+        if size:
+            self._patch += _number((size - 1) << 2 | action)
+        if size and action in self._copied:
+            move = place - self._copied[action]
+            self._patch += _number(abs(move) << 1 | (move < 0))
+            self._copied[action] = place + size
+        self.done = at + size
+
+    def finish(self) -> bytes:
+        self.add(len(self._target), 0, _SOURCE_READ)
+        for part in (self._source, self._target):
+            self._patch += zlib.crc32(part).to_bytes(4, "little")
+        return bytes(self._patch) + zlib.crc32(self._patch).to_bytes(4, "little")
 
 
 def apply_patch(source: bytes, patch: bytes) -> bytes:

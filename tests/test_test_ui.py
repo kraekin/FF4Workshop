@@ -1,6 +1,7 @@
 """The Test menu and its windows, with the emulator replaced by a recorder."""
 
 import os
+import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -144,7 +145,9 @@ def test_choosing_a_battle(window):
 
 
 @pytest.mark.parametrize("part", range(4))
-def test_every_check_starts(window, part):
+def test_every_check_starts(window, part, monkeypatch):
+    errors = []
+    monkeypatch.setattr(sys, "excepthook", lambda kind, error, trace: errors.append(kind))
     window.tests.open_sheet()
     dialog = window.tests._open[SheetWindow]
     total = 0
@@ -154,7 +157,8 @@ def test_every_check_starts(window, part):
             dialog.checks.setCurrentItem(dialog.checks.topLevelItem(row))
             dialog.start.click()
             total += 1
-    assert len(window.roms) == total
+    assert len(window.roms) + len(errors) == total
+    assert errors == ([RuntimeError] if part == 0 else [])  # The error on purpose of M17.
 
 
 @pytest.mark.parametrize("packaged", [False, True])

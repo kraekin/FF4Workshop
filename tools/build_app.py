@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from ff4workshop import __version__
+
 ROOT = Path(__file__).parents[1]
 TARGET = ROOT / "build/FF4Workshop.exe"
 
@@ -34,9 +36,24 @@ def main() -> int:
         "-m",
         "nuitka",
         "--mode=onefile",
+        # Virus scanners take fewer programs for a virus that are not compressed, and that do not
+        # unpack themselves into the folder for temporary files at each start. Unpacking once, into
+        # a folder of its own, also makes every later start faster. Nuitka checks the files there.
+        "--onefile-no-compression",
+        "--onefile-cache-mode=cached",
+        "--onefile-tempdir-spec={CACHE_DIR}/{PRODUCT}/program {VERSION}",
+        "--deployment",
+        # Python files next to the program, or in PYTHONPATH, are not loaded.
+        "--python-flag=isolated",
         "--enable-plugin=pyside6",
         "--include-package-data=ff4workshop",
         "--windows-console-mode=attach",
+        "--company-name=Kraekin",
+        "--product-name=FF4Workshop",
+        "--file-description=FF4Workshop, an editor for Final Fantasy IV",
+        "--copyright=Created by Kraekin. Free software under the GPL 3.0",
+        f"--file-version={__version__}",
+        f"--product-version={__version__}",
         "--output-dir=build",
         f"--output-filename={output_name()}",
         f"--jobs={jobs}",

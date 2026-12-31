@@ -22,7 +22,7 @@ class Check:
     expect: str
     start: dict
     """What to start: a tile, script, cutscene, battle or story point, with ready-made
-    edits or not."""
+    edits or not. "error" causes an error in the editor instead."""
 
     @property
     def map(self) -> int | None:

@@ -130,6 +130,8 @@ class SheetWindow(QDialog):
 
     def _start(self) -> None:
         check = self._current()
+        if "error" in check.start:
+            raise RuntimeError("An error on purpose")
         if self._tester.check(check) and check.map is not None:
             self.show_map.emit(check.map)
 

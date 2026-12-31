@@ -3,6 +3,7 @@
 import json
 import random
 from importlib import resources
+from itertools import zip_longest
 
 import pytest
 from cpu import Cpu, I, M
@@ -33,7 +34,9 @@ from ff4workshop.rom.space import (
 from ff4workshop.services.bps import apply_patch
 from ff4workshop.services.events import Events
 from ff4workshop.services.export import build_rom, export_patch, fits, room_for
+from ff4workshop.services.extras import extra_bytes, extra_data
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.sample_edits import sample
 from ff4workshop.services.story import load_points
 from ff4workshop.services.test_sheet import build, load_sheets
 from ff4workshop.services.testing import Options, Testing
@@ -212,7 +215,12 @@ def test_expanding_can_be_undone_and_is_saved(session, tmp_path):
 
 def test_patch_file_builds_the_same_rom(rom, built, expanded, tmp_path):
     export_patch(expanded, tmp_path / "big.bps")
-    assert apply_patch(rom.data, (tmp_path / "big.bps").read_bytes()) == built
+    patch = (tmp_path / "big.bps").read_bytes()
+    assert apply_patch(rom.data, patch) == built
+    # People share it, so the game must not be in it: only where its parts are now.
+    pieces = {rom.data[at : at + 24] for at in range(len(rom.data) - 23)}
+    found = [patch[at : at + 24] for at in range(len(patch) - 23) if patch[at : at + 24] in pieces]
+    assert not [piece for piece in found if len(set(piece)) > 4]
 
 
 def test_a_layout_that_needs_the_expanded_rom(session):
@@ -246,9 +254,21 @@ def test_code_reads_every_layout(session, rom, built):
     assert_not_old(cpu.seen, session)
 
 
-def assert_not_old(seen: bytearray, session: Session) -> None:
+def assert_not_old(seen: bytearray, session: Session, reused: bytes = b"") -> None:
+    """The game may read what the editor has put into the free places since."""
+    old = bytearray(a and not b for a, b in zip_longest(seen, reused, fillvalue=0))
     for area in old_areas(session):
-        assert not any(seen[area.start : area.stop]), hex(area.start)
+        assert not any(old[area.start : area.stop]), hex(area.start)
+
+
+def reused_by_extras(session: Session) -> bytearray:
+    """The places that hold the code and data for the new steps, if a project uses them."""
+    reused = bytearray(EXPANDED_SIZE)
+    if extra_bytes(session):
+        parts = [(change.offset, change.after) for change in load_patch("extras")]
+        for offset, data in parts + [part[:2] for part in extra_data(session)]:
+            reused[offset : offset + len(data)] = b"\1" * len(data)
+    return reused
 
 
 def read_text(cpu: Cpu, limit: int) -> bytes:
@@ -475,4 +495,5 @@ def test_sheet_checks_never_read_the_old_places(testing, name):
         cpu.hooks[sound] = lambda cpu: cpu._rtl("-", 0)
     cpu.tap_a = True
     cpu.run(lambda cpu: cpu.count > 1_500_000 or cpu.pb << 16 | cpu.pc == 0x038000)
-    assert_not_old(cpu.seen, testing.session)
+    session = sample(testing.session, check.start["edit"]).session
+    assert_not_old(cpu.seen, testing.session, reused_by_extras(session))

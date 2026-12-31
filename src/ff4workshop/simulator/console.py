@@ -38,7 +38,7 @@ class Console:
         self._video_ahead = bytes(2)
         """Reading from the memory for pictures gives what was there one step before."""
         self._colour_at = self._sprite_at = self._wram = self._blank = self._m7a_high = 0
-        self._line = 0
+        self._beam = 0
 
     def where(self) -> str:
         return ""
@@ -72,8 +72,8 @@ class Console:
             return first * signed(self.io[0x211C], 8) >> 8 * (low - 0x2134) & 0xFF
         if low == 0x213D:
             # Always the line 240, just below the picture, in two reads.
-            self._line ^= 0xF0
-            return self._line
+            self._beam ^= 0xF0
+            return self._beam
         if low in (0x2139, 0x213A):
             return self._read_video(low - 0x2139)
         return self.io[low]
