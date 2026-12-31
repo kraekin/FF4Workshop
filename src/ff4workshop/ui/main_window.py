@@ -18,6 +18,7 @@ from ff4workshop.errors import WorkshopError
 from ff4workshop.project.document import SUFFIX
 from ff4workshop.project.session import Session
 from ff4workshop.rom.image import RomImage
+from ff4workshop.services.new_rooms import shown_maps
 from ff4workshop.ui.animation_tool import AnimationTool
 from ff4workshop.ui.autosave import Autosave
 from ff4workshop.ui.cutscene_tool import CutsceneTool
@@ -366,7 +367,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.tester.load(self.view.maps, self.view.events)
         self.pages.setCurrentWidget(self.view)
         number = first_map if first_map is not None else self.state.value("map", 0, int)
-        self.view.open_map(number if self.view.maps.exists(number) else 0)
+        self.view.open_map(number if number in shown_maps(self.view.maps) else 0)
         self.view.canvas.setFocus()
         self._update()
 

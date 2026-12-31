@@ -113,7 +113,7 @@ class Testing:
         """Show a dialogue as soon as the map appears. Lines of a map need their own map."""
         number = ref.index if ref.table == "mapDialog" else number
         if world_of(number) is not None or not self._maps.is_used(number):
-            raise DataError("The game never uses this map, so its lines cannot be shown")
+            raise DataError("This map is empty, so its lines cannot be shown")
         return self._with_event(options, number, bytes(_say(ref)))
 
     def _with_event(

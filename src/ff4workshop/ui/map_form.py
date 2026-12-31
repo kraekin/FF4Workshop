@@ -262,7 +262,7 @@ class MapForm(QScrollArea):
         self.name.setText(game_map.name)
         for key, combo in self.combos.items():
             value = editor.property(number, key)
-            # A few unused maps have a title number past the end of the list.
+            # A few empty maps have a title number past the end of the list.
             combo.setCurrentIndex(value if value < combo.count() else -1)
         listed = self.combos["title"].currentIndex() >= 0
         self.edit_title.setEnabled(listed)
@@ -295,7 +295,9 @@ class MapForm(QScrollArea):
         used, why = game_map.layer1 is not None, why_no_room(self._maps, number)
         self.properties.setVisible(used)
         self.unused.setVisible(not used)
-        self.unused.setText(f"{why}." if why else "The game never uses this map.")
+        self.unused.setText(
+            f"{why}." if why else "This map is empty: the game has no tiles for it."
+        )
         self.new_room.setVisible(not used and not why)
 
     def _load_battles(self, number: int) -> None:

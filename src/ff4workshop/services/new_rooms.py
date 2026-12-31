@@ -24,6 +24,11 @@ def why_no_room(maps: Maps, number: int) -> str:
     return ""
 
 
+def shown_maps(maps: Maps) -> list[int]:
+    """All maps but the empty ones that cannot even be a new room."""
+    return [n for n in maps.numbers if maps.is_used(n) or not why_no_room(maps, n)]
+
+
 class NewRooms:
     def __init__(self, editor: MapEditor, objects: ObjectEditor) -> None:
         self._maps = objects.maps

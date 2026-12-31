@@ -119,7 +119,7 @@ def test_nothing_is_pasted_on_an_unused_number(view, monkeypatch):
         assert bar.paste.isEnabled() and bar.select_all.isEnabled()
         painter.set_layer(layer)
         view.open_map(UNUSED)
-        assert not bar.paste.isEnabled() and "never uses" in bar.paste.toolTip()
+        assert not bar.paste.isEnabled() and "empty" in bar.paste.toolTip()
         assert not bar.select_all.isEnabled()
         painter.select_all()
         painter.paste()
@@ -367,3 +367,24 @@ def test_twins_are_asked_about(view, monkeypatch):
     view.scripts.set_event(5)
     assert len(asked) == 1 and all(use.place[0] == number for use in asked[0])
     assert view.scripts.event == before, "nothing changes until the user has answered"
+
+
+def test_the_list_has_no_maps_that_nothing_can_be_done_with(app, rom, tmp_path, monkeypatch):
+    monkeypatch.setenv("FF4WORKSHOP_SETTINGS", str(tmp_path / "settings"))
+    copy = tmp_path / "game.sfc"
+    copy.write_bytes(bytes(rom.data))
+    main = MainWindow()
+    main.state.set_value("map", 254)  # It was open last time, before it was hidden.
+    try:
+        assert main.open_path(copy)
+        assert main.view.scene.map.number == 0
+        listed, maps = set(main.view.list._items), main.view.maps
+        assert set(maps.numbers) - listed == set(range(251, 256))
+        assert not any(map(maps.is_used, range(251, 256)))
+        assert 250 in listed and not maps.is_used(250)  # Empty, but it can be a room.
+        main.view.open_map(254)  # Nothing may break if something else opens it.
+        main.view.reload()
+        assert main.view.list.tree.currentItem() is None
+    finally:
+        main.session = None
+        main.close()

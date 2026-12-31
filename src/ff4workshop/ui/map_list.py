@@ -7,7 +7,8 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QLineEdit, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from ff4workshop.model.maps import world_of
-from ff4workshop.services.maps import NEW_ROOMS, OTHER_MAPS, UNUSED_MAPS, WORLD_MAPS, Maps
+from ff4workshop.services.maps import EMPTY_MAPS, NEW_ROOMS, OTHER_MAPS, WORLD_MAPS, Maps
+from ff4workshop.services.new_rooms import shown_maps
 from ff4workshop.ui.kit import COLORS, M, set_margins
 
 _NUMBER = Qt.ItemDataRole.UserRole
@@ -35,9 +36,9 @@ class MapList(QWidget):
         self.tree.clear()
         self._items.clear()
         groups: dict[str, list[int]] = {}
-        for number in maps.numbers if numbers is None else numbers:
+        for number in shown_maps(maps) if numbers is None else numbers:
             groups.setdefault(maps.group(number), []).append(number)
-        for name in (NEW_ROOMS, OTHER_MAPS, UNUSED_MAPS):
+        for name in (NEW_ROOMS, OTHER_MAPS, EMPTY_MAPS):
             if name in groups:
                 groups[name] = groups.pop(name)
         self._groups = {number: name for name, found in groups.items() for number in found}
@@ -53,7 +54,7 @@ class MapList(QWidget):
                 item = QTreeWidgetItem(parent, [short])
                 item.setData(0, _NUMBER, number)
                 item.setToolTip(0, _tip(text, number))
-                if name == UNUSED_MAPS:
+                if name == EMPTY_MAPS:
                     item.setForeground(0, QColor(COLORS["text_off"]))
                 self._items[number] = item
         if self.search.text():
@@ -62,6 +63,8 @@ class MapList(QWidget):
 
     def refresh(self, maps: Maps, number: int) -> None:
         """Show a map that is open now under its new title, or in another group."""
+        if number not in self._items:
+            return
         if self._groups.get(number) != maps.group(number):
             self.load(maps)
             self.select(number)
@@ -72,7 +75,9 @@ class MapList(QWidget):
 
     def select(self, number: int) -> None:
         item = self._items.get(number)
-        if item and item is not self.tree.currentItem():
+        if item is None:
+            self.tree.setCurrentItem(None)
+        elif item is not self.tree.currentItem():
             if item.isHidden():
                 self.search.clear()
             self.tree.setCurrentItem(item)

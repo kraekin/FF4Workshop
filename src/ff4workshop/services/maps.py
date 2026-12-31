@@ -30,7 +30,7 @@ WORLD_GRAPHICS = 16
 WORLD_MAPS = "World maps"
 NEW_ROOMS = "New rooms"
 OTHER_MAPS = "Other maps"
-UNUSED_MAPS = "Unused maps"
+EMPTY_MAPS = "Empty maps"
 _HALF = 256
 _CHEST = 0xFE
 _EVENT = 0xFF
@@ -77,7 +77,7 @@ class Maps:
         return f"{title} (map {number})" if len(title) > 3 else f"Map {number}"
 
     def title(self, number: int) -> str:
-        """The title the game shows. A few unused maps have a title number out of range."""
+        """The title the game shows. A few empty maps have a title number out of range."""
         data = self.session.entries("mapProperties")[number]
         index = self.map_fields["title"].read(data)
         in_range = index < len(self.session.entries("mapTitle"))
@@ -104,7 +104,7 @@ class Maps:
         if world_of(number) is not None:
             return WORLD_MAPS
         if not self.is_used(number):
-            return UNUSED_MAPS
+            return EMPTY_MAPS
         if self.is_new(number):
             return NEW_ROOMS
         if not self.labels.has("mapProperties", number):

@@ -113,7 +113,7 @@ class PaintBar(QToolBar):
         self.copy.setToolTip("Copy (Ctrl+C)" if selected else "Select part of the map first")
         self.paste.setEnabled(on and painter.usable and painter.clipboard is not None)
         if on and not painter.usable:
-            self.paste.setToolTip("The game never uses this map")
+            self.paste.setToolTip("This map is empty")
         elif not painter.clipboard:
             self.paste.setToolTip("Copy something first")
         elif painter.pastes_in_place:

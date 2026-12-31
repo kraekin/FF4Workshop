@@ -52,7 +52,7 @@ def test_every_map_can_be_opened(window):
         view.open_map(number)
         assert view.scene.map.number == number
         assert (view.canvas.picture is not None) == view.maps.is_used(number)
-        assert view.list.tree.currentItem() is view.list._items[number]
+        assert view.list.tree.currentItem() is view.list._items.get(number)
     view.canvas.grab()
 
 

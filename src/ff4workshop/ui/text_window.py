@@ -147,7 +147,7 @@ class TextWindow(QDialog):
         self.test.setEnabled(playable)
         self.test.setToolTip(
             "Start the game and show this text at once" if playable
-            else "The game never uses this map" if on_map
+            else "This map is empty" if on_map
             else "This only works for dialogue. To see other texts, start a test on a map."
         )  # fmt: skip
         self._show_room()
