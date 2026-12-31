@@ -627,7 +627,8 @@ to 12 fights where the party attacks by itself. A known bit was the control, and
   to `$1802`, and `0x180AD` to `$352C`. Whoever wears something with the metal bit then gets `$80` in
   `$2005`. Before a random battle, `0x00AA4` clears it if event switch 225 is off. The switch is on in a new
   game, and event 115, where the Dark Elf is beaten, turns it off. Chests with a battle do not look at the
-  switch. (Code, simulator, `tests/test_magnetic_game.py`)
+  switch. If everyone who can still fight is held, the battle is lost at once: `CheckBattleEnd` counts `$80` in
+  `$2005` like swoon and stone. (Code, simulator, `tests/test_magnetic_game.py`, seen in the game)
 - **Condition 4, `$02`:** covering someone. The commands Cover and its opposite set and clear it. (Code)
 - **Character byte 22:** goes to `$102F`, which is level + 10 for monsters. Cry takes half of it from that
   value of every monster, which makes them flee sooner. The first 9 records have 10. (Code)

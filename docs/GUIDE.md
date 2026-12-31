@@ -89,7 +89,8 @@ here** on the Map page. There are two ways to start:
   chests or people.
 
 **A magnetic map:** tick **Magnetic, as in Cave Magnes** on the Map page. Whoever wears metal cannot act in
-battles there. Random battles are free of it once the Dark Elf is beaten.
+battles there. **If that is everyone, the battle is lost at once**, so let the player find or buy other
+gear first. It ends when the Dark Elf is beaten, except for chests with a battle.
 
 **World maps** are at the top of the list. Their tiles also say which vehicles can cross or land.
 

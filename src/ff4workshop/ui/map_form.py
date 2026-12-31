@@ -66,8 +66,8 @@ _CHECKS = (
     ("magnetic", 0, "Magnetic, as in Cave Magnes", False),
 )
 _TIPS = {
-    "magnetic": "Whoever wears metal cannot act in battle. "
-    "Random battles are free of it once the Dark Elf is beaten.",
+    "magnetic": "Whoever wears metal cannot act in battle. If that is everyone, the battle is "
+    "lost at once.\nThis ends when the Dark Elf is beaten, except for chests with a battle.",
 }
 
 
