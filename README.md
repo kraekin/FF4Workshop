@@ -1,8 +1,10 @@
 # FF4Workshop
 
-A desktop editor for Final Fantasy IV on the SNES, for the US release "Final Fantasy II"
-version 1.1. Change the maps, events, battles, graphics, music and cutscenes, then start the
-game right where you made the change.
+> **Only for the US release, Final Fantasy II version 1.1.** It does not work with the Japanese
+> release of Final Fantasy IV, or with any other version.
+
+A desktop editor for Final Fantasy IV on the SNES. Change the maps, events, battles, graphics,
+music and cutscenes, then start the game right where you made the change.
 
 | Maps | Events |
 |---|---|
