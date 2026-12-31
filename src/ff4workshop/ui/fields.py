@@ -97,6 +97,13 @@ def narrow_combo() -> QComboBox:
     return NarrowCombo()
 
 
+def fill_combo(combo: QComboBox, options: dict[int, str]) -> None:
+    """Fill a list with names, and keep the number of each as its data."""
+    combo.clear()
+    for value, name in options.items():
+        combo.addItem(name, value)
+
+
 class SearchCombo(NarrowCombo):
     """A long list. Typing part of a name finds it."""
 

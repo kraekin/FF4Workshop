@@ -34,8 +34,10 @@ from ff4workshop.services.maps import Maps
 from ff4workshop.services.new_rooms import NewRooms, usual_room
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
+from ff4workshop.services.own_graphics import COLOURS, SPRITE, TILESET, OwnGraphics
 from ff4workshop.services.painting import LAYER1, Pattern, block, paint
 from ff4workshop.services.pictures.book import PictureBook
+from ff4workshop.services.pictures.tile_taking import ACROSS, TileTaker
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.sample_animations import AnimationEdits
 from ff4workshop.services.sample_battles import BattleEdits
@@ -152,6 +154,37 @@ class _Things:
     def empty(self, number: int, graphics: int, **other: int) -> None:
         room = replace(usual_room(self.maps, graphics), **other)
         NewRooms(self.editor, self.objects).make_empty(number, room)
+
+    def own(self, number: int, name: str) -> None:
+        """Give a map its own tileset and colours. The first of each has number 32."""
+        game_map, own = self.maps.get(number), OwnGraphics(self.maps.session)
+        own.copy(TILESET, game_map.graphics, name, [number])
+        own.copy(COLOURS, game_map.palette, name, [number])
+
+    def sprite(self, like: int, name: str, people: Sequence[int], empty: bool = False) -> None:
+        """Copy a sprite, for some characters. The first has number 128."""
+        OwnGraphics(self.maps.session).copy(SPRITE, like, name, list(people), empty=empty)
+
+    def tileset(self, name: str) -> None:
+        """Make an empty tileset with colours. The first of each has number 32."""
+        OwnGraphics(self.maps.session).make_empty(name)
+
+    def take(self, target: int, colours: int, source: int, *blocks: Sequence[int]) -> None:
+        """Take tiles of another tileset. Each block is the first tile, a width and a height,
+        and then the place in the new tileset if it is not the next free one."""
+        taker = TileTaker(self.maps)
+        for first, width, height, *at in blocks:
+            tiles = [first + y * ACROSS + x for y in range(height) for x in range(width)]
+            if at:
+                places = {tile - first + at[0]: tile for tile in tiles}
+            else:
+                places = taker.places(target, tiles)
+            taker.take(target, colours, source, usual_room(self.maps, source).palette, places)
+
+    def tidy(self, tileset: int) -> None:
+        """Clear every tile that no map has."""
+        taker = TileTaker(self.maps)
+        taker.clear(tileset, taker.not_needed(tileset))
 
     def move(self, number: int, kind: str, place: int, x: int, y: int) -> None:
         item = self._item(number, kind, place)
@@ -302,6 +335,11 @@ _THINGS = {
         "door",
         "room",
         "empty",
+        "own",
+        "sprite",
+        "tileset",
+        "take",
+        "tidy",
         "move",
         "delete",
         "battles",

@@ -3880,7 +3880,7 @@
       "type": "property",
       "name": "Graphics",
       "begin": 2,
-      "mask": 15,
+      "mask": 63,
       "stringTable": {
        "string": {
         "0": "Airship",

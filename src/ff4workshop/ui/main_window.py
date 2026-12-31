@@ -21,6 +21,7 @@ from ff4workshop.rom.image import RomImage
 from ff4workshop.services.new_rooms import shown_maps
 from ff4workshop.ui.animation_tool import AnimationTool
 from ff4workshop.ui.autosave import Autosave
+from ff4workshop.ui.build_tool import BuildTool
 from ff4workshop.ui.cutscene_tool import CutsceneTool
 from ff4workshop.ui.data_tool import DataTool
 from ff4workshop.ui.fields import UndoKeys
@@ -67,6 +68,8 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         )
         self.pictures = PictureTool(self, self.view, self.data)
         self.pictures.edited.connect(self._pictures_edited)
+        self.builder = BuildTool(self, self.view, self.pictures)
+        self.builder.edited.connect(self._pictures_edited)
         self.animations = AnimationTool(self, self.view, self.data, self.pictures)
         self.animations.edited.connect(self._pictures_edited)
         self.music = MusicTool(self, self.view, self.data, self.switches)
@@ -300,6 +303,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
             self.data.refresh()
         self.switches.refresh()
         self.pictures.refresh()
+        self.builder.refresh()
         self.animations.refresh()
         self.music.refresh()
         self.cutscenes.refresh()
@@ -356,6 +360,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.cutscenes.close()
         self.music.close()
         self.animations.close()
+        self.builder.close()
         self.pictures.close()
         self.data.close()
         self.session, self._expanded = session, session.expanded
@@ -382,6 +387,7 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         self.cutscenes.close()
         self.music.close()
         self.animations.close()
+        self.builder.close()
         self.pictures.close()
         self.data.close()
         self.state.save(self, self.view.splitters)

@@ -4,10 +4,23 @@ from bisect import bisect_right
 from dataclasses import dataclass
 
 from ff4workshop.errors import DataError
-from ff4workshop.model.entries import read_pointers
+from ff4workshop.model.entries import Entries, read_pointers
 from ff4workshop.model.own_pictures import COUNT as OWN_COUNT
 from ff4workshop.model.own_pictures import TABLE as OWN_TABLE
 from ff4workshop.project.session import Session
+from ff4workshop.rom.graphics import (
+    FIRST_PALETTE,
+    FIRST_SPRITE,
+    FIRST_TILESET,
+    MOVING,
+    OWN_PALETTE,
+    OWN_PALETTES,
+    OWN_SPRITES,
+    OWN_TILESETS,
+    PALETTE_SIZE,
+    PIECES,
+    SPRITE_SIZE,
+)
 from ff4workshop.rom.space import ORIGINAL_SIZE, OWN_PICTURE
 from ff4workshop.schema.tables import Table
 
@@ -30,15 +43,111 @@ PALETTES = (
 )  # fmt: skip
 TABLES = GRAPHICS + PALETTES
 OWN_START = ORIGINAL_SIZE
-"""Where the store shows monsters' own pictures, one after the other. In the finished ROM they
-have other places."""
-_OWN_END = OWN_START + OWN_COUNT * OWN_PICTURE
+"""Where the store shows monsters' own pictures, one after the other, and then own tilesets,
+colours and sprites. In the finished ROM they have other places."""
+_GROUP = 16 * 24
+TILESET_PIECES, TILESET_MOVING = "tilesetPieces", "tilesetMoving"
 MAP_TABLES = (
     *(key for key in GRAPHICS if key.startswith("map") or key.startswith("world")),
     "portraitGraphics", "mapPalettes", "worldPalettes", "npcPalettes", "windowPalette",
-    *PALETTES[-7:],
+    *PALETTES[-7:], TILESET_PIECES, TILESET_MOVING,
 )  # fmt: skip
 """What a map is drawn with. The moon's tiles go on into the portraits."""
+
+
+@dataclass(frozen=True)
+class _Own:
+    """Entries that the original ROM does not have."""
+
+    table: str
+    first: int
+    count: int
+    size: int
+    start: int
+
+    @property
+    def end(self) -> int:
+        return self.start + self.count * self.size
+
+    def place(self, index: int) -> int:
+        return self.start + (index - self.first) * self.size
+
+
+def _own_places() -> tuple[_Own, ...]:
+    """They are shown one kind after the other."""
+    found, start = [], OWN_START
+    for table, first, count, size in (
+        (OWN_TABLE, 0, OWN_COUNT, OWN_PICTURE),
+        (TILESET_PIECES, 0, OWN_TILESETS, PIECES),
+        (TILESET_MOVING, 0, OWN_TILESETS, MOVING),
+        ("mapPalettes", FIRST_PALETTE, OWN_PALETTES, OWN_PALETTE),
+        ("mapSpriteGraphics", FIRST_SPRITE, OWN_SPRITES, SPRITE_SIZE),
+    ):
+        found.append(_Own(table, first, count, size, start))
+        start = found[-1].end
+    return tuple(found)
+
+
+_OWN = _own_places()
+_OWN_END = _OWN[-1].end
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where the pieces of something begin, and how many bytes the game loads."""
+
+    table: str
+    index: int
+    start: int
+    length: int
+
+
+def start_of(session: Session, key: str, index: int = 0) -> int:
+    """Where the store shows an entry."""
+    found = session.table(key)
+    for own in _OWN:
+        if own.table == found.key and index >= own.first:
+            return own.place(index)
+    if found.items:
+        return found.items[index][0]
+    return found.offset + index * (found.item_length or 0)
+
+
+def size_of(session: Session, key: str, index: int = 0) -> int:
+    """How many bytes an entry has."""
+    found = session.table(key)
+    for own in _OWN:
+        if own.table == found.key and index >= own.first:
+            return own.size
+    return len(session.original(key)[index])
+
+
+def pieces_of(session: Session, tileset: int) -> Place:
+    """The pieces of a tileset, also of an own one."""
+    own = tileset - FIRST_TILESET
+    table, index = (TILESET_PIECES, own) if own >= 0 else (f"mapGraphics{tileset}", 0)
+    return Place(table, index, start_of(session, table, index), PIECES)
+
+
+def second_half(session: Session, palette: int) -> int | None:
+    """Where the second half of the colours of maps begins, with 8 for each row.
+
+    An original one uses the colours of the next number, which the last does not have.
+    """
+    table = "mapPalettes"
+    if palette >= FIRST_PALETTE:
+        return start_of(session, table, palette) + PALETTE_SIZE
+    return start_of(session, table, palette + 1) if palette + 1 < FIRST_PALETTE else None
+
+
+def moving_of(session: Session, tileset: int) -> Place:
+    """The pieces of a tileset that move: four groups of four, with four pictures of each."""
+    own = tileset - FIRST_TILESET
+    if own >= 0:
+        return Place(TILESET_MOVING, own, start_of(session, TILESET_MOVING, own), MOVING)
+    first = session.entries("mapAnimationSets")[tileset][0] * _GROUP
+    table = "mapAnimationGraphics"
+    return Place(table, 0, start_of(session, table) + first, MOVING)
 
 
 @dataclass(frozen=True)
@@ -59,10 +168,17 @@ def _spans(session: Session) -> list[_Span]:
         starts = _starts(session, table)
         for index, start in enumerate(starts):
             result.append(_Span(start, start + len(entries[index]), table.key, index))
-    for index in range(OWN_COUNT):
-        start = OWN_START + index * OWN_PICTURE
-        result.append(_Span(start, start + OWN_PICTURE, OWN_TABLE, index))
+    for own in _OWN:
+        for index in range(own.first, own.first + own.count):
+            start = own.place(index)
+            result.append(_Span(start, start + own.size, own.table, index))
     return sorted(result, key=lambda span: span.start)
+
+
+def _original_blocks(session: Session, key: str, entries: Entries) -> tuple[bytes, ...]:
+    """Without the entries that have another place."""
+    more = session.table(key).more
+    return entries.blocks[: len(entries.blocks) - more.count] if more else entries.blocks
 
 
 def _starts(session: Session, table: Table) -> list[int]:
@@ -84,7 +200,8 @@ class Store:
     @property
     def state(self) -> tuple:
         """Differs once any graphics or colours have changed."""
-        return tuple(map(self.session.entries, (*TABLES, OWN_TABLE)))
+        own = (one.table for one in _OWN if one.table not in TABLES)
+        return tuple(map(self.session.entries, (*TABLES, *own)))
 
     @property
     def image(self) -> bytes:
@@ -97,12 +214,14 @@ class Store:
             a is not b for a, b in zip(state, self._made_from, strict=True)
         ):
             image = bytearray(self.session.rom.data).ljust(_OWN_END, b"\0")
-            for index, data in enumerate(state[-1]):
-                start = OWN_START + index * OWN_PICTURE
-                image[start : start + len(data)] = data
+            for own in _OWN:
+                entries = self.session.entries(own.table)
+                for index in range(own.first, own.first + own.count):
+                    data, start = entries[index], own.place(index)
+                    image[start : start + len(data)] = data
             for key, entries in zip(TABLES, state, strict=False):
                 if entries is not self.session.original(key):
-                    data = entries.lead + b"".join(entries.blocks)
+                    data = entries.lead + b"".join(_original_blocks(self.session, key, entries))
                     start = self.session.table(key).offset
                     image[start : start + len(data)] = data
             self._image, self._made_from = bytes(image), state
@@ -163,7 +282,8 @@ class Store:
             if now is before or now == before:
                 continue
             at = session.table(key).offset + len(now.lead)
-            for new, old in zip(now.blocks, before.blocks, strict=True):
+            blocks = (_original_blocks(session, key, entries) for entries in (now, before))
+            for new, old in zip(*blocks, strict=True):
                 if new != old:
                     result.update(at + i for i, (a, b) in enumerate(zip(new, old, strict=True))
                                   if a != b)  # fmt: skip

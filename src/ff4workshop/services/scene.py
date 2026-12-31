@@ -8,6 +8,7 @@ from dataclasses import replace
 
 from ff4workshop.model.maps import FIELD, GameMap, Npc
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.own_graphics import stamp_keys
 from ff4workshop.services.pictures.store import MAP_TABLES
 from ff4workshop.services.sprites import SpriteImage, Sprites
 from ff4workshop.services.tiles import TileSet
@@ -68,6 +69,10 @@ class Scene:
         tables, entries = ("mapTilesets", "mapTileProperties"), self._maps.session.entries
         tiles = (entries(key)[self.map.graphics] for key in tables)
         return *tiles, *map(entries, MAP_TABLES), entries("playerPaletteNumbers")
+
+    @property
+    def stamp_keys(self) -> tuple[int, ...]:
+        return stamp_keys(self._maps.session, self.map.graphics)
 
     def is_current(self) -> bool:
         """False once the tileset, its graphics or the colours of the party have been edited."""

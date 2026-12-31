@@ -61,7 +61,7 @@ def describe(maps: Maps, item: MapObject) -> Details:
         return Details(title, tuple(rows), tuple(technical))
     rows.insert(0, ("Type", "Character"))
     rows += [
-        ("Looks like", maps.labels.of("mapSpriteGraphics", item.sprite)),
+        ("Looks like", maps.labels.sprite(item.sprite)),
         ("Facing", item.facing.label),
         ("At game start", "Shown" if item.visible_at_start else "Hidden"),
         ("Wanders", _yes(item.wanders)),
@@ -81,8 +81,8 @@ def describe_map(maps: Maps, game_map: GameMap) -> Details:
     rows = [
         ("In-game title", (game_map.title or "None") + hidden),
         ("Music", labels.song(game_map.song)),
-        ("Tileset", tileset_name(maps, game_map.graphics)),
-        ("Colours", labels.of("mapPalettes", game_map.palette)),
+        ("Tileset", maps.tileset_name(game_map.graphics)),
+        ("Colours", maps.colours_name(game_map.palette)),
         ("Layer 2", _layer2(game_map)),
         ("Warp spell", "Works" if game_map.can_warp else "Blocked"),
         ("Exit spell", "Works" if game_map.can_exit else "Blocked"),
@@ -109,11 +109,6 @@ def _describe_world(maps: Maps, game_map: GameMap) -> Details:
     )
     technical = (("World number", str(game_map.world)), ("Packed size", f"{size:,} bytes"))
     return Details(game_map.name, rows, technical)
-
-
-def tileset_name(maps: Maps, graphics: int) -> str:
-    layout = maps.session.schema.tables["mapProperties"].layout["assembly"]["graphics"]
-    return maps.labels.of(layout["stringTable"], graphics)
 
 
 def _layer2(game_map: GameMap) -> str:

@@ -20,6 +20,7 @@ from ff4workshop.model.data_refs import (
 from ff4workshop.model.maps import FIRST_WORLD_MAP
 from ff4workshop.services.animations.links import look_with
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.own_graphics import is_own_tileset
 from ff4workshop.services.use import Use
 
 _FIRST_CALL, _ASURA, _BAHAMUT = 0x31, 0x3E, 0x3F
@@ -78,6 +79,8 @@ class PictureLinks:
         data = self._session.entries("mapProperties")[number]
         graphics = self._maps.map_fields["graphics"].read(data)
         if ref.kind == TILE_PICTURE:
+            return graphics == ref.index
+        if is_own_tileset(graphics):
             return graphics == ref.index
         return graphics and self._session.entries("mapAnimationSets")[graphics][0] == ref.index
 

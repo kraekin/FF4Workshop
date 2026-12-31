@@ -28,6 +28,7 @@ _TOOLS = (
     (Tool.REPLACE, "replace", "H", "Give every pixel of the clicked colour the chosen one"),
     (Tool.PICK, "pick", "I", "Choose the colour you click. "
      "The right button does it with every tool"),
+    (Tool.ROW, "row", "C", ""),
 )  # fmt: skip
 SIZES = (1, 2, 3, 4, 6, 8)
 _ICON = QSize(18, 18)
@@ -62,6 +63,7 @@ class PictureActions(QWidget):
         self.back = self._make("Back", "Alt+Left", "back", "The last picture you had open")
         self.forward = self._make("Forward", "Alt+Right", "forward", "The next picture again")
         self.one = self._make("One at a time", "T", "one", checkable=True)
+        self.new_tile = self._make("New tile", "N", "new")
         self.grid = self._make(
             "Grid", "G", "grid", "Lines around pixels, pieces and tiles", checkable=True
         )
@@ -155,11 +157,13 @@ class TopBar(QWidget):
 
     def __init__(self, actions: PictureActions) -> None:
         super().__init__()
-        self.view = QComboBox(toolTip="How to lay out the pieces")
+        self.view = QComboBox(toolTip="As the game shows it, or the pieces it is made of")
         self.view.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.view.activated.connect(self.view_chosen)
         one = _button(actions.one)
         one.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.new_tile = _button(actions.new_tile)
+        self.new_tile.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         a = actions
         self.edit = _menu_button("Edit", [
             a.cut, a.copy, a.paste, a.paste_numbers, a.delete, None,
@@ -174,6 +178,7 @@ class TopBar(QWidget):
         row.addSpacing(S)
         row.addWidget(self.view)
         row.addWidget(one)
+        row.addWidget(self.new_tile)
         row.addStretch(1)
         self.picture_only = [self.view, one, self.edit, self.file, self.restore]
         for button in (self.edit, self.file, self.restore):

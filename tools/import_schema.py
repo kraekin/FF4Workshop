@@ -426,6 +426,8 @@ def main() -> None:
     source = json.loads(SOURCE.read_text(encoding="utf-8"))
     # A condition is 4 bytes: byte 2 picks a status group, and byte 3 is a one-byte mask.
     source["assembly"]["monsterCondition"]["assembly"]["assembly"]["status"]["mask"] = "0xFF"
+    # The game reads the whole byte. The upper two bits are off on every map, and stay unknown.
+    source["assembly"]["mapProperties"]["assembly"]["graphics"]["mask"] = "0x3F"
     tables = {
         key: table(value) | CORRECTIONS.get(key, {})
         for key, value in source["assembly"].items()

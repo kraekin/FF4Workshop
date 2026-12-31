@@ -23,6 +23,7 @@ class Tool(Enum):
     FILL = "Fill"
     REPLACE = "Replace a colour"
     PICK = "Pick"
+    ROW = "Colour row"
 
 
 BRUSHES = (Tool.PENCIL, Tool.ERASER, Tool.LINE, Tool.RECTANGLE, Tool.ELLIPSE)
@@ -35,6 +36,8 @@ class PixelTools(SelectionTools):
     """The row and number of a colour that was chosen in the picture."""
     row_used = Signal(int)
     """The row of colours that a stroke began in."""
+    row_wanted = Signal(int, int)
+    """The piece at a pixel should get the row of the chosen colour."""
     open_wanted = Signal(int, int)
     """A click on a picture that is only for looking."""
     blocked = Signal(str)
@@ -44,7 +47,10 @@ class PixelTools(SelectionTools):
         super().__init__(canvas)
         self.tool = Tool.PENCIL
         self._before_pick = Tool.PENCIL
-        self.colour, self.size = 1, 1
+        self.colour, self.row, self.size = 1, 0, 1
+        """The chosen colour, as its number in a row and the row."""
+        self.takes_row = False
+        """Whether empty pieces get the row of the chosen colour when they are drawn on."""
         self.filled = self.sideways = self.down = False
         """Filled shapes, and drawing mirrored to the other side."""
         self._regions: Callable[[Place], Box | None] = lambda _: None
@@ -106,10 +112,14 @@ class PixelTools(SelectionTools):
         if self.tool is Tool.SELECT:
             self._press_select(at)
             return
+        if self.tool is Tool.ROW:
+            self.row_wanted.emit(*at)
+            return
         found = self._drawing
         if why := self._why_not(at):
             self.blocked.emit(why)
             return
+        self._take_row(at)
         self._base = found.keep()
         self._start = self._last = at
         self._path = set()
@@ -123,6 +133,21 @@ class PixelTools(SelectionTools):
             self._paint(self._same_colour(at))
         else:
             self._stroke(at)
+
+    def row_for(self, at: Place) -> int | None:
+        """The row of colours that a stroke has at a pixel."""
+        found = self._drawing
+        index = found.cell_at(*at)
+        if index is None:
+            return None
+        free = self.takes_row and self.tool not in (Tool.ERASER, Tool.REPLACE)
+        return self.row if free and found.is_empty(index) else found.row_at(*at)
+
+    def _take_row(self, at: Place) -> None:
+        """All empty pieces get the row that a stroke begins in, so that it can go on there."""
+        found, row = self._drawing, self.row_for(at)
+        if self.takes_row and self._number and row is not None:
+            found.give_row([i for i in range(len(found.picture.cells)) if found.is_empty(i)], row)
 
     def _why_not(self, at: Place) -> str:
         """Empty if the piece at a pixel can have the colour."""
@@ -263,7 +288,7 @@ class PixelTools(SelectionTools):
         pixels, found = frozenset(self._covered([at])), self._drawing
         size, colours = found.picture.row_size, {}
         for place in pixels:
-            row = found.row_at(*place)
+            row = self.row_for(place)
             if row is None or self._why_not(place):
                 colours[place] = None
             elif self.tool is Tool.ERASER or not self.colour:

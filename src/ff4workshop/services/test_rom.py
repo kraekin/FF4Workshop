@@ -127,7 +127,8 @@ def build_test_rom(session: Session, start: TestStart) -> bytes:
         _put(rom, hook, _event_code(event))
         _put(rom, _MAIN_LOOP[0], b"\x22" + hook.to_bytes(3, "little"))
     _put(rom, _STATE, bytes(state))
-    rom[SIZE_BYTE] = SIZE_2MB
+    if len(rom) == EXPANDED_SIZE:
+        rom[SIZE_BYTE] = SIZE_2MB
     rom[CHECKSUM : CHECKSUM + 4] = checksum_bytes(rom)
     return bytes(rom)
 

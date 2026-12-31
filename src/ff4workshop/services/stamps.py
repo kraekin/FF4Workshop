@@ -28,8 +28,9 @@ class StampLibrary:
         except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
             raise DataError(f"The stamps in {self._path} cannot be read: {error}") from error
 
-    def for_tileset(self, graphics: int) -> list[Stamp]:
-        return [stamp for stamp in self.all() if stamp.graphics == graphics]
+    def for_tileset(self, *keys: int) -> list[Stamp]:
+        """The stamps kept under any of these. See stamp_keys in own_graphics.py."""
+        return [stamp for stamp in self.all() if stamp.graphics in keys]
 
     def add(self, name: str, graphics: int, pattern: Pattern) -> Stamp:
         stamps = self.all()

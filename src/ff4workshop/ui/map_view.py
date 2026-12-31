@@ -52,6 +52,7 @@ class MapView(MapMouse, MapSelection, QWidget):
     picture_wanted = Signal(object, str, str)
     """A page of graphics, a way to lay it out, and a tile or piece."""
     """An item, spell, shop or character to show in its window."""
+    build_wanted = Signal()
     layer_needed = Signal(int)
     """A hidden layer is about to be painted on."""
 
@@ -126,6 +127,7 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.painter.failed.connect(self._failed)
         self.canvas.hovered.connect(self._hovered)
         self.top.palette_view.picked.connect(self._palette_picked)
+        self.top.more_tiles.clicked.connect(lambda: self.build_wanted.emit())
         self.top.stamps.picked.connect(self.painter.set_pattern)
         self.top.stamps.save_wanted.connect(self.save_stamp)
         self.top.stamps.failed.connect(self._failed)
@@ -203,6 +205,7 @@ class MapView(MapMouse, MapSelection, QWidget):
             places = PLACES[game_map.world]
             self.canvas.set_places([(p.x, p.y, p.width, p.height) for p in places])
         self.top.palette_view.set_scene(self.scene)
+        self.top.more_tiles.setVisible(game_map.world is None)
         self.top.stamps.set_scene(self.scene)
         self._list_objects()
         self.painter.load(self.editor, self.scene)

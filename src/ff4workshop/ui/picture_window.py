@@ -4,11 +4,10 @@ from collections.abc import Callable
 from functools import partial
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QImage, QMouseEvent
+from PySide6.QtGui import QAction, QDragEnterEvent, QDropEvent, QMouseEvent
 from PySide6.QtWidgets import QWidget
 
 from ff4workshop.model.data_refs import (
-    BACKDROP,
     DataRef,
 )
 from ff4workshop.services.pictures.book import PictureBook
@@ -19,9 +18,10 @@ from ff4workshop.services.use import Use
 from ff4workshop.ui.picture_colouring import Colouring
 from ff4workshop.ui.picture_exchange import PictureExchange, dropped_file
 from ff4workshop.ui.picture_frame import PictureFrame
+from ff4workshop.ui.picture_own import OwnPictures
 from ff4workshop.ui.picture_parts import PictureParts
+from ff4workshop.ui.picture_tiles import TileWork
 from ff4workshop.ui.pixel_canvas import Look
-from ff4workshop.ui.pixel_paint import drawing_image, picture_colours
 from ff4workshop.ui.visits import Visits
 
 _LIST_WAIT = 400
@@ -50,6 +50,8 @@ class PictureWindow(PictureFrame):
         self.parts = PictureParts(self)
         self.colouring = Colouring(self)
         self.exchange = PictureExchange(self)
+        self.own = OwnPictures(self)
+        self.tile_work = TileWork(self)
         self._later = QTimer(self, singleShot=True, interval=_LIST_WAIT)
         self._connect()
         self._use_settings()
@@ -102,25 +104,6 @@ class PictureWindow(PictureFrame):
         action.setShortcuts(list(keys))
         action.triggered.connect(lambda: work() if self.page else None)
         self.addAction(action)
-
-    def _use_settings(self) -> None:
-        """Go on as the window was last time."""
-        backs = [page for page in self.book.pages.values() if page.ref.kind == BACKDROP]
-        images = [partial(self._backdrop, page.ref) for page in backs]
-        self.preview.set_backs([page.name for page in backs], images)
-        self.preview.use(self.state.value("size", 1, int), self.state.value("behind", 1, int))
-        self.acts.grid.setChecked(self.state.value("grid", True, bool))
-        self._set_grid(self.acts.grid.isChecked())
-
-    def _keep_settings(self) -> None:
-        self.state.set_value("size", self.preview.size_.currentIndex())
-        self.state.set_value("behind", self.preview.back.currentIndex())
-        self.state.set_value("grid", self.canvas.show_grid)
-
-    def _backdrop(self, ref: DataRef) -> QImage:
-        page = self.book.pages[ref]
-        values = self.book.colour_values(page.colours[0])
-        return drawing_image(self.book.drawing(page, 0), picture_colours(values))
 
     # What is shown
 
@@ -177,6 +160,7 @@ class PictureWindow(PictureFrame):
     def _chosen(self) -> None:
         ref, new = self.pictures.ref, self.pictures.ref != self._shown
         self._shown = ref
+        self.own.load()
         self.split.widget(1).setEnabled(ref is not None)
         self.split.widget(2).setVisible(ref is not None)
         if ref is None:
@@ -210,6 +194,7 @@ class PictureWindow(PictureFrame):
         self.parts.forget()
         for action in (self.acts.one, self.acts.restore, self.acts.restore_part):
             action.setEnabled(False)
+        self.tile_work.load()
         self.part_bar.hide()
         self.place.setText("")
         self.sharing.setText("")
@@ -253,6 +238,7 @@ class PictureWindow(PictureFrame):
         self.sharing.setText(
             self.parts.hint() or self.book.sharing(page.ref, drawing.picture if part else None)
         )
+        self.tile_work.load()
         self.colouring.show_use()
         self.show_changed()
 
@@ -271,11 +257,6 @@ class PictureWindow(PictureFrame):
     def say(self, text: str) -> None:
         """Something to know, until the next change."""
         self.sharing.setText(text)
-
-    def _set_grid(self, on: bool) -> None:
-        self.canvas.show_grid = on
-        self.canvas.viewport().update()
-        self._keep_settings()
 
     # Poses and tiles
 
@@ -339,8 +320,10 @@ class PictureWindow(PictureFrame):
     def _drawn(self, name: str, merge: object) -> None:
         if merge is None:
             self.book.session.end_merge()
-        self.book.save(self.page, self.canvas.drawing, name, merge)
+        self.tile_work.save(name, merge)
         self._show_picture(same=True)
+        self.canvas.keep_click()
+        self.tile_work.explain_jump()
         self.after_edit()
 
     def after_edit(self) -> None:

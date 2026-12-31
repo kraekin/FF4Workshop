@@ -31,10 +31,11 @@ from ff4workshop.services.extras import (
     set_weather,
     weather_of,
 )
-from ff4workshop.services.map_choices import MOTIONS, choices, motion_choice
+from ff4workshop.services.map_choices import MOTIONS, motion_choice, options
 from ff4workshop.services.map_editing import LAYER_NAMES, MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.new_rooms import why_no_room
+from ff4workshop.services.own_graphics import COLOURS, SOURCES, TILESET
 from ff4workshop.services.painting import LAYER1, LAYER2
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.records import HALF
@@ -42,9 +43,10 @@ from ff4workshop.services.sound.player import Piece
 from ff4workshop.services.sound.tune import song_piece
 from ff4workshop.services.weather import WEATHER
 from ff4workshop.ui.event_questions import ask_expand_for_steps
-from ff4workshop.ui.fields import SearchCombo, narrow_combo, show_number
+from ff4workshop.ui.fields import SearchCombo, fill_combo, narrow_combo, show_number
 from ff4workshop.ui.kit import L, M, mark, set_margins
 from ff4workshop.ui.listening import ListenButton, beside
+from ff4workshop.ui.own_button import OwnButton
 from ff4workshop.ui.side_panels import Technical
 
 Apply = Callable[[Callable[[], None]], None]
@@ -175,9 +177,11 @@ class MapForm(QScrollArea):
             lambda: self.data_wanted.emit(DataRef(SONG, self.combos["song"].currentIndex()))
         )
         self.combos: dict[str, QComboBox] = {}
+        self.own = {what: OwnButton(what, self._apply) for what in (TILESET, COLOURS)}
+        self._own_from: tuple = ()
         for key, name in _COMBOS:
             self.combos[key] = combo = narrow_combo()
-            combo.activated.connect(lambda index, key=key: self._set(key, index))
+            combo.activated.connect(lambda _, key=key: self._set(key))
             if key == "song":
                 combo.listen = ListenButton(self._music)
                 form.addRow(name, beside(combo, combo.listen))
@@ -186,6 +190,8 @@ class MapForm(QScrollArea):
             form.addRow(name, combo)
             if key == "title":
                 form.addRow("", self.edit_title)
+            if key in self.own:
+                form.addRow("", self.own[key])
             if key == "palette":
                 form.addRow("", self.edit_graphics)
         self.motion = narrow_combo()
@@ -259,17 +265,24 @@ class MapForm(QScrollArea):
         """Fill the lists again, after titles or monsters got other names."""
         self._groups = {high: self._battles.group_names(high) for high in (False, True)}
         for key, combo in self.combos.items():
-            combo.clear()
-            combo.addItems(choices(self._maps, key))
+            fill_combo(combo, options(self._maps, key))
+        self._own_from = self._own_now()
+
+    def _own_now(self) -> tuple:
+        return tuple(map(self._maps.session.entries, SOURCES))
 
     def load(self, game_map: GameMap) -> None:
         self._map = game_map
         number, editor = game_map.number, self._editor
         self.name.setText(game_map.name)
+        if any(a is not b for a, b in zip(self._own_now(), self._own_from, strict=True)):
+            self.refresh_names()
         for key, combo in self.combos.items():
             value = editor.property(number, key)
             # A few empty maps have a title number past the end of the list.
-            combo.setCurrentIndex(value if value < combo.count() else -1)
+            combo.setCurrentIndex(combo.findData(value))
+            if key in self.own:
+                self.own[key].load(self._maps, value, number, number)
         listed = self.combos["title"].currentIndex() >= 0
         self.edit_title.setEnabled(listed)
         self.edit_title.setToolTip(
@@ -323,10 +336,11 @@ class MapForm(QScrollArea):
 
     # Changing
 
-    def _set(self, key: str, value: int) -> None:
+    def _set(self, key: str, value: int | None = None) -> None:
         number = self._map.number
+        value = self.combos[key].currentData() if value is None else value
         if value != self._editor.property(number, key):
-            self._apply(lambda: self._editor.set_property(number, key, value))
+            self._apply(lambda: self._editor.choose(number, key, value))
 
     def _edit_title(self) -> None:
         self.text_wanted.emit(TextRef("mapTitle", self.combos["title"].currentIndex()))

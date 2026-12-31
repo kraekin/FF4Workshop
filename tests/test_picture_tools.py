@@ -23,10 +23,10 @@ from ff4workshop.model.pictures import FLIP_X, Cell, Form, Picture
 from ff4workshop.services.pictures import colour_tools, patches, shapes
 from ff4workshop.services.pictures.drawing import Drawing
 from ff4workshop.services.pictures.pages import PIECES
-from ff4workshop.services.pictures.parts import WALKERS, parts_of, picture_of
+from ff4workshop.services.pictures.parts import parts_of, picture_of
 from ff4workshop.services.pictures.previews import preview_of
 from ff4workshop.services.pictures.tile_pieces import TilePieces
-from ff4workshop.services.sprites import Sprites
+from ff4workshop.services.sprites import WALKERS, Sprites
 from ff4workshop.services.tiles import TILE_COUNT, TileSet
 from ff4workshop.services.world_tiles import WorldTileSet
 

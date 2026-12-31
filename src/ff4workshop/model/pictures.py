@@ -112,3 +112,10 @@ class View:
     picture: Picture
     preview: bool = False
     """Only for looking, because the game shows the same pieces at many places."""
+    rows: tuple[int, ...] = ()
+    """The number of each row of pieces, if empty rows between them are left out."""
+
+    def piece_at(self, cell: int) -> int:
+        """The number of the piece in a cell, in a view of all pieces."""
+        row, column = divmod(cell, self.picture.columns)
+        return (self.rows[row] if self.rows else row) * self.picture.columns + column

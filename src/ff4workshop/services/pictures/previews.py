@@ -16,20 +16,19 @@ from ff4workshop.project.session import Session
 from ff4workshop.services.pictures.pages import PIECES, Page
 from ff4workshop.services.pictures.parts import (
     CASTING,
-    WALKERS,
     Part,
     parts_of,
     picture_of,
 )
+from ff4workshop.services.sprites import walk_kind
 
 _WALK_TIME, _POSE_TIME, _TILE_TIME = 16, 8, 8
 """Frames of the console for each picture."""
 _MIRROR = 0x40
 _ACROSS = 3
 """Tiles are shown three times next to each other and below each other."""
-_ONE_WAY = ((16,), (16, 17), (16, 17, 18, 19), (16, 20))
+_ONE_WAY = {1: (16, 20), 2: (16, 17), 3: (16, 17, 18, 19)}
 """The entries of npcFrames for characters that have only one direction."""
-_FOUR_STEPS, _TWO_STEPS = 0x30, 0x46
 _BATTLE = (MONSTER_PICTURE, SUMMON_PICTURE, BATTLER)
 _FIGHTS = (
     ("Running", ("Standing", "Running")),
@@ -111,13 +110,13 @@ def _repeated(picture: Picture) -> Picture:
 
 
 def _walks(session: Session, sprite: int, picture: Picture) -> list[Motion]:
-    if sprite < WALKERS:
+    kind = walk_kind(session, sprite)
+    if kind == 0:
         found = [
             (f"Walking {facing.label.lower()}", (facing.value * 2, facing.value * 2 + 1))
             for facing in (Facing.DOWN, Facing.UP, Facing.LEFT, Facing.RIGHT)
         ]
     else:
-        kind = 2 if sprite < _FOUR_STEPS else 1 if sprite < _TWO_STEPS else 3
         found = [("Moving", _ONE_WAY[kind])]
     motions = []
     for name, entries in found:

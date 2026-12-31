@@ -6,6 +6,14 @@ from functools import cache
 from importlib import resources
 from typing import Any
 
+from ff4workshop.rom.graphics import (
+    FIRST_SPRITE,
+    NUMBERS,
+    OWN_PALETTES,
+    OWN_SPRITES,
+    OWN_TILESETS,
+)
+
 
 @dataclass(frozen=True)
 class Pointers:
@@ -28,6 +36,8 @@ class More:
     """What such an entry holds as long as nothing uses it."""
     filler: bytes | None = None
     """What to write for it, if not the same."""
+    apart: bool = False
+    """True if they are stored somewhere else, in the 3 MB ROM. See services/own_graphics.py."""
 
 
 @dataclass(frozen=True)
@@ -156,12 +166,29 @@ _ADDED = (
           layout={"type": "data"}),
     Table("cutsceneNames", "Your names of cutscenes", "array", None, 0, 255, blank=b"",
           layout=_NAME),
+    Table("tilesetKinds", "Own Tilesets", "array", None, 0, OWN_TILESETS, blank=b"",
+          layout={"type": "data"}),
+    Table("tilesetPieces", "Graphics Of Own Tilesets", "array", None, 0, OWN_TILESETS, blank=b"",
+          layout={"type": "data"}),
+    Table("tilesetMoving", "Animated Tiles Of Own Tilesets", "array", None, 0, OWN_TILESETS,
+          blank=b"", layout={"type": "data"}),
+    Table("tilesetNames", "Your names of tilesets", "array", None, 0, OWN_TILESETS, blank=b"",
+          layout=_NAME),
+    Table("paletteKinds", "Own Colours Of Maps", "array", None, 0, OWN_PALETTES, blank=b"",
+          layout={"type": "data"}),
+    Table("paletteNames", "Your names of colours", "array", None, 0, OWN_PALETTES, blank=b"",
+          layout=_NAME),
+    Table("spriteKinds", "Own Sprites Of Characters", "array", None, 0, OWN_SPRITES, blank=b"",
+          layout={"type": "data"}),
+    Table("spriteNames", "Your names of sprites", "array", None, 0, OWN_SPRITES, blank=b"",
+          layout=_NAME),
 )  # fmt: skip
 """Events 256 and up, animation scripts 79 and up and their pictures 361 and up, which need the
 2 MB ROM, numbers that are in the program's code (see services/data/item_rules.py), notes that
 stay in the project, instruments 23 and up with their settings, and music that is in the code (see
-services/sound/), pictures that belong to one monster (see services/data/looks.py), and cutscenes
-(see services/cutscenes/)."""
+services/sound/), pictures that belong to one monster (see services/data/looks.py), cutscenes
+(see services/cutscenes/), and tilesets, colours and sprites of maps (see
+services/own_graphics.py)."""
 
 NEW_MONSTERS = 31
 """The game has 224 monsters, and 255 stands for none."""
@@ -176,6 +203,11 @@ _MORE = {
     "monsterScript": More(255),
     "monsterAction": More(255),
     "monsterActionMoon": More(255),
+    # Up to the last number for a tileset. Those before the first own one stay empty.
+    "mapTilesets": More(NUMBERS - 16, apart=True),
+    "mapTileProperties": More(NUMBERS - 16, apart=True),
+    "mapPalettes": More(OWN_PALETTES, apart=True),
+    "mapSpriteGraphics": More(FIRST_SPRITE - 107 + OWN_SPRITES, apart=True),
 }
 """New monsters have their own part of the lists that are nearly full."""
 

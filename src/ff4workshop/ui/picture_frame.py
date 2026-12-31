@@ -1,8 +1,10 @@
 """How the graphics window is put together. What its parts do is in picture_window.py."""
 
 from collections.abc import Callable
+from functools import partial
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
@@ -17,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ff4workshop.errors import WorkshopError
+from ff4workshop.model.data_refs import BACKDROP, DataRef
 from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.ui.colour_panel import ColourPanel
 from ff4workshop.ui.fields import ElidedLabel
@@ -26,6 +29,7 @@ from ff4workshop.ui.picture_bar import PictureActions, ToolBar, ToolColumn, TopB
 from ff4workshop.ui.picture_list import PictureList
 from ff4workshop.ui.picture_preview import PicturePreview
 from ff4workshop.ui.pixel_canvas import PixelCanvas
+from ff4workshop.ui.pixel_paint import drawing_image, picture_colours
 from ff4workshop.ui.pixel_tools import PixelTools
 from ff4workshop.ui.thumbnails import SIZE, Thumbnails
 
@@ -60,14 +64,17 @@ class PictureFrame(QDialog):
         self.sharing = mark(ElidedLabel(), role="hint")
         self.go = QPushButton("Show it", autoDefault=False)
         self.split = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
-        self.pictures.setMinimumWidth(190)
-        for widget in (self.pictures, self._middle(), self._right()):
+        left = QWidget()
+        left.setMinimumWidth(190)
+        self.left = set_margins(QVBoxLayout(left), 0, M)
+        self.left.addWidget(self.pictures, 1)
+        for widget in (left, self._middle(), self._right()):
             self.split.addWidget(widget)
         self.split.setStretchFactor(1, 1)
         self.split.setSizes([230, 720, 310])
         layout = set_margins(QVBoxLayout(self), XL, L)
         layout.addWidget(self.split, 1)
-        self.setMinimumSize(1120, 640)
+        self.setMinimumSize(1230, 640)
         self.resize(1300, 860)
 
     def _middle(self) -> QWidget:
@@ -90,7 +97,7 @@ class PictureFrame(QDialog):
         column.addWidget(self.pages, 1)
         column.addWidget(self.part_bar)
         column.addLayout(status)
-        middle.setMinimumWidth(560)
+        middle.setMinimumWidth(670)
         return middle
 
     def _right(self) -> QWidget:
@@ -104,6 +111,30 @@ class PictureFrame(QDialog):
         right.setWidget(inside)
         right.setMinimumWidth(300)
         return right
+
+    def _use_settings(self) -> None:
+        """Go on as the window was last time."""
+        backs = [page for page in self.book.pages.values() if page.ref.kind == BACKDROP]
+        images = [partial(self._backdrop, page.ref) for page in backs]
+        self.preview.set_backs([page.name for page in backs], images)
+        self.preview.use(self.state.value("size", 1, int), self.state.value("behind", 1, int))
+        self.acts.grid.setChecked(self.state.value("grid", True, bool))
+        self._set_grid(self.acts.grid.isChecked())
+
+    def _keep_settings(self) -> None:
+        self.state.set_value("size", self.preview.size_.currentIndex())
+        self.state.set_value("behind", self.preview.back.currentIndex())
+        self.state.set_value("grid", self.canvas.show_grid)
+
+    def _backdrop(self, ref: DataRef) -> QImage:
+        page = self.book.pages[ref]
+        values = self.book.colour_values(page.colours[0])
+        return drawing_image(self.book.drawing(page, 0), picture_colours(values))
+
+    def _set_grid(self, on: bool) -> None:
+        self.canvas.show_grid = on
+        self.canvas.viewport().update()
+        self._keep_settings()
 
     def resizeEvent(self, event) -> None:  # noqa: N802
         super().resizeEvent(event)

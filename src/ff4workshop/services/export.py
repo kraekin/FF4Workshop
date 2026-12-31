@@ -18,6 +18,7 @@ from ff4workshop.rom.address import to_cpu
 from ff4workshop.rom.checksum import (
     CHECKSUM,
     SIZE_2MB,
+    SIZE_3MB,
     SIZE_BYTE,
     checksum_bytes,
     has_valid_checksum,
@@ -25,6 +26,7 @@ from ff4workshop.rom.checksum import (
 from ff4workshop.rom.space import (
     EXPANDED_SIZE,
     IN_CODE,
+    LARGE_SIZE,
     MOVED,
     MOVED_TABLES,
     OWN_PICTURE,
@@ -46,6 +48,8 @@ from ff4workshop.services.data.item_rules import rule_changes
 from ff4workshop.services.data.joining import member_changes
 from ff4workshop.services.data.summons import summon_changes
 from ff4workshop.services.extras import extra_bytes, extra_data
+from ff4workshop.services.own_data import graphics_data, room_taken
+from ff4workshop.services.own_graphics import has_own_graphics
 from ff4workshop.services.sound.placing import sound_changes
 from ff4workshop.services.ways_out import remembered_table
 
@@ -109,6 +113,8 @@ def space_report(session: Session, expanded: bool | None = None) -> list[PoolUse
         if expanded
         else _only_expanded(session)
     )
+    if expanded and has_own_graphics(session):
+        more += [PoolUse(*taken) for taken in room_taken(session)]
     return [*report, *more]
 
 
@@ -133,9 +139,10 @@ def _only_expanded(session: Session) -> list[PoolUse]:
             result.append(PoolUse(name, size, 0))
     if size := extra_bytes(session):
         result.append(PoolUse("New steps, weather and changes of the screen", size, 0))
+    result += [PoolUse(name, taken, 0) for name, taken, _ in room_taken(session) if taken]
     more = 0
     for key, table in session.schema.tables.items():
-        if table.more:
+        if table.more and not table.more.apart:
             entries = session.entries(key)
             new = map(entries.__getitem__, range(len(entries) - table.more.count, len(entries)))
             more += sum(len(data) for data in new if data != table.more.blank)
@@ -175,7 +182,7 @@ def _stored(session: Session, table: Table, expanded: bool | None = None) -> Ent
     if more is None:
         return entries
     first = len(entries) - more.count
-    if not (session.expanded if expanded is None else expanded):
+    if more.apart or not (session.expanded if expanded is None else expanded):
         return part_of(entries, 0, first)
     if more.filler is not None:
         for index in range(first, len(entries)):
@@ -185,7 +192,7 @@ def _stored(session: Session, table: Table, expanded: bool | None = None) -> Ent
 
 
 def _with_more(session: Session, table: Table) -> Table:
-    if table.more is None or not session.expanded:
+    if table.more is None or table.more.apart or not session.expanded:
         return table
     most = None if table.most is None else table.most + table.more.count
     return replace(table, count=table.count + table.more.count, most=most, more=None)
@@ -203,6 +210,8 @@ def build_rom(session: Session) -> bytes:
     writer = _Writer(session.rom.data)
     if session.expanded:
         _expand(session, writer)
+        if has_own_graphics(session):
+            _grow_more(session, writer)
     placed: list[tuple[Table, Entries]] = []
     changed = session.changed_tables()
     available = pools(session.expanded)
@@ -243,7 +252,8 @@ def build_rom(session: Session) -> bytes:
 def _expand(session: Session, writer: _Writer) -> None:
     """Double the ROM, make the game read the tables' new places, and blank the old ones."""
     writer.data += bytes([_FILLER]) * (EXPANDED_SIZE - len(writer.data))
-    writer.write(SIZE_BYTE, bytes([SIZE_2MB]), "ROM size")
+    size = SIZE_3MB if has_own_graphics(session) else SIZE_2MB
+    writer.write(SIZE_BYTE, bytes([size]), "ROM size")
     _patch(writer, "expansion", "Expansion code")
     ways_back = remembered_table(session) + bytes([_FILLER])
     if len(ways_back) > len(WAYS_BACK):
@@ -264,6 +274,19 @@ def _expand(session: Session, writer: _Writer) -> None:
         _patch(writer, "extras", "The code for new steps")
         for offset, data, name in extra_data(session):
             writer.write(offset, data, name)
+
+
+def _grow_more(session: Session, writer: _Writer) -> None:
+    """Add a third megabyte with the project's own graphics, and the code that reads it."""
+    writer.data += bytes([_FILLER]) * (LARGE_SIZE - len(writer.data))
+    _patch(writer, "graphics", "The code for new graphics")
+    for offset, data, name in graphics_data(session):
+        writer.write(offset, data, name)
+
+
+def rom_size(session: Session) -> int:
+    """How many megabytes the ROM will have."""
+    return 1 if not session.expanded else 3 if has_own_graphics(session) else 2
 
 
 def _patch(writer: _Writer, name: str, title: str) -> None:

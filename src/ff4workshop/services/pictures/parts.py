@@ -3,6 +3,7 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import count
 
 from ff4workshop.model.data_refs import (
     ATTACK_PICTURE,
@@ -21,9 +22,11 @@ from ff4workshop.services.pictures.shapes import Box
 
 _STEPS = 4
 """The pictures of a moving tile."""
-WALKS = ("Down", "Up", "Left", "Left, a step")
-WALKERS = 0x2E
-"""Characters from here on have only one direction."""
+WALKS = (
+    "Down", "Up", "Left", "Left, a step", "Looks down", "Raises a hand", "Hand up high",
+    "Lies on the ground",
+)  # fmt: skip
+"""Many have only the first four. Events show the others."""
 _TWO_COLUMN = (
     "Standing", "Ready", "Running", "On the knees", "Right arm up", "Left arm down",
     "Left arm up", "Hit", "Cheering",
@@ -94,9 +97,9 @@ def _count(word: str, first: int = 0) -> Iterable[str]:
         number += 1
 
 
-def _walks(sprite: int) -> Iterable[str]:
-    yield from WALKS if sprite < WALKERS else ()
-    yield from _count("Pose", 5 if sprite < WALKERS else 1)
+def _walks(directions: bool) -> Iterable[str]:
+    yield from WALKS if directions else ()
+    yield from _count("Pose", len(WALKS) + 1 if directions else 1)
 
 
 def parts_of(page: Page, view: int) -> Parts | None:
@@ -106,11 +109,14 @@ def parts_of(page: Page, view: int) -> Parts | None:
     shown, kind = page.views[view], page.ref.kind
     picture = shown.picture
     if shown.name == PIECES:
-        return Parts("Pieces", _grid(picture, 1, _count("Piece")))
+        return Parts(
+            "Pieces",
+            _grid(picture, 1, (f"Piece {shown.piece_at(i)}" for i in count())),
+        )
     if kind in (TILE_PICTURE, WORLD_PICTURE):
         return Parts("Tiles", _grid(picture, 2, _count("Tile")))
     if kind == SPRITE_PICTURE and len(picture.cells) > 4:
-        return Parts("Poses", _grid(picture, 2, _walks(page.ref.index)))
+        return Parts("Poses", _grid(picture, 2, _walks(page.walks)))
     if kind in (VEHICLE_PICTURE, WEAPON_PICTURE, ATTACK_PICTURE):
         return Parts("Blocks", _grid(picture, 2, _count("Block", 1)))
     if kind == BATTLER:

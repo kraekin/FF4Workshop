@@ -136,7 +136,7 @@ class Colouring(QObject):
         self._book.session.end_merge()
         if number != self.number:
             self.number, self._last_number = number, self.number
-        self._tools.colour = number % self._row_size
+        self._tools.row, self._tools.colour = divmod(number, self._row_size)
         self._show_sharing()
         self.show_use()
 
@@ -148,6 +148,7 @@ class Colouring(QObject):
         """A piece keeps to its row of colours, so show the colour that is really drawn with."""
         size, before = self._row_size, self.number // self._row_size
         if row != before:
+            self._window.tile_work.jumped = True
             last_row, last = divmod(self._last_number, size)
             self.pick(row * size + self._tools.colour)
             # The last colour is still another one than this.

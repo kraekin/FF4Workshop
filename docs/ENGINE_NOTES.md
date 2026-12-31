@@ -91,6 +91,9 @@ Source: ROM, and the game's code run in the simulator (`tests/test_expansion.py`
   bytes, so layouts can be in any order and 255 and 127 are safe.
 - A trigger tile without a record makes the search run on past the table. No such tile
   can be walked to from any door on the original maps, so this should never show. (Path search)
+- **3 MB:** the size byte is `$0C`, as for 4 MB, because it knows only powers of two. The checksum
+  counts the third megabyte twice. Banks `$40`-`$5F` do not show the hardware registers, so code whose
+  data bank is there cannot write to `$21xx` or `$43xx`.
 - An NPC script that is only `$FF` breaks the script routine at `$00:F03F` when run, in the
   original ROM too: it copies without end. 45 numbers are like that, and 32 of them are
   placed on maps. Never make one for a character that can be talked to.
@@ -141,7 +144,8 @@ Source: ROM, from rebuilding every stored table. The code confirms the points ma
 ## Palettes
 
 Each map palette set has 8 rows of 8 colours. The loader also copies the **following**
-set into colours 8-15 of each row. (Code)
+set into colours 8-15 of each row. (Code) Own sets of the project have a second half of their
+own, so that the order of the sets does not matter.
 
 Row 0 is replaced by the text window's palette, so map tiles can only use rows 1-7. The
 colour behind everything is black. (Code)
@@ -163,12 +167,30 @@ All from the code, checked by rendering all 361 used maps.
   colours, 13 front, 14 and 15 mirrored. Tile properties are two bytes for each tile.
 - The game always loads 384 graphics tiles (288 for the 4bpp sets 0 and 15), and reads
   past the end of shorter sets into the next one.
+- Tilesets fill their unused places with one tile, often in colours that its pieces do not have on
+  maps. Of the 3,197 pieces that maps show, all have the colours of the first tile that is there
+  at most 4 times. (Counted over all maps)
+- The game puts some tiles on a map by itself: 111 is an open door (`GetDoorTiles`), 119 an open chest
+  (`GetTreasureTiles`), and event command `$D5` looks for tile 96 and puts 100 to 103 there. An editor
+  must not see them as unused. (Code)
 - Tiles 288-303 are animated: 4 groups of 4 tiles, 4 frames, 8 screen refreshes each.
   `mapAnimationSets` picks the frames for each tileset.
 - Tileset 14's water is made by turning one pixel row of tiles 67-70 every 2 refreshes, in
   the order of `caveWaterRows`.
 - Tilesets 8, 10 and 11 (tower) and 9 (underground) pulse colours instead. Tileset 9 uses
   other colours with palette 15.
+- **What it takes to put tilesets together:** in 14 of the 16 tilesets, tiles show at most 7 rows of
+  colours with 7 colours each, so any one of them fits into an empty tileset without a difference that can
+  be seen. Tilesets 0 and 15 have pieces with up to 13 colours. (ROM, `test_tile_taking.py`)
+- **Own tilesets and colours** (`patches/graphics.asm`, only in the 3 MB ROM) have numbers from 32 on.
+  Map bytes 2 and 3 have room for that: the game uses all 8 bits of the tileset, and 64 is the most, as it
+  multiplies the number by 4 in 8 bits. `$0FDD` holds the tileset. It is read at `$00:840E` (properties),
+  `$8428` (tiles), `$8840` and `$8876` (cave water), and `$15:B088` (graphics), `$C420` and `$C456` (lights),
+  `$CB07` (moving pieces). Colours are read at `$15:C209` and `$C210`, and `$C4A0` asks for set 15.
+- A list says which original each own one acts like: that decides water, lights and 3 or 4 bits.
+  Proven by `tests/test_own_graphics_game.py`: a copy of each of the 16 fills the video memory as its original
+  does, also after a door and after a battle has loaded its own graphics.
+- Cave water rewrites pieces 67 to 74 from the graphics of set 14, not only the 4 that flow.
 - Map titles of `$79` and up are past the end of the title table.
 - Map numbers 27, 179, 180, 184, 187, 191, 221, 248-255, 297-299, 349-351 and 382 have no
   layout, so they are free to use.
@@ -186,6 +208,14 @@ All from the code.
   number. The dialogue lines this character can say follow the last clause.
 - Event command `$EE n` says the character's line n, and `$EF n` the map's line n.
 - On maps 256 and up, NPC, battle and show/hide numbers get 256 added.
+
+- **Own sprites** (`patches/graphics.asm`, only in the 3 MB ROM) have numbers 128 to 191, and 32 tiles each in
+  banks `$54` and `$55`. The game loads the picture at `$00:C0D3`, decides how it moves at `$BEEA` and its colours
+  at `$BF2A`. It still needs X there for the colours of the map. Lists at `$40:E080` and `$40:E0C0` give both for
+  own ones. Each character has room for 32 tiles in the video memory, also if its sprite has only 16.
+- Tiles 16 to 31 are poses that only events show: 16 looks down, 20 raises a hand, 24 a hand up high,
+  28 lies on the ground. Proven by `tests/test_own_sprites_game.py`, where copies of 18 sprites of all kinds
+  look the same on 14 pictures, and copies of 5 also when an event gives them.
 
 Found for M6. Facts marked "simulator" were seen with the game's own code running.
 

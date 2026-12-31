@@ -79,7 +79,7 @@ class StampList(QWidget):
     def reload(self) -> None:
         self.stamps.clear()
         try:
-            found = self._library.for_tileset(self._scene.map.graphics)
+            found = self._library.for_tileset(*self._scene.stamp_keys)
         except WorkshopError as error:
             self.failed.emit(str(error))
             found = []
@@ -95,7 +95,7 @@ class StampList(QWidget):
     def add(self, pattern: Pattern) -> None:
         name, ok = QInputDialog.getText(self, "Save stamp", "Name")
         if ok:
-            self._change(lambda: self._library.add(name, self._scene.map.graphics, pattern))
+            self._change(lambda: self._library.add(name, self._scene.stamp_keys[0], pattern))
 
     def _icon(self, pattern: Pattern) -> QIcon:
         image = pattern_image(self._scene, pattern)

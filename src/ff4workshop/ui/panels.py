@@ -3,7 +3,14 @@
 from pathlib import Path
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtWidgets import QScrollArea, QStackedWidget, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QPushButton,
+    QScrollArea,
+    QStackedWidget,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from ff4workshop.model.maps import MapObject
 from ff4workshop.services.checks import Problem
@@ -40,10 +47,16 @@ class TopPanel(QStackedWidget):
         layout.addWidget(self.palette_view)
         layout.addStretch(1)
         holder.setWidget(inner)
+        self.more_tiles = QPushButton("Add tiles from other tilesets...")
+        self.more_tiles.setToolTip("Build a tileset of your own with tiles of any other one")
+        page = QWidget()
+        column = set_margins(QVBoxLayout(page), 0, M)
+        column.addWidget(holder, 1)
+        column.addWidget(self.more_tiles)
         self.stamps = StampList()
         self.stamps.set_library(StampLibrary(Path(QSettings().fileName()).parent / "stamps.json"))
         self.tabs = QTabWidget()
-        self.tabs.addTab(holder, "Tiles")
+        self.tabs.addTab(page, "Tiles")
         self.tabs.addTab(self.stamps, "Stamps")
         self.objects = ObjectList()
         self.scripts = ScriptList()

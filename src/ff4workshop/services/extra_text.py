@@ -91,8 +91,7 @@ class ExtraText:
 
     def _look(self, data: bytes, number: int | None) -> str:
         return (
-            f"{self._who(data[2], number)} looks like "
-            f"{self._labels.of('mapSpriteGraphics', data[3])} from here on"
+            f"{self._who(data[2], number)} looks like {self._labels.sprite(data[3])} from here on"
         )
 
     def _mark(self, data: bytes, number: int | None) -> str:

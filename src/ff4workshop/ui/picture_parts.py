@@ -22,6 +22,7 @@ _WAIT = 30
 """Milliseconds. A stroke changes the picture more often than anyone can see."""
 _TILES = (TILE_PICTURE, WORLD_PICTURE)
 _TILE_COLUMNS = 16
+_PIECES_HINT = "The tiles are put together from these pieces. To draw a tile, use As in the game."
 
 
 class PictureParts(QObject):
@@ -81,7 +82,11 @@ class PictureParts(QObject):
 
     def hint(self) -> str:
         """What to do there."""
+        window = self._window
         if not self.is_preview:
+            if self._view_name == PIECES and window.ref.kind in _TILES and self.number is None:
+                shared = window.book.sharing(window.ref)
+                return f"{_PIECES_HINT} {shared}"
             return ""
         word = self.all.word.lower()[:-1] if self.all else "piece"
         return f"This is how it looks in the game. Click a {word} to draw on it."
@@ -152,9 +157,11 @@ class PictureParts(QObject):
     def show_place(self, at: Place | None) -> None:
         """Tell what is under the mouse."""
         window, canvas = self._window, self._canvas
-        window.colouring.mark_row(canvas.drawing.row_at(*at) if at else None)
+        window.colouring.mark_row(window.tools.row_for(at) if at else None)
         if canvas.looking:
             canvas.show_frame(self.target(at) if at else None)
+        elif at:
+            window.tile_work.show_target(*at)
         if at is None:
             window.place.setText("")
             return
@@ -162,6 +169,8 @@ class PictureParts(QObject):
         part = self.at(*at)
         if part is not None:
             text = f"{self.all.parts[part].name}, {text}"
+        if not count and window.ref.kind in _TILES:
+            text = f"{text}. No tile uses it"
         window.place.setText(f"{text}. Used in {count} places" if count > 1 else text)
 
     # The strip below the picture

@@ -11,7 +11,7 @@ from ff4workshop.project.session import Session
 from ff4workshop.rom.space import POOLS
 from ff4workshop.services.checks import Checks
 from ff4workshop.services.export import build_rom, pool_use, space_report
-from ff4workshop.services.map_choices import MOTIONS, choices, motion_choice
+from ff4workshop.services.map_choices import MOTIONS, motion_choice, options
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.scene import Scene
@@ -155,8 +155,8 @@ def test_layer_2_movement(maps, editor):
 
 def test_every_choice_has_a_name(maps):
     for key in ("title", "song", "graphics", "palette", "battleBackground"):
-        names = choices(maps, key)
-        assert names and all(names)
+        names = options(maps, key)
+        assert names and all(names.values())
 
 
 def test_tile_properties_change_only_their_bit(maps, editor):

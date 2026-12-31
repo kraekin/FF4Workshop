@@ -21,12 +21,15 @@ from ff4workshop.model.maps import (
 )
 from ff4workshop.model.scripts import read_choices
 from ff4workshop.project.session import Session
+from ff4workshop.rom.graphics import FIRST_PALETTE, FIRST_TILESET
 from ff4workshop.services.labels import Labels
+from ff4workshop.services.own_graphics import COLOUR_NAMES, TILESET_NAMES, own_name
 
 WORLDS = ("Overworld", "Underground", "Moon")
 WORLD_LAYOUTS = ("worldLayout1", "worldLayout2", "worldLayout3")
 WORLD_GRAPHICS = 16
-"""World maps have tilesets of their own, which are counted after the 16 of the field maps."""
+"""World maps have tilesets of their own, which are counted after the 16 of the field maps.
+The project's own tilesets for field maps come after these."""
 WORLD_MAPS = "World maps"
 NEW_ROOMS = "New rooms"
 OTHER_MAPS = "Other maps"
@@ -83,12 +86,22 @@ class Maps:
         in_range = index < len(self.session.entries("mapTitle"))
         return self.labels.of("mapTitle", index) if in_range else ""
 
+    def tileset_name(self, graphics: int) -> str:
+        if graphics >= FIRST_TILESET:
+            return own_name(self.session, TILESET_NAMES, graphics - FIRST_TILESET)
+        return self.labels.of(self.map_fields["graphics"].source["stringTable"], graphics)
+
+    def colours_name(self, palette: int) -> str:
+        if palette >= FIRST_PALETTE:
+            return own_name(self.session, COLOUR_NAMES, palette - FIRST_PALETTE)
+        return self.labels.of("mapPalettes", palette)
+
     def npc_name(self, who: int) -> str:
         """The name of a character, or what it looks like."""
         if name := self.labels.npc(who):
             return name
         sprite = self.session.entries("npcGraphicsProperties")[who][0]
-        return f"{self.labels.of('mapSpriteGraphics', sprite)} ({who})"
+        return f"{self.labels.sprite(sprite)} ({who})"
 
     def trigger_name(self, script: int) -> str:
         """The known name of a trigger's script, or the event it runs in the end."""
@@ -187,7 +200,7 @@ class Maps:
         return known[1]
 
     def tile_flags(self, graphics: int) -> tuple[TileFlags, ...]:
-        if graphics >= WORLD_GRAPHICS:
+        if WORLD_GRAPHICS <= graphics < FIRST_TILESET:
             data = self.session.entries("worldTileProperties")[graphics - WORLD_GRAPHICS]
             return tuple(_world_flags(data[at : at + 2]) for at in range(0, len(data), 2))
         data = self.session.entries("mapTileProperties")[graphics]

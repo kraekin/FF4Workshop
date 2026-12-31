@@ -11,6 +11,7 @@ from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
+from ff4workshop.services.own_graphics import colours_made_for, is_empty_kind, tileset_like
 from ff4workshop.services.painting import LAYER1, LAYER2, Layers
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.records import FIRST_WORLD, HALF
@@ -60,8 +61,15 @@ def usual_room(maps: Maps, graphics: int) -> EmptyRoom:
 
     fills = Counter(game_map.fill_tile for game_map in like)
     plain = [tile for tile, _ in fills.most_common() if not why_no_fill(maps, graphics, tile)]
+    if is_empty_kind(maps.session, graphics) and like[0].graphics != graphics:
+        # Its tiles have nothing in common with those of other maps.
+        flags = maps.tile_flags(graphics)
+        plain = [t for t, flag in enumerate(flags)
+                 if flag.walkable and not why_no_fill(maps, graphics, t)]  # fmt: skip
+    made_for = colours_made_for(maps.session, graphics)
+    palette = most("palette") if made_for is None else made_for
     return EmptyRoom(
-        None, graphics, most("palette"), most("song"), most("battleBackground"), (*plain, 0)[0]
+        None, graphics, palette, most("song"), most("battleBackground"), (*plain, 0)[0]
     )
 
 
@@ -83,8 +91,12 @@ def picture_of(maps: Maps, room: EmptyRoom) -> Scene:
 
 
 def _maps_with(maps: Maps, graphics: int) -> list[GameMap]:
+    """The maps with a tileset. An own one that has none yet is like the one it began as."""
     numbers = (n for n in range(maps.count) if maps.is_used(n))
-    return [found for found in map(maps.get, numbers) if found.graphics == graphics]
+    found = list(map(maps.get, numbers))
+    like = tileset_like(maps.session, graphics)
+    same = [game_map for game_map in found if game_map.graphics == graphics]
+    return same or [game_map for game_map in found if game_map.graphics == like]
 
 
 def _behind(maps: Maps, graphics: int) -> bytes:

@@ -48,6 +48,8 @@ class PictureTool(QObject):
             book = PictureBook(view.maps, Catalog(view.maps.session, view.maps.labels))
             keys = view.script_place.shortcuts
             self.window = window = PictureWindow(book, PictureLinks(view.maps), self._owner, keys)
+            window.own.open_map = self._open_map
+            window.own.open_character = self._open_character
             window.edited.connect(self._edited)
             window.show_use.connect(self._show_use)
         elif not self.window.isVisible():
@@ -72,6 +74,14 @@ class PictureTool(QObject):
         """Open a picture in some of its colours."""
         self.open(ref)
         self.window.show_one(ref, colours)
+
+    def _open_map(self) -> int | None:
+        here = self._view.scene.map
+        return here.number if here.world is None else None
+
+    def _open_character(self) -> int | None:
+        chosen = self._view.canvas.selected_object
+        return chosen.number if isinstance(chosen, Npc) else None
 
     def _colours_here(self, ref: DataRef) -> int | None:
         """The colours that the open map has for a picture."""
@@ -113,7 +123,8 @@ class PictureTool(QObject):
         self._data.refresh()
         if self.is_open:
             self.window.refresh()
-            if self.window.ref != place:
+            # After undo, a tileset or sprite can be gone.
+            if self.window.ref != place and place in self.window.book.pages:
                 self.window.show_one(place)
         return True
 

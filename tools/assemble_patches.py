@@ -17,7 +17,8 @@ from ff4workshop.rom.image import RomImage
 ROOT = Path(__file__).parents[1]
 PATCHES = ROOT / "src/ff4workshop/patches"
 ASAR = Path(os.environ.get("ASAR", ROOT.parent / "asar/asar.exe"))
-_SIZE = 0x200000
+_SIZE = {"graphics": 0x300000}
+_USUAL_SIZE = 0x200000
 _HEADER = range(0x7FC0, 0x7FE0)
 VACATED = range(0x98000, 0x99700)
 """Data that the expanded ROM has elsewhere. New code is there, so it is empty before a patch."""
@@ -26,7 +27,8 @@ _JOIN = 4
 
 
 def assemble(source: Path, rom: bytes) -> dict:
-    before = bytearray(rom + b"\xff" * (_SIZE - len(rom)))
+    size = _SIZE.get(source.stem, _USUAL_SIZE)
+    before = bytearray(rom + b"\xff" * (size - len(rom)))
     before[VACATED.start : VACATED.stop] = b"\xff" * len(VACATED)
     with tempfile.TemporaryDirectory() as folder:
         target = Path(folder) / "patched.sfc"
@@ -38,9 +40,9 @@ def assemble(source: Path, rom: bytes) -> dict:
         after = target.read_bytes()
     if len(after) != len(before):
         raise SystemExit(f"{source.name} changed the size of the ROM")
-    places = [i for i in range(_SIZE) if before[i] != after[i] and i not in _HEADER]
+    places = [i for i in range(size) if before[i] != after[i] and i not in _HEADER]
     changes, start = [], None
-    for at, following in zip(places, [*places[1:], _SIZE * 2], strict=True):
+    for at, following in zip(places, [*places[1:], size * 2], strict=True):
         start = at if start is None else start
         if following - at > _JOIN:
             old, new = before[start : at + 1].hex(), after[start : at + 1].hex()

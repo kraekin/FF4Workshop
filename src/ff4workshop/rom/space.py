@@ -14,6 +14,8 @@ from ff4workshop.schema.tables import Pointers
 
 ORIGINAL_SIZE = 0x100000
 EXPANDED_SIZE = 0x200000
+LARGE_SIZE = 0x300000
+"""With new graphics in the third megabyte. See rom/graphics.py."""
 
 
 @dataclass(frozen=True)

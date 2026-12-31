@@ -37,7 +37,7 @@ _SOUNDS = "attackSoundEffect"
 _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript", "triggerScript",
     "eventScript", "moreEvents", "mapLayouts1", "mapLayouts2", "worldTriggers", "eventNames",
-    "npcNames", "npcGraphicsProperties", "mapTitle", "switchNames", *_TEXT_TABLES,
+    "npcNames", "npcGraphicsProperties", "spriteNames", "mapTitle", "switchNames", *_TEXT_TABLES,
     "monsterProperties", "monsterScript", "monsterAction", "monsterActionMoon", "monsterName",
     "spellNames", "attackNames", _SOUNDS, "songSamples", "songNames", "worldSongs",
     "vehicleSongs", "battleSongs", "fixedSongs", "battleProperties", "mapBattle", "battleGroup",

@@ -1,5 +1,7 @@
 """Editing a character: where it stands, how it looks and what it does."""
 
+from collections.abc import Callable
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -17,12 +19,14 @@ from ff4workshop.model.texts import TextRef
 from ff4workshop.services.characters import SAYS_LINE
 from ff4workshop.services.details import SPEEDS
 from ff4workshop.services.events import Events
+from ff4workshop.services.own_graphics import SPRITE
 from ff4workshop.services.records import HALF
-from ff4workshop.services.sprites import NAMED_CHARACTERS
+from ff4workshop.services.sprites import own_colours
 from ff4workshop.services.texts import MAP_LINES, Texts
 from ff4workshop.ui.fields import SearchCombo, narrow_combo
 from ff4workshop.ui.kit import L, M, mark, set_margins
 from ff4workshop.ui.object_tools import ObjectTools
+from ff4workshop.ui.own_button import OwnButton
 
 _SEVERAL = -1
 _SHOWN = 3
@@ -55,6 +59,7 @@ class NpcForm(QWidget):
         self.draw.clicked.connect(
             lambda: self._tools.open_data(DataRef(SPRITE_PICTURE, self._npc.sprite))
         )
+        self.own = OwnButton(SPRITE, self._change_own)
         self.edit = QPushButton("Edit...")
         self.edit.setToolTip("Change what this line says")
         self.edit.clicked.connect(self._edit_line)
@@ -76,6 +81,7 @@ class NpcForm(QWidget):
             ("Who", self.who),
             ("Looks like", self.look),
             ("", self.draw),
+            ("", self.own),
             ("When talked to", self.does),
             ("Says", self._says),
             ("Facing", self.facing),
@@ -110,13 +116,15 @@ class NpcForm(QWidget):
         side = range(high * HALF + 1, high * HALF + HALF)
         self.who.set_names([people.name(who) for who in side], list(side))
         self.who.show_value(npc.number)
-        self.look.set_names(people.sprite_names())
+        looks = people.sprite_names()
+        self.look.set_names(list(looks.values()), list(looks))
         self.look.show_value(npc.sprite)
         self._load_talk(npc, events)
         self.facing.setCurrentIndex(npc.facing.value)
         self.speed.setCurrentIndex(npc.speed)
         self.colours.setCurrentIndex(npc.palette)
-        own = npc.sprite < NAMED_CHARACTERS
+        self.own.load(people.maps, npc.sprite, self._tools.number, npc.number)
+        own = own_colours(people.maps.session, npc.sprite) is not None
         self.colours.setEnabled(not own)
         self.colours.setToolTip("The game gives party members their own colours" if own else "")
         for key, _, value in _FLAGS:
@@ -185,6 +193,10 @@ class NpcForm(QWidget):
                 "Change how a character looks",
                 lambda: self._people.set_sprite(who, sprite, place),
             )
+
+    def _change_own(self, work: Callable[[], int]) -> None:
+        """Make, name or delete a sprite."""
+        self._tools.run("Change a sprite", work)
 
     def _change_talk(self) -> None:
         event = self.does.currentData()

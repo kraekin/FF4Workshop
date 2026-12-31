@@ -29,6 +29,7 @@ class WorldScene:
         self._sources = self._read_sources()
         self.tiles = WorldTileSet(maps.session, game_map.world)
         self.flags = maps.tile_flags(game_map.graphics)
+        self.stamp_keys = (game_map.graphics,)
         self.time = 0
         self.revision = 0
         """Goes up when animation changes the tiles or colours."""

@@ -23,7 +23,8 @@ ACTIONS = (
     "jumps two tiles left or right", "spins around", "jumps and spins around",
     "holds a hand up high", "raises a hand", "looks down", "lies on the ground",
 )  # fmt: skip
-"""What a character can do. The last four only have pictures for the main characters."""
+"""What a character can do. The last four only have pictures for the main characters and own
+sprites."""
 PARTY_ACTIONS = (
     *ACTIONS[:8], "disappears", "appears", *ACTIONS[12:],
     "stops or starts turning while walking", "starts or stops spinning around",

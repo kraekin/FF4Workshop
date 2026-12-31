@@ -35,7 +35,7 @@ _PLACES = (
 )  # fmt: skip
 SOURCES = (*_PLACES, _WHO)
 """What decides where battles happen, and who is in them."""
-_NAMES = ("eventNames", "npcNames", "npcGraphicsProperties", "mapTitle")
+_NAMES = ("eventNames", "npcNames", "npcGraphicsProperties", "spriteNames", "mapTitle")
 
 
 class BattlePlaces:

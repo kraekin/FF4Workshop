@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from ff4workshop.model.data_refs import DataRef
 from ff4workshop.model.pictures import Cell, Colours, Form, Picture, View
 from ff4workshop.project.session import Session
+from ff4workshop.services.pictures.store import size_of, start_of
 
 IN_GAME, WHOLE, PIECES = "As in the game", "Whole picture", "All pieces"
 SEE_THROUGH = "See-through"
@@ -31,6 +32,8 @@ class Page:
     """How many poses of the same size are next to each other in the first view."""
     sheet: bool = False
     """Only a store of graphics. A preview would show the same sheet again."""
+    walks: bool = False
+    """It begins with the four poses of someone who walks in all directions."""
 
     @property
     def start(self) -> int:
@@ -104,14 +107,11 @@ class PageTools:
         self.session = session
 
     def start(self, table: str, index: int = 0) -> int:
-        found = self.session.table(table)
-        if found.items:
-            return found.items[index][0]
-        return found.offset + index * (found.item_length or 0)
+        return start_of(self.session, table, index)
 
     def count(self, table: str, form: Form, index: int = 0) -> int:
         """How many pieces an entry has."""
-        return len(self.session.original(table)[index]) // form.size
+        return size_of(self.session, table, index) // form.size
 
     def places(self, table: str, index: int, count: int, first: int = 0) -> tuple[int, ...]:
         """Where some colours are stored."""

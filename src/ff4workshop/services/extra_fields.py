@@ -20,13 +20,13 @@ from ff4workshop.services.extra_text import (
     person,
 )
 from ff4workshop.services.extras import CHANGES, COUNTERS, MOST
-from ff4workshop.services.sprites import NAMED_CHARACTERS
+from ff4workshop.services.own_graphics import sprite_numbers
+from ff4workshop.services.sprites import own_colours
 from ff4workshop.services.step_fields import Amount, Context, Field, Names, Pick, Tile
 from ff4workshop.services.step_flow import event_of
 from ff4workshop.services.weather import MARKS, WEATHER
 
 _FIRST_PEOPLE_COLOUR = 4
-_OWN_COLOURS = "playerPaletteNumbers"
 _MOST_GP = 0x3FFF
 _CHANCE = 50
 
@@ -160,22 +160,18 @@ def _anybody(context: Context, data: bytes) -> Names:
     return ["The party", *names], [THE_PARTY, *values]
 
 
-def _own_colour(context: Context, sprite: int) -> int:
-    return context.maps.session.entries(_OWN_COLOURS)[sprite][0]
-
-
 def _sprite_names(context: Context, data: bytes) -> Names:
-    count = len(context.maps.session.entries("mapSpriteGraphics"))
-    labels = context.events.labels
-    return [labels.of("mapSpriteGraphics", value) for value in range(count)], list(range(count))
+    numbers = sprite_numbers(context.maps.session)
+    return [context.events.labels.sprite(number) for number in numbers], numbers
 
 
 def _colour_names(context: Context, data: bytes) -> Names:
     """Those of the party, and the four that the map has for everyone else."""
     names = [f"Colours {number + 1} of the map" for number in range(4)]
     values = [_FIRST_PEOPLE_COLOUR + number for number in range(4)]
-    if data[3] < NAMED_CHARACTERS:
-        return ["Their own", *names], [_own_colour(context, data[3]), *values]
+    own = own_colours(context.maps.session, data[3])
+    if own is not None:
+        return ["Their own", *names], [own, *values]
     return names, values
 
 
@@ -197,7 +193,7 @@ CHANGE = (fields.pick("Changes with", 2, _numbered(("The usual wipe", *CHANGES[1
 
 def with_fitting_colours(context: Context, data: bytes) -> bytes:
     """After another picture is chosen. Party members have colours of their own."""
-    named, own = data[3] < NAMED_CHARACTERS, data[4] < _FIRST_PEOPLE_COLOUR
-    if named:
-        return data[:4] + bytes((_own_colour(context, data[3]),))
-    return data[:4] + bytes((_FIRST_PEOPLE_COLOUR,)) if own else data
+    own, had_own = own_colours(context.maps.session, data[3]), data[4] < _FIRST_PEOPLE_COLOUR
+    if own is not None:
+        return data[:4] + bytes((own,))
+    return data[:4] + bytes((_FIRST_PEOPLE_COLOUR,)) if had_own else data

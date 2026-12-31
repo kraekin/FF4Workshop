@@ -6,6 +6,7 @@ see-through. One piece can be at several places in a picture, and then all of th
 
 from collections import defaultdict
 from collections.abc import Collection, Iterable
+from dataclasses import replace
 
 from ff4workshop.codecs.graphics import (
     pack_linear4,
@@ -55,6 +56,8 @@ class Drawing:
         self._stored = {at: store.is_stored(at, form.size) for at, form in self._forms.items()}
         self.pixels = bytearray(picture.width * picture.height)
         """The whole picture as colour numbers, row by row."""
+        self.new_rows: dict[int, int] = {}
+        """Cells that have another row of colours than when the drawing was made."""
         self._before = self.keep()
         self.redraw(range(len(picture.cells)))
 
@@ -101,11 +104,27 @@ class Drawing:
         cell = self.picture.cells[index]
         return self._pieces[cell.at][place_in_piece(cell, x % SIDE, y % SIDE)]
 
+    def is_empty(self, index: int) -> bool:
+        """Whether nothing is drawn in a cell yet."""
+        cell = self.picture.cells[index]
+        return cell is not None and not any(self._pieces[cell.at])
+
     def can_change(self, x: int, y: int) -> bool:
         index = self.cell_at(x, y)
         return index is not None and self._stored[self.picture.cells[index].at]
 
     # Changing
+
+    def give_row(self, cells: Iterable[int], row: int) -> None:
+        """Show cells in another row of colours."""
+        new = {i: row for i in cells if self.picture.cells[i].row != row}
+        if new:
+            self.new_rows |= new
+            cells = list(self.picture.cells)
+            for index in new:
+                cells[index] = cells[index]._replace(row=row)
+            self.picture = replace(self.picture, cells=tuple(cells))
+            self.redraw(new)
 
     def put(self, x: int, y: int, colour: int) -> list[int]:
         """Change one pixel. Return the cells that look different."""

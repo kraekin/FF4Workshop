@@ -1,0 +1,90 @@
+{
+ "source": "graphics.asm",
+ "changes": [
+  {
+   "offset": "0x00041C",
+   "before": "8e14",
+   "after": "8040"
+  },
+  {
+   "offset": "0x000428",
+   "before": "addd0f0a0a85",
+   "after": "22378043801e"
+  },
+  {
+   "offset": "0x000840",
+   "before": "a97f48ab",
+   "after": "5cf08043"
+  },
+  {
+   "offset": "0x000876",
+   "before": "addd0f",
+   "after": "2031fd"
+  },
+  {
+   "offset": "0x003EEA",
+   "before": "a506c92e",
+   "after": "5ca18143"
+  },
+  {
+   "offset": "0x003F2A",
+   "before": "a506c90e",
+   "after": "5cb68143"
+  },
+  {
+   "offset": "0x0040D3",
+   "before": "c911b009",
+   "after": "5c618143"
+  },
+  {
+   "offset": "0x007D31",
+   "before": "ffffffffff",
+   "after": "2200804360"
+  },
+  {
+   "offset": "0x0AB088",
+   "before": "addd0ff0",
+   "after": "5c768043"
+  },
+  {
+   "offset": "0x0AC20B",
+   "before": "de14",
+   "after": "c040"
+  },
+  {
+   "offset": "0x0AC211",
+   "before": "90de14",
+   "after": "10c043"
+  },
+  {
+   "offset": "0x0AC420",
+   "before": "addd0f",
+   "after": "20d3cb"
+  },
+  {
+   "offset": "0x0AC456",
+   "before": "addd0f",
+   "after": "20d3cb"
+  },
+  {
+   "offset": "0x0AC4A0",
+   "before": "ade00f",
+   "after": "20d8cb"
+  },
+  {
+   "offset": "0x0ACB07",
+   "before": "addd0faa",
+   "after": "5cc58043"
+  },
+  {
+   "offset": "0x0ACBD3",
+   "before": "ffffffffffffffffffff",
+   "after": "22008043602210804360"
+  },
+  {
+   "offset": "0x218000",
+   "before": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+   "after": "daa900ebaddd0faabf00e040fac9006bdaa900ebade00faabf40e040fa6baddd0fc9209010e9204aa200809003a200c0186944186b386b221e8043b012853ec2208a18690024853ca90000e2208010a914853eaddd0f0a0a18699e853d643ca97f48aba00000b73c990048c8c00004d0f5a90048ab6b221e8043b024853e863c22008043f027c90ff0232214b1159c0b42a63c8e0243a53e8d04432243b1156baddd0ff0045c8db0155cbeb015a53e48a63c863d68853ca200008647a2002486455cd8b015221e8043b01a853ec2208a18690028853ca90000e220a20050a040002023816ba900ebaddd0faa5c0bcb1522008043c90ed023221e8043b01d853ec2208a18694806853ca90000e220a20058a008002023815c758800a97f48ab5c448800a97f48abc2205aa00000b73c9d0000e8e8c8c8c01000d0f2b73c29ff009d0000e8e8c8c01800d0f0a53c18691800853c7a88d0d2a90000e220a90048ab60c980b00cc911b0045cd7c0005ce0c000e980484a4a4a4a4a186954854968291f854b0a18654b186980854b644aa5ae0a186942854d644ca20002864e5c32c100a506c980b006c92e5ceebe00aabf00e0405c09bf00a506c980b006c90e5c2ebf00daaabf40e040fac9fff0045c43bf005c2ebf00"
+  }
+ ]
+}

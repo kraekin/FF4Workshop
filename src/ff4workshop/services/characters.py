@@ -9,6 +9,7 @@ from operator import is_
 from ff4workshop.errors import DataError
 from ff4workshop.services.events import Events
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.own_graphics import sprite_numbers
 from ff4workshop.services.records import HALF
 
 SAYS_LINE = 1
@@ -19,7 +20,7 @@ _EVENT = 0xFF
 
 class Characters:
     def __init__(self, maps: Maps, events: Events) -> None:
-        self._maps = maps
+        self.maps = self._maps = maps
         self._events = events
         self._session = maps.session
         self._read_from: tuple = ()
@@ -76,12 +77,12 @@ class Characters:
     def sprite(self, who: int) -> int:
         return self._session.entries("npcGraphicsProperties")[who][0]
 
-    def sprite_names(self) -> list[str]:
-        count = len(self._session.entries("mapSpriteGraphics"))
-        return [self._maps.labels.of("mapSpriteGraphics", i) for i in range(count)]
+    def sprite_names(self) -> dict[int, str]:
+        numbers = sprite_numbers(self._session)
+        return {number: self._maps.labels.sprite(number) for number in numbers}
 
     def set_sprite(self, who: int, sprite: int, place: int | None = None) -> None:
-        if not 0 <= sprite < len(self._session.entries("mapSpriteGraphics")):
+        if sprite not in sprite_numbers(self._session):
             raise DataError("There is no such picture for a character")
         with self._session.step("Change how a character looks", place):
             self._session.set_entry("npcGraphicsProperties", who, bytes((sprite,)))

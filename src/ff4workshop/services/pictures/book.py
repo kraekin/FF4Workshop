@@ -3,11 +3,14 @@
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
-from ff4workshop.model.data_refs import LIGHTS, DataRef
+from ff4workshop.model.data_refs import LIGHTS, SPRITE_PICTURE, TILE_PICTURE, DataRef
 from ff4workshop.model.pictures import Colours, Picture
+from ff4workshop.rom.graphics import FIRST_SPRITE
 from ff4workshop.services.data.books import Row
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.own_graphics import SOURCES as OWN_SOURCES
+from ff4workshop.services.own_graphics import is_own_tileset
 from ff4workshop.services.pictures.battle_pages import BattlePages
 from ff4workshop.services.pictures.drawing import Drawing
 from ff4workshop.services.pictures.map_pages import MapPages
@@ -25,9 +28,11 @@ _SOURCES = (
     "summonPalettes", "summonFrame", "summonPlaces", "summonPoses", "battleBackgroundProperties",
     "battleBackgroundLayoutUpper", "battleBackgroundLayoutLower", "battleBackgroundOtherPalettes",
     "attackGraphicsProperties", "attackTilemap", "weaponAnimationProperties", "splashTilemap",
-    "prologueTilemap1", "prologueTilemap2",
+    "prologueTilemap1", "prologueTilemap2", *OWN_SOURCES,
 )  # fmt: skip
 """What says how pieces are put together. The pages are made again when any of it changes."""
+_ONLY_TILES = {"mapTilesets", "worldTilesets", "worldPaletteAssignments"}
+"""These change while someone draws, and most pages have nothing to do with them."""
 _GRAIN = 8
 """Pieces begin at multiples of this many bytes."""
 _COLOUR_MASK = 0x7FFF
@@ -65,11 +70,13 @@ def _used_places(page: Page) -> set[int]:
 
 class PictureBook:
     def __init__(self, maps: Maps, catalog: Catalog) -> None:
-        self.session = maps.session
+        self.maps, self.session = maps, maps.session
         self.store = Store(self.session)
         self._makers = MapPages(maps), BattlePages(catalog), ScreenPages(self.session)
         self._made_from: tuple = ()
         self._pages: dict[DataRef, Page] = {}
+        self._made: list[list[Page]] = []
+        """The pages of each maker."""
         self._pieces: dict[DataRef, frozenset[int]] = {}
         self._places: dict[DataRef, frozenset[int]] = {}
         self._users: dict[int, list[DataRef]] = {}
@@ -80,9 +87,16 @@ class PictureBook:
     @property
     def pages(self) -> dict[DataRef, Page]:
         source = tuple(map(self.session.entries, _SOURCES))
-        if not self._pages or any(a is not b for a, b in zip(source, self._made_from, strict=True)):
-            found = [page for maker in self._makers for page in maker.pages()]
-            self._pages = {page.ref: page for page in found}
+        new = {
+            key for key, now, before in zip(_SOURCES, source, self._made_from, strict=False)
+            if now is not before
+        }  # fmt: skip
+        if new or not self._pages:
+            if self._pages and new <= _ONLY_TILES:
+                self._made[0] = self._makers[0].pages()
+            else:
+                self._made = [maker.pages() for maker in self._makers]
+            self._pages = {page.ref: page for pages in self._made for page in pages}
             self._made_from = source
             self._index()
         return self._pages
@@ -107,6 +121,8 @@ class PictureBook:
         words = {at & ~1 for at in changed} | {at - 1 | 1 for at in changed}
         return [
             Row(ref, page.name, page.group,
+                ref.kind == TILE_PICTURE and is_own_tileset(ref.index) or
+                ref.kind == SPRITE_PICTURE and ref.index >= FIRST_SPRITE or
                 not (self._pieces[ref].isdisjoint(grains) and self._places[ref].isdisjoint(words)))
             for ref, page in pages.items()
         ]  # fmt: skip

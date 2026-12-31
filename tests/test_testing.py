@@ -250,6 +250,7 @@ def test_standing_beside_a_character(testing):
 
 
 def test_sheet_tiles_can_be_stood_on(testing):
+    from ff4workshop.services.sample_edits import sample
     from ff4workshop.services.test_sheet import load_sheets
 
     checks = [check for sheet in load_sheets(testing) for check in sheet.checks]
@@ -257,8 +258,9 @@ def test_sheet_tiles_can_be_stood_on(testing):
     for check in checks:
         if "tile" in check.start:
             number, x, y = check.start["tile"]
-            game_map = testing._maps.get(number)
-            tile = testing._maps.tile_flags(game_map.graphics)[
-                game_map.layer1[game_map.grid.cell(x, y)]
-            ]
+            maps = testing._maps
+            if not maps.is_used(number):  # The edits make the room first.
+                maps = sample(maps.session, check.start["edit"])
+            game_map = maps.get(number)
+            tile = maps.tile_flags(game_map.graphics)[game_map.layer1[game_map.grid.cell(x, y)]]
             assert tile.walkable and not tile.trigger, check.name

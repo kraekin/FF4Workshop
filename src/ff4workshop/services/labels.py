@@ -5,6 +5,7 @@ from typing import Any
 from ff4workshop.codecs.text import TextCodec
 from ff4workshop.errors import DataError
 from ff4workshop.project.session import Session
+from ff4workshop.rom.graphics import FIRST_SPRITE
 from ff4workshop.services.names import Names
 
 
@@ -43,6 +44,12 @@ class Labels:
     def own(self, table: str, index: int) -> str:
         """A name that the user has given, or nothing."""
         return self._session.entries(table)[index].decode("utf-8", "replace")
+
+    def sprite(self, index: int) -> str:
+        """What a character on a map looks like."""
+        if index < FIRST_SPRITE:
+            return self.of("mapSpriteGraphics", index)
+        return self.own("spriteNames", index - FIRST_SPRITE) or f"Own {index - FIRST_SPRITE + 1}"
 
     def switch(self, index: int) -> str:
         if own := self.own("switchNames", index):

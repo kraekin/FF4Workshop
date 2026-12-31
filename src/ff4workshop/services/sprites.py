@@ -5,10 +5,14 @@ from dataclasses import dataclass
 from ff4workshop.codecs.graphics import to_rgb, unpack_palette, unpack_tiles
 from ff4workshop.model.maps import Npc, TileFlags
 from ff4workshop.project.session import Session
+from ff4workshop.services.maps import Maps
+from ff4workshop.services.own_graphics import sprite_like
 
 WIDTH = 16
 HEIGHT = 18
 NAMED_CHARACTERS = 14
+WALKERS = 0x2E
+"""Sprites from here on have only one direction."""
 _SHARED_PALETTES = 13
 
 
@@ -59,10 +63,9 @@ class Sprites:
                 canvas[at : at + 8] = bytes(c and palette << 4 | c for c in line)
         return SpriteImage(npc, npc.x * 16, npc.y * 16 - 4, bytes(canvas))
 
-    @staticmethod
-    def frame(npc: Npc, time: int) -> int:
+    def frame(self, npc: Npc, time: int) -> int:
         """Choose one of the 21 ways to arrange a sprite's tiles."""
-        kind = _kind(npc.sprite)
+        kind = walk_kind(self._session, npc.sprite)
         if kind == 0:
             step = time >> 4 & 1 if npc.animated and not npc.wanders else 0
             return npc.facing.value * 2 + step
@@ -74,9 +77,8 @@ class Sprites:
         return 16 + (step & (1 if kind == 2 else 3))
 
     def _palette(self, npc: Npc) -> int:
-        if npc.sprite < NAMED_CHARACTERS:
-            return self._session.entries("playerPaletteNumbers")[npc.sprite][0]
-        return npc.palette + 4
+        own = own_colours(self._session, npc.sprite)
+        return npc.palette + 4 if own is None else own
 
     def _load(self, sprite: int) -> list[bytes]:
         if sprite not in self._tiles:
@@ -87,10 +89,24 @@ class Sprites:
         return self._tiles[sprite]
 
 
-def _kind(sprite: int) -> int:
-    """0 walks in four directions. The others have one direction, and 1, 2 or 4 frames."""
-    if sprite < 0x2E:
+def own_colours(session: Session, sprite: int) -> int | None:
+    """The colours of a sprite that the map cannot choose: those of a party member."""
+    like = sprite_like(session, sprite)
+    return session.entries("playerPaletteNumbers")[like][0] if like < NAMED_CHARACTERS else None
+
+
+def walk_kind(session: Session, sprite: int) -> int:
+    """0 walks in four directions. The others have one direction, and 1, 2 or 4 frames: that is
+    what 1, 2 and 3 stand for."""
+    sprite = sprite_like(session, sprite)
+    if sprite < WALKERS:
         return 0
     if sprite < 0x30:
         return 3
     return 2 if sprite < 0x46 else 1
+
+
+def placed(maps: Maps) -> list[int]:
+    """Every character that is on a map."""
+    numbers = filter(maps.is_used, range(maps.count))
+    return sorted({npc.number for number in numbers for npc in maps.characters(number)})

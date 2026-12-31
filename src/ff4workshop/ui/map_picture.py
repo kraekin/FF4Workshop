@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, qRgb, qRgba
 from ff4workshop.services.painting import Pattern
 from ff4workshop.services.scene import BACK1, BACK2, CELLS, FRONT1, FRONT2, PARTS, SIZE, Scene
 from ff4workshop.services.sprites import HEIGHT, WIDTH
+from ff4workshop.services.tiles import TileSet
 from ff4workshop.services.world_rules import Vehicle, can_cross, can_leave
 from ff4workshop.services.world_scene import WorldScene
 
@@ -188,6 +189,23 @@ def pattern_image(scene: Scene | WorldScene, pattern: Pattern) -> QImage:
                     images[tile] = indexed_image(b"".join(sheet[tile]), 16, 16, table)
                 at = QPoint(index % pattern.width * 16, index // pattern.width * 16)
                 painter.drawImage(at, images[tile])
+    painter.end()
+    return result
+
+
+def tileset_image(tiles: TileSet) -> QImage:
+    """All tiles of a tileset, 8 in a row."""
+    table, columns = colour_table(tiles.colours(0)), 8
+    result = QImage(
+        columns * TILE, len(tiles.behind) // columns * TILE,
+        QImage.Format.Format_ARGB32_Premultiplied,
+    )  # fmt: skip
+    result.fill(0)
+    painter = QPainter(result)
+    for sheet in (tiles.behind, tiles.front):
+        for tile, rows in enumerate(sheet):
+            at = QPoint(tile % columns * TILE, tile // columns * TILE)
+            painter.drawImage(at, indexed_image(b"".join(rows), TILE, TILE, table))
     painter.end()
     return result
 

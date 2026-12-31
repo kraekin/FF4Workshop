@@ -9,7 +9,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.services.details import tileset_name
 from ff4workshop.services.map_choices import EFFECTS, WALKING
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
@@ -64,8 +63,10 @@ class TileForm(QScrollArea):
         self.head.show_tile(
             scene,
             tile,
-            f"Changes here affect all {count} maps with the {tileset_name(self._maps, graphics)} "
-            "tileset.",
+            f"Changes here affect all {count} maps with the {self._maps.tileset_name(graphics)} "
+            "tileset."
+            if count != 1
+            else "Only this map has this tileset.",
         )
         raw = scene.flags[tile].raw
         bits = raw[0] | raw[1] << 8

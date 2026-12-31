@@ -14,7 +14,7 @@ code. Point at a button to read what it does. If something is greyed out, pointi
 - [Battle animations](#battle-animations)
 - [Music and sound](#music-and-sound)
 - [Cutscenes](#cutscenes)
-- [The 2 MB ROM](#the-2-mb-rom)
+- [Larger ROMs](#larger-roms)
 - [Sharing your work](#sharing-your-work)
 - [When something goes wrong](#when-something-goes-wrong)
 - [Keys](#keys)
@@ -80,6 +80,29 @@ Choose a tile on the right and paint with one of the tools:
   starts battles. **Walkable** (W) shows this on the map in colours.
 - **The map itself:** the **Map** page has its title, music, tileset, colours, battles and weather.
 
+**Your own tileset or colours:** many maps share a tileset, so drawing on one changes them all. Click
+**Make my own copy** under **Tileset** or **Colours** on the Map page, give it a name, and choose if only
+this map gets it or all maps with the original. Then change its tiles, graphics and colours as you
+like. The window **Graphics and colours** has the same for tilesets, under the list of **Map tiles**.
+The button becomes a menu to rename or delete it. Its maps get the original back if you delete
+it. There is room for 32 tilesets and 32 sets of colours, and they need the
+[3 MB ROM](#larger-roms).
+
+**Tiles from other tilesets:** click **Add tiles from other tilesets** under the tiles, or choose
+**Graphics > Build tilesets**. On the left is your tileset. It has to be your own copy, or a new empty one.
+On the right, choose any tileset, and drag over the tiles you want. **Add** puts them in places that are
+not used, or drag them to a place on the left.
+
+- **Colours:** a tileset can show 7 rows of colours. While a row is free, and the colours are your own, tiles
+  bring theirs along. After that they get the nearest colours that are there. The airships have more
+  colours than other tilesets, so their tiles can look a little different.
+- **Room:** there can be 128 tiles, 368 pieces of 8 by 8 pixels, and 4 groups of pieces that move. The window
+  counts them. **Clear unused** empties every tile that no map has, which can also free rows of colours.
+- **Movement:** if all 4 groups are taken, a tile that moves stands still. Blinking lights and the flowing
+  water of caves only work in a copy of a tileset that has them.
+- Tiles keep what they do, such as who can walk there. Parts of a tile without a colour show layer 2.
+- An empty tileset gets colours of the same name. A map gets both when you choose the tileset for it.
+
 **A new room:** open a map under **Empty maps** at the end of the list, and choose **Make a new room
 here** on the Map page. There are two ways to start:
 
@@ -104,6 +127,20 @@ go. Drag things to move them. The panel on the right changes the one you clicked
 - **Event:** a tile that runs an event when someone steps on it.
 - **Character:** how it looks, how it moves, and what it says. A character is there from the start of
   the game, or appears later through an event.
+
+**Your own sprites:** many characters share a sprite, so drawing on one changes them all. Click
+**Make my own copy** under **Looks like**, give it a name, and choose who gets it. Then click **Edit
+graphics** and draw. The window **Graphics and colours** has the same under the list of **Characters
+on maps**. You can also start with an empty picture.
+
+- A copy moves like its original. An empty one walks in four directions.
+- A copy of a party member keeps their colours. All others use the colours of the map, and you
+  choose which of its four rows under **Colours**.
+- Each sprite that walks has 8 pictures. The first 4 are for walking. The other 4 only show when an event tells
+  the character to look down, raise a hand, hold a hand up high or lie on the ground. They are empty in
+  copies of most townspeople, so draw them first if an event needs them.
+- Events can use your sprites too, in **Change how someone looks**.
+- There is room for 64, and they need the [3 MB ROM](#larger-roms).
 
 Things only work on tiles that run them. If a tile does not, the editor says so, and **Use a tile
 that works** fixes it.
@@ -133,7 +170,7 @@ of them, shows where each is used, and lets you give them names.
 | **Change the weather** | Rain, snow or fog |
 | **Choose the next screen change** | How the screen changes on the way to the next place |
 
-They need the [2 MB ROM](#the-2-mb-rom).
+They need the [2 MB ROM](#larger-roms).
 
 ## Dialogue and text
 
@@ -160,6 +197,14 @@ then draw.
 
 - **Colours:** each picture can only use its own few colours. Change one on the right, and everything
   that shares it changes too. The window says what that is.
+- **Rows of colours:** a map tile is made of four pieces of 8 by 8 pixels, and each piece can only use
+  one row of colours. **Colour row** (C) gives the piece you click the row of the chosen colour. An
+  empty piece takes the row you draw in.
+- **New tile** (N) opens an empty map tile to draw on, in a place that no map uses. Then paint with it
+  on the map. A tileset has 128 tiles. Those of the original have little or no room for more
+  graphics, so make your own tileset first.
+- **As in the game** shows the finished tiles. **All pieces** shows what they are made of, and a piece
+  can be in several tiles.
 - **One at a time** (T) shows a single pose or tile as large as it fits.
 - **Preview:** many pictures show how they look in the game, in the top right corner.
 - **Other programs:** the **File** button exports a PNG, imports an image, or opens the picture in
@@ -196,7 +241,7 @@ To play your cutscene, use the event step **Play a cutscene**.
 Most original cutscenes can be changed in the same way. The others have settings, such as how long
 they are.
 
-## The 2 MB ROM
+## Larger ROMs
 
 The original ROM is 1 MB and almost full. The number at the bottom right shows the free space for
 maps, and a click on it shows all the other parts.
@@ -209,6 +254,9 @@ You can also do it in **File > ROM size and free space**. You need the 2 MB ROM 
 - the new event steps, weather and screen changes
 
 You can go back to 1 MB as long as your changes fit.
+
+The ROM gets **3 MB** by itself if you make tilesets, colours or sprites of your own, and 2 MB again if
+you delete them all.
 
 ## Sharing your work
 

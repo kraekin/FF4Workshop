@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ff4workshop.project.session import Session
-from ff4workshop.services.export import PoolUse, fits, space_report
+from ff4workshop.services.export import PoolUse, fits, rom_size, space_report
 from ff4workshop.ui.kit import XL, L, M, S, mark, set_margins
 
 _WIDTH, _INDENT = 600, 24
@@ -50,8 +50,9 @@ class RoomButton(QToolButton):
         self.setToolButtonStyle(
             styles.ToolButtonTextBesideIcon if full else styles.ToolButtonTextOnly
         )
-        size = "2 MB" if session.expanded else "1 MB"
-        self.setToolTip(f"The ROM is {size}. Click to see the free space in every part.")
+        self.setToolTip(
+            f"The ROM is {rom_size(session)} MB. Click to see the free space in every part."
+        )
 
 
 class RoomDialog(QDialog):
@@ -64,14 +65,11 @@ class RoomDialog(QDialog):
 
         self.original = QRadioButton("&Original size, 1 MB")
         self.expanded = QRadioButton("&Expanded, 2 MB")
-        self._why = mark(QLabel(), role="hint")
-        more = QLabel(
-            "Gives much more space to every part that is nearly full. The game plays the same."
-        )
+        self._why, self._more = mark(QLabel(), role="hint"), mark(QLabel(), role="hint")
         sizes = QVBoxLayout()
         set_margins(sizes, 0, S)
         group = QButtonGroup(self)
-        for button, hint in ((self.original, self._why), (self.expanded, mark(more, role="hint"))):
+        for button, hint in ((self.original, self._why), (self.expanded, self._more)):
             group.addButton(button)
             hint.setIndent(_INDENT)
             sizes.addWidget(button)
@@ -102,6 +100,13 @@ class RoomDialog(QDialog):
             "The size of the original cartridge. It has almost no free space."
             if may_shrink
             else "Not enough for the changes in this project."
+        )
+        large = rom_size(self._session) == 3
+        self.expanded.setText("&Expanded, 3 MB" if large else "&Expanded, 2 MB")
+        self._more.setText(
+            "Your own tilesets or colours need the third megabyte. The game plays the same."
+            if large
+            else "Gives much more space to every part that is nearly full. The game plays the same."
         )
         meters = QWidget()
         grid = QGridLayout(meters)

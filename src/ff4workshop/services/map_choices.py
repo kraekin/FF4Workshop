@@ -1,6 +1,7 @@
 """The choices for each map property and tile property, in plain words."""
 
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.own_graphics import colour_numbers, tileset_numbers
 
 WALKING = (
     (0, "Upper level", "People on the upper level can walk here. Most floors use this."),
@@ -46,18 +47,20 @@ def motion_choice(bits: int) -> int:
     return next(i for i, (_, value) in enumerate(MOTIONS) if value == wanted)
 
 
-def choices(maps: Maps, key: str) -> list[str]:
-    """The names for a map property's values, starting at 0."""
+def options(maps: Maps, key: str) -> dict[int, str]:
+    """The values that a map property can have, with their names."""
+    if key == "graphics":
+        return {number: maps.tileset_name(number) for number in tileset_numbers(maps.session)}
+    if key == "palette":
+        return {number: maps.colours_name(number) for number in colour_numbers(maps.session)}
+    return dict(enumerate(_names(maps, key)))
+
+
+def _names(maps: Maps, key: str) -> list[str]:
     session, labels = maps.session, maps.labels
     if key == "title":
         return [labels.of("mapTitle", i) or "None" for i in range(len(session.entries("mapTitle")))]
-    if key == "graphics":
-        names = session.schema.tables["mapProperties"].layout["assembly"]["graphics"]
-        return [labels.of(names["stringTable"], i) for i in range(16)]
     if key == "song":
         return [labels.song(i) for i in range(labels.song_count)]
-    table = {
-        "palette": "mapPalettes",
-        "battleBackground": "battleBackgroundProperties",
-    }[key]
+    table = {"battleBackground": "battleBackgroundProperties"}[key]
     return [labels.of(table, i) for i in range(len(session.entries(table)))]

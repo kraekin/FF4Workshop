@@ -39,6 +39,10 @@ lorom
 !Mult16 = $15C395
 !FarReturn = $FFBE              ; an rtl in bank 0, less one
 
+!SpriteMoves = $40E080           ; of the project's own sprites, as in graphics.asm
+!SpriteBank = $54
+!FirstSprite = 128
+
 !Buffer = $7FB400               ; $800 bytes
 !Vars = $7FBC00
 !Depth = !Vars+$00              ; how many events are waiting for another one
@@ -956,8 +960,16 @@ Look:
         jsr Record
         lda !Two
         sta $090D,x
-        lda !One
         ldy.w #$0000            ; how the game arranges it, from LoadNPCs
+        lda !One
+        bpl .original
+        phx                     ; the project's own ones have a list, see graphics.asm
+        jsr Wide
+        lda.l !SpriteMoves-!FirstSprite,x
+        plx
+        sta !Far
+        bra .arranged
+.original
         cmp #$2E
         bcc .kind
         ldy.w #$0003
@@ -969,6 +981,7 @@ Look:
         dey
 .kind
         sty !Far
+.arranged
         lda $0901,x
         and #$FC
         ora !Far
@@ -997,9 +1010,23 @@ DrawAll:
         rts
 
 ; Unpacks the 32 pieces of the sprite !One to !Buffer. The address is worked out as in
-; LoadSpriteGfx: 768 bytes each at first, then 384, 192 and 96.
+; LoadSpriteGfx: 768 bytes each at first, then 384, 192 and 96. Own ones have 768.
 UnpackSprite:
+        lda.b #$1B
+        sta !Bank
         lda !One
+        bpl .original
+        and #$7F
+        lsr #5
+        clc
+        adc.b #!SpriteBank
+        sta !Bank
+        lda !One
+        and #$1F
+        asl #3                  ; the same as for the first ones from here on
+        ldy.w #$8000
+        bra .found
+.original
         ldy.w #$8000
         cmp #$11
         bcs .second
@@ -1036,20 +1063,17 @@ UnpackSprite:
         clc
         adc !Y
         adc !X
-        tax
+        sta !From
         ldy.w #$0000
-        phb
-        pea.w (!Buffer>>16)<<8|(!Buffer>>16)
-        plb
-        plb
+        ldx.w #$0000
         lda.w #$0020
         sta !Count
 .piece
         lda.w #$0008
         sta !Bytes
 .pair
-        lda.l $1B0000,x
-        sta.w !Buffer,y
+        lda [!From],y
+        sta.l !Buffer,x
         inx #2
         iny #2
         dec !Bytes
@@ -1057,16 +1081,15 @@ UnpackSprite:
         lda.w #$0008
         sta !Bytes
 .single
-        lda.l $1B0000,x
+        lda [!From],y
         and.w #$00FF
-        sta.w !Buffer,y
-        inx
-        iny #2
+        sta.l !Buffer,x
+        iny
+        inx #2
         dec !Bytes
         bne .single
         dec !Count
         bne .piece
-        plb
         sep #$20
         rts
 

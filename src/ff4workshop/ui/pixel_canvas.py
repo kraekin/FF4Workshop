@@ -209,6 +209,9 @@ class PixelCanvas(ZoomArea):
         painter.drawImage(whole, self._image)
         if self.show_grid and not self.looking:
             self._paint_grid(painter, whole, event.rect() & whole)
+        for index, cell in enumerate(self.drawing.picture.cells):
+            if cell is None:  # There is nothing to draw on.
+                painter.fillRect(self._cell_area(index), QColor(COLORS["window"]))
         self._paint_copies(painter)
         self._paint_ghost(painter)
         painter.setClipping(False)
@@ -337,6 +340,10 @@ class PixelCanvas(ZoomArea):
             self._over = cell
             self.viewport().update()
         self.hovered.emit(at if cell is not None else None)
+
+    def keep_click(self) -> None:
+        """The same picture has only changed, so another quick click can draw on it too."""
+        self._clicked = self.drawing.picture if self.drawing else None
 
     def forget_press(self) -> None:
         """Something else has taken over, such as another picture."""

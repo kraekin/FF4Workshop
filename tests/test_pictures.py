@@ -236,7 +236,8 @@ def test_every_page_can_be_drawn_and_stored_again(book):
 
 
 def test_the_pages_show_all_graphics(book):
-    """Every byte of the graphics is on some page, except those listed here."""
+    """Every byte of the graphics is on some page, except those listed here, and empty pieces of
+    tilesets that no tile shows."""
     session, shown = book.session, bytearray(len(book.session.rom.data))
     for page in book.pages.values():
         for view in page.views:
@@ -246,10 +247,18 @@ def test_the_pages_show_all_graphics(book):
     for key in GRAPHICS:
         table = session.table(key)
         rest = shown[table.offset : table.end].count(0)
+        if key.startswith("mapGraphics"):
+            size = 32 if key in ("mapGraphics0", "mapGraphics15") else 24
+            for at in range(table.offset, table.end - size + 1, size):
+                if not any(shown[at : at + size]) and not any(session.rom.data[at : at + size]):
+                    rest -= size
         # Some tables end with a few bytes that are not enough for a piece.
         if rest >= 16 + 1:
             hidden[key] = rest
     assert hidden.pop("solarSystemGraphics") == 1024
+    # Moving pieces always take the places of 16, and 8 of the towers are past what is loaded.
+    assert hidden.pop("mapGraphics1") == 2 * 24
+    assert hidden.pop("mapGraphics8") == (12 + 8) * 24
     assert hidden == {}
 
 

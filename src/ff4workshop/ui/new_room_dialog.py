@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ff4workshop.services.map_choices import choices
+from ff4workshop.services.map_choices import options
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.new_rooms import EmptyRoom, picture_of, usual_room, why_no_fill
 from ff4workshop.services.painting import Pattern
@@ -56,8 +56,9 @@ class EmptyPage(QWidget):
         for key, name in _COMBOS:
             combo = self.combos[key]
             if key == "title":
-                combo.addItem("No title")
-            combo.addItems(choices(maps, key))
+                combo.addItem("No title", -1)
+            for value, title in options(maps, key).items():
+                combo.addItem(title, value)
             form.addRow(name, beside(combo, ListenButton(self._music)) if key == "song" else combo)
         self.combos["graphics"].activated.connect(self._tileset)
         self.combos["palette"].activated.connect(self._show)
@@ -89,16 +90,16 @@ class EmptyPage(QWidget):
 
     @property
     def room(self) -> EmptyRoom:
-        value = {key: combo.currentIndex() for key, combo in self.combos.items()}
-        title = value["title"] - 1 if value["title"] else None
+        value = {key: combo.currentData() for key, combo in self.combos.items()}
+        title = value["title"] if value["title"] >= 0 else None
         return EmptyRoom(
             title, value["graphics"], value["palette"], value["song"],
             value["battleBackground"], self.tile,
         )  # fmt: skip
 
     def _tileset(self) -> None:
-        usual = usual_room(self._maps, self.combos["graphics"].currentIndex())
-        self.combos["palette"].setCurrentIndex(usual.palette)
+        usual = usual_room(self._maps, self.combos["graphics"].currentData())
+        self.combos["palette"].setCurrentIndex(self.combos["palette"].findData(usual.palette))
         self.combos["battleBackground"].setCurrentIndex(usual.battle_scene)
         if not self._song_chosen:
             self.combos["song"].setCurrentIndex(usual.song)

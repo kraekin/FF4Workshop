@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from importlib import resources
 
 from ff4workshop.model.texts import TextRef
+from ff4workshop.services.export import build_rom
 from ff4workshop.services.sample_edits import sample
 from ff4workshop.services.saves import SavedGame
 from ff4workshop.services.story import StoryPoint
@@ -21,8 +22,8 @@ class Check:
     name: str
     expect: str
     start: dict
-    """What to start: a tile, script, cutscene, battle or story point, with ready-made
-    edits or not. "error" causes an error in the editor instead."""
+    """What to start: a new game, tile, script, cutscene, battle or story point, with
+    ready-made edits or not. "error" causes an error in the editor instead."""
 
     @property
     def map(self) -> int | None:
@@ -72,6 +73,8 @@ def build(testing: Testing, check: Check, point: StoryPoint | SavedGame | None =
     start = check.start
     if "edit" in start:
         testing = testing.with_maps(sample(testing.session, start["edit"]))
+    if start.get("new_game"):
+        return build_rom(testing.session)
     name = start.get("point") or start.get("story")
     if name:
         point = next(p for p in testing.story.points if p.name == name)

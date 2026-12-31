@@ -11,8 +11,10 @@ from ff4workshop.codecs.tilemap import FIELD_SIZE, pack, unpack_field
 from ff4workshop.errors import DataError
 from ff4workshop.model.entries import Entries
 from ff4workshop.model.maps import FIRST_WORLD_MAP, world_of
+from ff4workshop.rom.graphics import FIRST_TILESET
 from ff4workshop.services.export import room_for
 from ff4workshop.services.maps import WORLD_GRAPHICS, WORLD_LAYOUTS, Maps
+from ff4workshop.services.own_graphics import colours_made_for
 from ff4workshop.services.painting import LAYER1, LAYER2, Layers
 from ff4workshop.services.pictures.tile_pieces import TilePieces
 from ff4workshop.services.tiles import TILE_COUNT
@@ -169,6 +171,15 @@ class MapEditor:
             data = self._session.entries("mapProperties")[number]
             self._session.set_entry("mapProperties", number, field.write(data, value))
 
+    def choose(self, number: int, key: str, value: int) -> None:
+        """Change a property. A tileset brings the colours that were made for it, if there are
+        any."""
+        colours = colours_made_for(self._session, value) if key == "graphics" else None
+        with self._session.step(f"Change {self._field(key).name.lower()}", number):
+            self.set_property(number, key, value)
+            if colours is not None:
+                self.set_property(number, "palette", colours)
+
     def set_motion(self, number: int, bits: int) -> None:
         """Change how layer 2 moves. The bits are laid out as in the game."""
         with self._session.step("Change layer 2 movement", number):
@@ -192,7 +203,7 @@ class MapEditor:
 
     def maps_with(self, graphics: int) -> list[int]:
         """The used maps that have a tileset."""
-        if graphics >= WORLD_GRAPHICS:
+        if WORLD_GRAPHICS <= graphics < FIRST_TILESET:
             return [FIRST_WORLD_MAP + graphics - WORLD_GRAPHICS]
         self._look_up()
         return list(self._tilesets.get(graphics, ()))

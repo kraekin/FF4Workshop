@@ -7,7 +7,7 @@
 from ff4workshop.errors import DataError
 
 BANK_SIZE = 0x8000
-MAX_ROM_SIZE = 0x200000
+MAX_ROM_SIZE = 0x300000
 
 
 def to_offset(cpu: int) -> int:

@@ -36,7 +36,7 @@ _SOURCES = (
     "mapProperties", "mapTriggers1", "mapTriggers2", "npcProperties", "npcScript",
     "triggerScript", "eventScript", "moreEvents", "mapLayouts1", "mapLayouts2", "worldTriggers",
     "eventNames", "npcNames", "itemNames", "spellNames", "attackNames", "monsterName",
-    "battleCommandNames", "npcGraphicsProperties", "mapTitle", "characterNames",
+    "battleCommandNames", "npcGraphicsProperties", "spriteNames", "mapTitle", "characterNames",
     "autoBattleScript",
     "shopProperties", "CharInitEquip", "characterBattleCommands", "CharProp", "monsterItems",
     "monsterProperties", "monsterScript", "monsterAction", "monsterActionMoon",

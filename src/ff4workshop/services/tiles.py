@@ -6,12 +6,13 @@ screen refreshes, 60 a second, like the game's own counter.
 
 from ff4workshop.codecs.graphics import to_rgb, unpack_palette, unpack_tiles
 from ff4workshop.project.session import Session
-from ff4workshop.services.pictures.store import Store
+from ff4workshop.rom.graphics import PALETTE_SIZE
+from ff4workshop.services.own_graphics import FOUR_BIT_SETS, colours_like, tileset_like
+from ff4workshop.services.pictures.store import Store, moving_of, pieces_of, second_half
 
 TILE_COUNT = 128
 _WORDS = 0x100
 LOADED_TILES = 384
-FOUR_BIT_SETS = (0, 15)
 FOUR_BIT_TILES = 288
 
 _ANIMATED_FIRST = 288
@@ -23,6 +24,8 @@ _WATER_FIRST = 67
 _WATER_COUNT = 4
 WATER = range(_WATER_FIRST, _WATER_FIRST + _WATER_COUNT)
 """The graphics that flow, in one tileset."""
+WATER_REWRITES = range(_WATER_FIRST, _WATER_FIRST + 2 * _WATER_COUNT)
+"""What the game writes again for that, so nothing else can be there."""
 _TOWER_SETS = (8, 10, 11)
 _UNDERGROUND_SET = 9
 _SYLVAN_PALETTE = 15
@@ -32,13 +35,15 @@ _BLANK: Rows = (bytes(8),) * 8
 
 
 class TileSet:
-    """One of the 16 tilesets, drawn with one of the map palettes."""
+    """A tileset, drawn with one of the map palettes."""
 
     def __init__(self, session: Session, graphics: int, palette: int) -> None:
         self._session = session
         self._store = Store(session)
         self.graphics = graphics
         self.palette = palette
+        self._like = tileset_like(session, graphics)
+        """The original tileset that says what moves and what lights up."""
         data = session.entries("mapTilesets")[graphics]
         words = [data[i] | data[i + 1] << 8 for i in range(0, len(data), 2)]
         # The four corners of every tile are stored as four separate blocks.
@@ -64,34 +69,51 @@ class TileSet:
     # Loading
 
     def _load_tiles(self) -> list[Rows]:
-        four = self.graphics in FOUR_BIT_SETS
-        depth, count = (4, FOUR_BIT_TILES) if four else (3, LOADED_TILES)
-        data = self._following(f"mapGraphics{self.graphics}", 0, count * depth * 8)
-        tiles = _split(unpack_tiles(data, depth))
+        depth = 4 if self._like in FOUR_BIT_SETS else 3
+        # The game loads as much for either depth, also past the end of a table.
+        place = pieces_of(self._session, self.graphics)
+        tiles = _split(unpack_tiles(self._store.read(place.start, place.length), depth))
         # Tile numbers past the loaded ones show leftovers in the game, so leave them blank.
         return tiles + [_BLANK] * (1024 - len(tiles))
 
     def _load_frames(self) -> list[Rows]:
         """Four groups of four tiles, with four frames for each group."""
-        first = self._session.entries("mapAnimationSets")[self.graphics][0] * 16
-        return _split(unpack_tiles(self._following("mapAnimationGraphics", first * 24, 1536), 3))
-
-    def _following(self, key: str, start: int, length: int) -> bytes:
-        """Read past the end of a table when the game does. It always loads a fixed size."""
-        return self._store.read(self._session.table(key).offset + start, length)
+        place = moving_of(self._session, self.graphics)
+        return _split(unpack_tiles(self._store.read(place.start, place.length), 3))
 
     def _load_colours(self) -> list[int]:
-        """Row 0 is the text window's. The others combine this palette and the next one."""
+        """Row 0 is the text window's. The others have two halves."""
         sets = self._session.entries("mapPalettes")
-        first = unpack_palette(sets[self.palette])
-        after = self.palette + 1
-        second = unpack_palette(sets[after]) if after < len(sets) else [0] * 64
+        half = second_half(self._session, self.palette)
+        # The last original one has no second half. Those of the project that are gone are black.
+        first = unpack_palette((sets[self.palette] or bytes(PALETTE_SIZE))[:PALETTE_SIZE])
+        second = unpack_palette(
+            self._store.read(half, PALETTE_SIZE) if half else bytes(PALETTE_SIZE)
+        )
         colours = unpack_palette(self._session.entries("windowPalette")[0][:32])
         for row in range(1, 8):
             colours += first[row * 8 : row * 8 + 8] + second[row * 8 : row * 8 + 8]
         return colours
 
     # Parts, for editing a tileset
+
+    @property
+    def like(self) -> int:
+        """The original tileset that says what moves and what lights up."""
+        return self._like
+
+    @property
+    def base_colours(self) -> list[int]:
+        """The 128 colours without lights, as the console has them."""
+        return self._base_colours
+
+    def pixels(self, piece: int) -> bytes:
+        """The 64 colour numbers of a piece, without its row."""
+        return b"".join(self._tiles[piece])
+
+    def moving(self, group: int) -> bytes:
+        """The 16 pictures of four pieces that move together: four for each moment."""
+        return b"".join(b"".join(rows) for rows in self._frames[group * 16 : group * 16 + 16])
 
     def corners(self, tile: int) -> tuple[int, ...]:
         """The four pieces of a tile, with their colours and directions, as the game has them."""
@@ -100,8 +122,8 @@ class TileSet:
     @property
     def graphic_count(self) -> int:
         """How many 8 by 8 graphics the game loads for this tileset."""
-        loaded = FOUR_BIT_TILES if self.graphics in FOUR_BIT_SETS else LOADED_TILES
-        return max(loaded, _ANIMATED_FIRST + _ANIMATED_COUNT) if self.graphics else loaded
+        loaded = FOUR_BIT_TILES if self._like in FOUR_BIT_SETS else LOADED_TILES
+        return max(loaded, _ANIMATED_FIRST + _ANIMATED_COUNT) if self._like else loaded
 
     def graphic(self, number: int, row: int) -> bytes:
         """An 8 by 8 graphic in one of the 8 rows of colours."""
@@ -141,17 +163,17 @@ class TileSet:
         return self.animated
 
     def _tile_state(self, time: int) -> tuple[int, int]:
-        water = time // 2 if self.graphics == WATER_SET else 0
+        water = time // 2 if self._like == WATER_SET else 0
         return time >> 3 & 3, water
 
     def _place_animated(self, time: int) -> None:
         frame, water = self._tile_state(time)
-        if self.graphics != 0:
+        if self._like != 0:
             for group in range(4):
                 at = _ANIMATED_FIRST + group * 4
                 source = group * 16 + frame * 4
                 self._tiles[at : at + 4] = self._frames[source : source + 4]
-        if self.graphics == WATER_SET:
+        if self._like == WATER_SET:
             self._place_water(water)
 
     def _place_water(self, steps: int) -> None:
@@ -169,9 +191,9 @@ class TileSet:
 
     def _find_animated(self) -> set[int]:
         moving = set()
-        if self.graphics != 0:
+        if self._like != 0:
             moving |= set(ANIMATED)
-        if self.graphics == WATER_SET:
+        if self._like == WATER_SET:
             moving |= set(WATER)
         return {
             tile
@@ -183,7 +205,7 @@ class TileSet:
         """The 128 colours at a time, with any flashing lights applied."""
         colours = list(self._base_colours)
         step = time >> 3 & 7
-        if self.graphics in _TOWER_SETS:
+        if self._like in _TOWER_SETS:
             for key, at in (
                 ("towerBlueLight", 17),
                 ("towerRedLight", 33),
@@ -192,8 +214,9 @@ class TileSet:
                 colours[at] = self._light(key)[step]
             shift = self._light("towerBlueShift")
             colours[113:121] = [shift[(time >> 2 & 15) + i & 15] for i in range(8)]
-        elif self.graphics == _UNDERGROUND_SET:
-            key = "sylvanLights" if self.palette == _SYLVAN_PALETTE else "undergroundLights"
+        elif self._like == _UNDERGROUND_SET:
+            sylvan = colours_like(self._session, self.palette) == _SYLVAN_PALETTE
+            key = "sylvanLights" if sylvan else "undergroundLights"
             light = self._light(key)
             colours[17] = light[step]
             colours[18] = colours[82] = light[8 + step]
