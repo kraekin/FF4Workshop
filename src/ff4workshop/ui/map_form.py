@@ -63,7 +63,12 @@ _CHECKS = (
     ("addition", 0, "Layer 2 is see-through", False),
     ("passableFill", 0, "Block walking off the map", False),
     ("battleBackgroundPalette", 0, "Other battle colours", False),
+    ("magnetic", 0, "Magnetic, as in Cave Magnes", False),
 )
+_TIPS = {
+    "magnetic": "Whoever wears metal cannot act in battle. "
+    "Random battles are free of it once the Dark Elf is beaten.",
+}
 
 
 def problem_text(problems: list[Problem]) -> str:
@@ -220,8 +225,9 @@ class MapForm(QScrollArea):
         layout.addLayout(form)
         checks = set_margins(QVBoxLayout(), 0, M)
         self.checks: list[QCheckBox] = []
-        for place, (_, _, text, _) in enumerate(_CHECKS):
+        for place, (key, _, text, _) in enumerate(_CHECKS):
             box = QCheckBox(text)
+            box.setToolTip(_TIPS.get(key, ""))
             box.clicked.connect(lambda on, place=place: self._set_check(place, on))
             self.checks.append(box)
             checks.addWidget(box)

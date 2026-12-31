@@ -17,7 +17,7 @@ from ff4workshop.services.events import Events
 from ff4workshop.services.export import PoolUse, room_for
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
-from ff4workshop.services.new_rooms import NewRooms
+from ff4workshop.services.new_rooms import EmptyRoom, NewRooms
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.painting import Pattern, differences
 from ff4workshop.services.scene import Scene, open_scene
@@ -30,7 +30,7 @@ from ff4workshop.ui.map_canvas import MapCanvas
 from ff4workshop.ui.map_list import MapList
 from ff4workshop.ui.map_mouse import EVENTS, OBJECTS, TILES, MapMouse  # noqa: F401
 from ff4workshop.ui.map_selection import MapSelection
-from ff4workshop.ui.new_room_dialog import choose_map
+from ff4workshop.ui.new_room_dialog import choose_room
 from ff4workshop.ui.object_tools import ObjectTools
 from ff4workshop.ui.painter import Painter
 from ff4workshop.ui.panels import BottomPanel, TopPanel
@@ -326,11 +326,13 @@ class MapView(MapMouse, MapSelection, QWidget):
         return self._shared.may_paint(layer)
 
     def make_room_here(self) -> None:
-        """Turn an unused map number into a room that starts as a copy of another."""
+        """Turn an empty map number into a room, which starts empty or as a copy of another."""
         number, rooms = self.scene.map.number, NewRooms(self.editor, self.objects.editor)
-        like = choose_map(self, self.maps)
-        if like is not None:
-            self.edit(lambda: rooms.make(number, like))
+        wanted = choose_room(self, self.maps)
+        if isinstance(wanted, EmptyRoom):
+            self.edit(lambda: rooms.make_empty(number, wanted))
+        elif wanted is not None:
+            self.edit(lambda: rooms.make(number, wanted))
 
     def map_room(self) -> PoolUse:
         """The room where this map's first layer is stored."""

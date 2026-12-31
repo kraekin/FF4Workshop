@@ -229,7 +229,7 @@ def rows(tree) -> list:
 
 
 def test_the_map_list_after_undo_from_another_map(view, monkeypatch):
-    monkeypatch.setattr(map_view, "choose_map", lambda *_: 2)
+    monkeypatch.setattr(map_view, "choose_room", lambda *_: 2)
     fresh = MapList()
 
     def check():

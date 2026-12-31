@@ -162,7 +162,7 @@ QPushButton:default, QPushButton[primary="true"] {{
 }}
 QPushButton:default:hover, QPushButton[primary="true"]:hover {{ background: {acc_hover}; }}
 QPushButton:default:pressed, QPushButton[primary="true"]:pressed {{ background: {acc_pressed}; }}
-QPushButton[primary="true"]:disabled {{ background: {c['hover']}; border-color: {c['border']};
+QPushButton:default:disabled, QPushButton[primary="true"]:disabled {{ background: {c['hover']}; border-color: {c['border']};
     color: {c['text_off']}; }}
 QPushButton[danger="true"] {{ color: {c['danger']}; }}
 QPushButton[flat="true"], QToolButton[autoRaise="true"] {{ background: transparent; border: none; }}

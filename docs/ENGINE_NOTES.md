@@ -45,7 +45,9 @@ Source: ROM. This is the unused filler between the end of the table and the next
 | Map names | 1,231 | 0 |
 
 One byte does follow the triggers, but it holds `$80` instead of filler, so leave it alone.
-Map names are followed by one `$FF` and then by unknown data at file offset `$A9AF0`.
+Map names are followed by one `$FF`. The 396 bytes from `$A9AF0` on are map names of the Japanese game, such
+as "cave" and seven floors of the Lunar Subterrane, which the shorter English list did not cover. (ROM)
+The moon map is followed by the data for the view through the telescope, at `$B6B80`. (Disassembly)
 
 ## Routines and table reads in 1.1
 
@@ -211,9 +213,9 @@ Found for M6. Facts marked "simulator" were seen with the game's own code runnin
 - Opening a chest swaps tile `$78` for `$77`. On any other tile there is only the sound, so
   the chest is hidden. Tile `$78` is a chest in tilesets 1, 2, 5, 6, 7 and 9-14 only. (Code,
   ROM)
-- In byte 3 of a chest, `$10`, `$20` and unused low bits have no known meaning, but several
-  originals set them. Guarded chests are stored as `$C0` and the battle. 1,000 GP is stored
-  in both ways, `$81` and `$64`. (ROM)
+- In byte 3 of a chest, the game never reads `$20`, nor the low 5 bits without a battle, but
+  several originals set them. (Code) Guarded chests are stored as `$C0` and the battle. 1,000 GP is
+  stored in both ways, `$81` and `$64`. (ROM)
 - Byte 12 of a map's properties is its first chest number, kept at `$0FE7`. The number of
   chests, the next map's byte 12 minus this one, is at `$0711`. (Code, simulator)
 - The last map number of each side, 255 and 382, cannot have chests. (Code)
@@ -616,6 +618,25 @@ up to `0x9F900`. The credits never return. (Code; `tests/test_data_game.py` runs
 - A damage tile takes 50 HP a step from everyone who is alive and not floating, down to 1 HP. The
   amount is the 2 bytes at `0x01608`, in `sbc #50` of the routine at `$00:95E1`. (Code, simulator)
 - A map's title shows on arrival, but not when going back to the last map. (Code)
+
+## Bits that looked unknown
+
+Tested by flipping one bit everywhere and comparing memory and picture with the original: 55 maps, or 10
+to 12 fights where the party attacks by itself. A known bit was the control, and did change the fights.
+- **Map byte 0, `$80`:** the map is magnetic. Only the 11 maps of Cave Magnes have it. `0x00AC7` copies it
+  to `$1802`, and `0x180AD` to `$352C`. Whoever wears something with the metal bit then gets `$80` in
+  `$2005`. Before a random battle, `0x00AA4` clears it if event switch 225 is off. The switch is on in a new
+  game, and event 115, where the Dark Elf is beaten, turns it off. Chests with a battle do not look at the
+  switch. (Code, simulator, `tests/test_magnetic_game.py`)
+- **Condition 4, `$02`:** covering someone. The commands Cover and its opposite set and clear it. (Code)
+- **Character byte 22:** goes to `$102F`, which is level + 10 for monsters. Cry takes half of it from that
+  value of every monster, which makes them flee sooner. The first 9 records have 10. (Code)
+- **Monster conditions, byte 1, `$80`:** all of the targets instead of any. (Code)
+- **Never read by the game:** map byte 9 `$08` (set on 8 maps of the Watery Pass), map byte 10 `$02` (one unused
+  map), weapon byte 0 `$02` and `$08`, `$01`, `$04` and `$10`, weapon byte 2 `$80` (25 weapons), command target
+  `$08` (4 commands), character byte 0 `$20` and bytes 26 and 28 (always 0), and the second byte of tiles: `$02`
+  on maps and `$20` on world maps (no tile has them). (Code, simulator for those that are set)
+- Event command `$D6` shakes the layers by 8 pixels on every other picture by chance. (Code)
 
 ## Engine limits
 

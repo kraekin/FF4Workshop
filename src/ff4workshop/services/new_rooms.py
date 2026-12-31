@@ -1,18 +1,38 @@
-"""Turning a map number that the game never uses into a new room."""
+"""Turning a map number that the game never uses into a new room: an empty one, or a copy."""
 
-from ff4workshop.codecs.tilemap import pack
+from collections import Counter
+from dataclasses import dataclass, replace
+
+from ff4workshop.codecs.tilemap import FIELD_SIZE, pack
 from ff4workshop.errors import DataError
+from ff4workshop.model.maps import GameMap
 from ff4workshop.services.extras import EXTRAS
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
-from ff4workshop.services.painting import LAYER1, LAYER2
+from ff4workshop.services.painting import LAYER1, LAYER2, Layers
 from ff4workshop.services.random_battles import RandomBattles
 from ff4workshop.services.records import FIRST_WORLD, HALF
+from ff4workshop.services.scene import Scene
 
 _KEPT = 12
 """The number of the first chest, which goes with the map number."""
+_MOVES_ALONG = 0x86
+"""Layer 2 moves with layer 1, as in most rooms."""
+
+
+@dataclass(frozen=True)
+class EmptyRoom:
+    """What an empty room needs. The rest can be changed on the map's page afterwards."""
+
+    title: int | None
+    graphics: int
+    palette: int
+    song: int
+    battle_scene: int
+    tile: int
+    """Fills the room and the space around it."""
 
 
 def why_no_room(maps: Maps, number: int) -> str:
@@ -29,6 +49,55 @@ def shown_maps(maps: Maps) -> list[int]:
     return [n for n in maps.numbers if maps.is_used(n) or not why_no_room(maps, n)]
 
 
+def usual_room(maps: Maps, graphics: int) -> EmptyRoom:
+    """What most maps with a tileset have. None of them has everything, but it goes together."""
+    like = _maps_with(maps, graphics)
+    fields = maps.map_fields
+
+    def most(key: str) -> int:
+        found = Counter(fields[key].read(game_map.properties) for game_map in like)
+        return found.most_common(1)[0][0] if found else 0
+
+    fills = Counter(game_map.fill_tile for game_map in like)
+    plain = [tile for tile, _ in fills.most_common() if not why_no_fill(maps, graphics, tile)]
+    return EmptyRoom(
+        None, graphics, most("palette"), most("song"), most("battleBackground"), (*plain, 0)[0]
+    )
+
+
+def why_no_fill(maps: Maps, graphics: int, tile: int) -> str:
+    """Why a room cannot be full of a tile, or nothing."""
+    flags = maps.tile_flags(graphics)[tile]
+    if flags.trigger:
+        return "This tile runs a door, chest or event, and there is none yet. Choose another"
+    if flags.exit:
+        return "This tile is an exit, so the party would leave at once. Choose another"
+    return ""
+
+
+def picture_of(maps: Maps, room: EmptyRoom) -> Scene:
+    """The tileset of a room in its colours."""
+    any_map = replace(maps.get(0), graphics=room.graphics, palette=room.palette)
+    tiles = bytes([room.tile]) * FIELD_SIZE
+    return Scene(maps, replace(any_map, layer1=tiles, layer2=None, objects=()))
+
+
+def _maps_with(maps: Maps, graphics: int) -> list[GameMap]:
+    numbers = (n for n in range(maps.count) if maps.is_used(n))
+    return [found for found in map(maps.get, numbers) if found.graphics == graphics]
+
+
+def _behind(maps: Maps, graphics: int) -> bytes:
+    """A layer 2 of the tile that most maps with a tileset have there.
+
+    The game needs one: without it, it shows the layer of another map. (Simulator)
+    """
+    found = Counter()
+    for game_map in _maps_with(maps, graphics):
+        found.update(game_map.layer2 or b"")
+    return bytes([found.most_common(1)[0][0] if found else 0]) * FIELD_SIZE
+
+
 class NewRooms:
     def __init__(self, editor: MapEditor, objects: ObjectEditor) -> None:
         self._maps = objects.maps
@@ -40,33 +109,60 @@ class NewRooms:
 
     def make(self, number: int, like: int) -> None:
         """Copy the tiles, properties and weather of a map, but none of the things on it."""
-        if why := why_no_room(self._maps, number):
-            raise DataError(why)
+        self._check(number)
         layers = self._editor.layers(like)
         if LAYER1 not in layers:
             raise DataError("That map has no layout to copy")
         layers[LAYER1] = self._without_things(like)
+        layers.setdefault(LAYER2, _behind(self._maps, self._maps.get(like).graphics))
         with self._session.step("Make a new room", number):
-            self._copy_properties(number, like)
+            self._begin(number, self._session.entries("mapProperties")[like], layers)
             self._session.set_entry(EXTRAS, number, self._session.entries(EXTRAS)[like])
-            table = "mapLayouts2" if number >= HALF else "mapLayouts1"
-            for layer, key in ((LAYER1, "layout1"), (LAYER2, "layout2")):
-                slot = self._editor.free_slot(table)
-                if slot is None:
-                    raise DataError("This part of the game has no unused layout left")
-                if layer in layers:
-                    self._session.set_entry(table, slot, pack(layers[layer]))
-                self._editor.set_property(number, key, slot)
-            self._objects.clear(number)
             self._battles.set_rate(number, self._battles.rate(like))
             self._battles.set_group(number, self._battles.group(like))
 
-    def _copy_properties(self, number: int, like: int) -> None:
-        entries = self._session.entries("mapProperties")
-        data = entries[like][:_KEPT] + entries[number][_KEPT:]
-        self._session.set_entry("mapProperties", number, data)
+    def make_empty(self, number: int, room: EmptyRoom) -> None:
+        """Fill a map with one tile, without anything on it and without random battles."""
+        self._check(number)
+        if why := why_no_fill(self._maps, room.graphics, room.tile):
+            raise DataError(why)
+        values = {
+            "title": room.title or 0, "hideTitle": room.title is None,
+            "graphics": room.graphics, "palette": room.palette, "song": room.song,
+            "battleBackground": room.battle_scene, "fill": room.tile, "passableFill": 1,
+            "npcPalette2": 1,
+        }  # fmt: skip
+        layers = {
+            LAYER1: bytes([room.tile]) * FIELD_SIZE,
+            LAYER2: _behind(self._maps, room.graphics),
+        }
+        with self._session.step("Make a new room", number):
+            self._begin(number, bytes(_KEPT + 1), layers)
+            for key, value in values.items():
+                self._editor.set_property(number, key, int(value))
+            self._editor.set_motion(number, _MOVES_ALONG)
+            self._session.set_entry(EXTRAS, number, b"\0")
+            self._battles.set_rate(number, 0)
+            self._battles.set_group(number, 0)
+
+    def _check(self, number: int) -> None:
+        if why := why_no_room(self._maps, number):
+            raise DataError(why)
+
+    def _begin(self, number: int, properties: bytes, layers: Layers) -> None:
+        """Give a map its properties, layouts of its own, and an empty list of things."""
+        kept = self._session.entries("mapProperties")[number][_KEPT:]
+        self._session.set_entry("mapProperties", number, properties[:_KEPT] + kept)
         for key in ("layoutMSB", "npcMSB"):
             self._editor.set_property(number, key, int(number >= HALF))
+        table = "mapLayouts2" if number >= HALF else "mapLayouts1"
+        for layer, key in ((LAYER1, "layout1"), (LAYER2, "layout2")):
+            slot = self._editor.free_slot(table)
+            if slot is None:
+                raise DataError("This part of the game has no unused layout left")
+            self._session.set_entry(table, slot, pack(layers[layer]))
+            self._editor.set_property(number, key, slot)
+        self._objects.clear(number)
 
     def _without_things(self, like: int) -> bytes:
         """The first layer, with tiles that run nothing where doors and chests were."""

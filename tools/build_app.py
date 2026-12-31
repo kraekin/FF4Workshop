@@ -47,6 +47,8 @@ def main() -> int:
         "--python-flag=isolated",
         "--enable-plugin=pyside6",
         "--include-package-data=ff4workshop",
+        # Only for tests from the source.
+        "--noinclude-data-files=ff4workshop/data/test_sheets.json=",
         "--windows-console-mode=attach",
         "--company-name=Kraekin",
         "--product-name=FF4Workshop",

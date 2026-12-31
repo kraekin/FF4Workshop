@@ -1,6 +1,7 @@
 """Ready-made edits for test sheets. They are made on a copy, never in the user's project."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 from ff4workshop.codecs.script import ScriptCodec
@@ -30,7 +31,7 @@ from ff4workshop.services.events import Events
 from ff4workshop.services.extras import set_change, set_weather
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
-from ff4workshop.services.new_rooms import NewRooms
+from ff4workshop.services.new_rooms import NewRooms, usual_room
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
 from ff4workshop.services.painting import LAYER1, Pattern, block, paint
@@ -147,6 +148,10 @@ class _Things:
 
     def room(self, number: int, like: int) -> None:
         NewRooms(self.editor, self.objects).make(number, like)
+
+    def empty(self, number: int, graphics: int, **other: int) -> None:
+        room = replace(usual_room(self.maps, graphics), **other)
+        NewRooms(self.editor, self.objects).make_empty(number, room)
 
     def move(self, number: int, kind: str, place: int, x: int, y: int) -> None:
         item = self._item(number, kind, place)
@@ -296,6 +301,7 @@ _THINGS = {
         "npc",
         "door",
         "room",
+        "empty",
         "move",
         "delete",
         "battles",

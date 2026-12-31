@@ -95,10 +95,10 @@ POOLS = (
     _original("Battle dialogue", ("battleDialog",), 0x78000),
     _original("Overworld map", ("worldLayout1",), 0xB4400),
     _original("Underground map", ("worldLayout2",), 0xB6180),
-    # Something unknown begins at 0xB6B80.
+    # The data for the view through the telescope begins at 0xB6B80.
     _original("Moon map", ("worldLayout3",), 0xB6B80),
     _original("World map entrances", ("worldTriggers",), 0xD0000),
-    # Something unknown begins one byte after the last name.
+    # Map names of the Japanese game follow. Nothing uses them.
     _original("Map names", ("mapTitle",), 0xA9AEF),
     _original("Monsters", ("monsterProperties",), 0x736C0),
     _original("What monsters do and when", ("monsterScript", "monsterConditionScript"), 0x76700),

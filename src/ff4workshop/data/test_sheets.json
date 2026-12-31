@@ -1,5 +1,23 @@
 {
  "sheets": [
+    {"name": "Empty rooms and magnetic maps", "checks": [
+      {"id": "empty/own", "name": "An empty room of your own",
+       "expect": "First open an entry under Empty maps at the end of the map list, and click Make a new room here on the right. On the page Empty room, choose a tileset: the colours, the music and the battle scene change with it. Choose the tile that fills the room, and click Make the room. Paint a floor and some walls. Then click a tile of your floor and press F5: you stand in your room, it looks as in the editor, and you cannot walk off its edge. Afterwards press Ctrl+Z until the map is empty again. This check only starts the game in Baron.",
+       "start": {"point": "Baron as a Paladin", "tile": [0, 16, 27]}},
+      {"id": "empty/ready", "name": "A room from scratch",
+       "expect": "This is a ready-made edit. Your project is not changed. You stand in Kaipo, below a new door in the house on the left. Go in: you come to a plain wooden floor in the dark that is not in the original game, and the music of a town plays. No title is shown. A merchant there can be talked to. You cannot walk off the floor. Leave through the bottom of it, and you stand in front of the door again.",
+       "start": {"point": "Baron as a Paladin", "tile": [2, 8, 26],
+                 "edit": [["expand"], ["empty", 27, 5], ["paint", 27, 0, 1, 6, 6, 8, 6], ["paint", 2, 0, 112, 8, 25, 1, 1],
+                          ["door", 2, 8, 25, [27, 9, 10], "up", [9, 11]],
+                          ["npc", 27, 9, 7, 25, "26", null]]}},
+      {"id": "empty/magnet", "name": "A magnetic cave",
+       "expect": "This is a ready-made edit. Your project is not changed. The Misty Cave is magnetic now, as Cave Magnes is, and battles start sooner. Walk until one starts: whoever wears metal cannot act. Battles in other places are as always. In the editor it is the checkbox Magnetic, as in Cave Magnes, on the Map page.",
+       "start": {"point": "Mist Cave", "tile": [108, 14, 20],
+                 "edit": [["property", 108, "magnetic", 1], ["battles", 108, 60, 0]]}},
+      {"id": "empty/copy", "name": "A copy still works",
+       "expect": "First make another room on the page Copy of a map, from any house. It has the tiles, colours and music of that house, without its doors, chests and people. Then press Ctrl+Z until it is empty again. This check only starts the game in Baron.",
+       "start": {"point": "Baron as a Paladin", "tile": [0, 16, 27]}}
+    ]},
     {"name": "M17: Version 1.0", "checks": [
       {"id": "m17/error", "name": "An error on purpose",
        "expect": "Start this check: it causes a real error in the program, and no game starts. A window opens and says that something went wrong. Read the whole report: it has nothing about you, your PC, your files or your project in it. Click Copy report and paste it somewhere: it is the same text. Open folder shows it as a small text file. Close the window: the program goes on as before.",
@@ -975,7 +993,7 @@
     "expect": "First open Kaipo and press F2 for the Objects mode. Click Chest in the toolbar, then a free tile in the middle of town. Do the same with Character. Drag one of them to another place, and change what the chest holds. Then start this check, and let it expand the ROM if it asks: the character is there and can be talked to. The chest is not drawn in towns, so walk onto the tile above or below it, face it and press A.",
     "start": {"point": "Baron as a Paladin", "tile": [2, 16, 21]}},
    {"id": "m6/door", "name": "Make a room and a door yourself",
-    "expect": "First open Map 27, under Empty maps at the end of the map list. Click Make a new room here on the right, and choose a house to copy. Then open Kaipo, press F2, right-click a free tile in the middle of town and add a door. Choose New room (map 27), click the floor where the party should arrive, turn on Add a door back, and use the place. Then start this check: walk onto the door, and you arrive in your room. The door back brings you to Kaipo again.",
+    "expect": "First open Map 27, under Empty maps at the end of the map list. Click Make a new room here on the right, then Copy of a map, and choose a house. Then open Kaipo, press F2, right-click a free tile in the middle of town and add a door. Choose New room (map 27), click the floor where the party should arrive, turn on Add a door back, and use the place. Then start this check: walk onto the door, and you arrive in your room. The door back brings you to Kaipo again.",
     "start": {"point": "Baron as a Paladin", "tile": [2, 16, 21]}},
    {"id": "m6/undo", "name": "Undo everything",
     "expect": "First press Ctrl+Z until nothing is left to undo. Everything you added in Kaipo is gone again, and what you moved is back. Then start this check: Kaipo is as it always was.",

@@ -56,7 +56,7 @@ _GROUPS = (
     ("Curse, Sleep, Charm and others", None),
     ("What someone is doing", ("Counting down", "Jumping", "Twin magic", "Charging up",
                                "Defending", "In an egg", "Stopped", "Magnetized")),
-    ("Protection and others", ("Nearly dead", "Unknown", "One illusion", "Two illusions",
+    ("Protection and others", ("Nearly dead", "Covering", "One illusion", "Two illusions",
                                "Barrier", "Wall", "Losing HP", "Hiding")),
 )  # fmt: skip
 """The four bytes of conditions. The first two have names in the game."""

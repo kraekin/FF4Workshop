@@ -150,15 +150,16 @@ def test_every_check_starts(window, part, monkeypatch):
     monkeypatch.setattr(sys, "excepthook", lambda kind, error, trace: errors.append(kind))
     window.tests.open_sheet()
     dialog = window.tests._open[SheetWindow]
-    total = 0
+    total = on_purpose = 0
     for index in range(dialog.sheet.count()):
         dialog.sheet.setCurrentIndex(index)
         for row in range((part - index) % 4, dialog.checks.topLevelItemCount(), 4):
             dialog.checks.setCurrentItem(dialog.checks.topLevelItem(row))
+            on_purpose += dialog.checks.currentItem().text(0) == "An error on purpose"
             dialog.start.click()
             total += 1
     assert len(window.roms) + len(errors) == total
-    assert errors == ([RuntimeError] if part == 0 else [])  # The error on purpose of M17.
+    assert errors == [RuntimeError] * on_purpose
 
 
 @pytest.mark.parametrize("packaged", [False, True])

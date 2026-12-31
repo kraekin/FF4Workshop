@@ -1,5 +1,7 @@
 """Editing chests, doors, events and characters."""
 
+from dataclasses import replace
+
 import pytest
 
 from ff4workshop.errors import DataError
@@ -11,9 +13,9 @@ from ff4workshop.services.checks import Checks
 from ff4workshop.services.events import Events
 from ff4workshop.services.export import build_rom
 from ff4workshop.services.extras import change_of, set_change, set_weather, weather_of
-from ff4workshop.services.map_editing import MapEditor
+from ff4workshop.services.map_editing import LAYER1, MapEditor, Use
 from ff4workshop.services.maps import Maps
-from ff4workshop.services.new_rooms import NewRooms
+from ff4workshop.services.new_rooms import NewRooms, usual_room
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import CLOSED_CHEST, ObjectTiles
 from ff4workshop.services.random_battles import RandomBattles
@@ -280,6 +282,36 @@ def test_new_rooms(maps, objects):
     for number in (MISTY_CAVE, 253):
         with pytest.raises(DataError):
             rooms.make(number, KAIPO)
+
+
+@pytest.mark.parametrize("number", [27, 297])
+def test_empty_rooms(maps, objects, number):
+    rooms = NewRooms(objects._editor, objects)
+    for graphics in range(16):
+        wanted = usual_room(maps, graphics)
+        rooms.make_empty(number, wanted)
+        room = maps.get(number)
+        assert set(room.layer1) == {wanted.tile} == {room.fill_tile} and room.objects == ()
+        assert len(set(room.layer2)) == 1 and room.fill_blocked and not room.translucent
+        assert (room.graphics, room.palette, room.song) == (graphics, wanted.palette, wanted.song)
+        assert room.title_hidden and maps.name(number) == f"New room (map {number})"
+        assert RandomBattles(maps).rate(number) == 0
+        assert objects._editor.uses(number, LAYER1) == [Use(number, LAYER1)]
+        build_rom(maps.session)
+        maps.session.undo()
+        assert not maps.session.changed_tables()
+
+
+def test_what_an_empty_room_cannot_be_full_of(maps, objects):
+    rooms, usual = NewRooms(objects._editor, objects), usual_room(maps, 6)
+    flags = maps.tile_flags(6)
+    for what in ("trigger", "exit"):
+        tile = next(i for i, one in enumerate(flags) if getattr(one, what))
+        with pytest.raises(DataError):
+            rooms.make_empty(27, replace(usual, tile=tile))
+    with pytest.raises(DataError):
+        rooms.make_empty(KAIPO, usual)
+    assert not maps.session.changed_tables()
 
 
 def test_a_new_room_has_the_weather_of_the_other_map(maps, objects):

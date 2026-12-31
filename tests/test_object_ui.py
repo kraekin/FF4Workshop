@@ -1,5 +1,7 @@
 """Editing chests, doors, events and characters with the mouse, keys and forms."""
 
+from dataclasses import replace
+
 import pytest
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
@@ -7,6 +9,8 @@ from PySide6.QtWidgets import QMessageBox
 
 from ff4workshop.model.maps import Chest, Door, EventTrigger, Facing, Npc
 from ff4workshop.services.characters import SAYS_LINE
+from ff4workshop.services.new_rooms import EmptyRoom, usual_room
+from ff4workshop.services.painting import Pattern
 from ff4workshop.ui import export_question, map_view, object_tools
 from ff4workshop.ui.door_dialog import DoorDialog
 from ff4workshop.ui.main_window import MainWindow
@@ -324,10 +328,10 @@ def test_make_a_new_room(window, monkeypatch):
     assert form.new_room.isHidden() and "No door" in form.unused.text()
     view.open_map(27)
     assert not form.new_room.isHidden() and form.properties.isHidden()
-    monkeypatch.setattr(map_view, "choose_map", lambda parent, maps: None)
+    monkeypatch.setattr(map_view, "choose_room", lambda parent, maps: None)
     form.new_room.click()
     assert not window.session.changed_tables()
-    monkeypatch.setattr(map_view, "choose_map", lambda parent, maps: 14)
+    monkeypatch.setattr(map_view, "choose_room", lambda parent, maps: 14)
     form.new_room.click()
     room = view.scene.map
     assert room.number == 27 and room.layer1 and not room.objects
@@ -345,8 +349,46 @@ def test_make_a_new_room(window, monkeypatch):
 
 def test_choosing_what_a_new_room_starts_from(window):
     dialog = NewRoomDialog(window, window.view.maps)
+    dialog.tabs.setCurrentWidget(dialog.copy)
     assert not dialog.make.isEnabled() and dialog.make.toolTip()
-    assert 27 not in dialog.list._items
-    dialog.list.select(14)
-    assert dialog.like == 14 and dialog.make.isEnabled()
+    assert 27 not in dialog.copy.list._items
+    dialog.copy.list.select(14)
+    assert dialog.wanted == 14 and dialog.make.isEnabled()
+    dialog.tabs.setCurrentWidget(dialog.empty)
+    assert isinstance(dialog.wanted, EmptyRoom)
     dialog.deleteLater()
+
+
+def test_an_empty_room(window, monkeypatch):
+    """A tileset brings its colours. Music stays as soon as the user has chosen some."""
+    view = window.view
+    dialog = NewRoomDialog(window, view.maps)
+    page, combos = dialog.empty, dialog.empty.combos
+    assert dialog.wanted == usual_room(view.maps, 5) and dialog.make.isEnabled()
+
+    def choose(key, index):
+        combos[key].setCurrentIndex(index)
+        combos[key].activated.emit(index)
+
+    choose("graphics", 14)
+    assert dialog.wanted == usual_room(view.maps, 14)
+    choose("song", 3)
+    choose("title", 2)
+    choose("graphics", 6)
+    assert dialog.wanted == replace(usual_room(view.maps, 6), song=3, title=1)
+    door = next(i for i, flags in enumerate(view.maps.tile_flags(6)) if flags.trigger)
+    page.tiles.picked.emit(Pattern.single(door))
+    assert not dialog.make.isEnabled() and dialog.make.toolTip() and page.problem.text()
+    page.tiles.picked.emit(Pattern.single(1))
+    assert dialog.make.isEnabled() and not page.problem.text()
+    wanted = dialog.wanted
+    dialog.deleteLater()
+    window.modes.actions()[TILES].setChecked(True)
+    view.open_map(27)
+    monkeypatch.setattr(map_view, "choose_room", lambda parent, maps: wanted)
+    view.bottom.map_form.new_room.click()
+    room = view.scene.map
+    assert set(room.layer1) == {1} and room.title == "2F" and room.song == 3
+    assert view.canvas.picture is not None and problems(window) == []
+    window.undo.trigger()
+    assert view.scene.map.layer1 is None and not window.session.changed_tables()

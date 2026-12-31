@@ -80,8 +80,16 @@ Choose a tile on the right and paint with one of the tools:
   starts battles. **Walkable** (W) shows this on the map in colours.
 - **The map itself:** the **Map** page has its title, music, tileset, colours, battles and weather.
 
-**A new room:** on the Map page, choose **Make a new room here**, and pick a map to start from. The
-new room gets its tiles, colours and music, but no doors, chests or people.
+**A new room:** open a map under **Empty maps** at the end of the list, and choose **Make a new room
+here** on the Map page. There are two ways to start:
+
+- **Empty room:** choose a title, tileset, colours, music and battle scene, and the tile that fills
+  the room. Then paint the rest yourself.
+- **Copy of a map:** the new room gets the tiles, colours and music of another map, but no doors,
+  chests or people.
+
+**A magnetic map:** tick **Magnetic, as in Cave Magnes** on the Map page. Whoever wears metal cannot act in
+battles there. Random battles are free of it once the Dark Elf is beaten.
 
 **World maps** are at the top of the list. Their tiles also say which vehicles can cross or land.
 

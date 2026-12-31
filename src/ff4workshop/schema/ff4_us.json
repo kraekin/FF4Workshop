@@ -4020,6 +4020,13 @@
       "mask": 15,
       "stringTable": "battleBackgroundProperties"
      },
+     "magnetic": {
+      "type": "property",
+      "name": "Magnetic",
+      "begin": 0,
+      "mask": 128,
+      "bool": true
+     },
      "battleBackgroundPalette": {
       "type": "property",
       "name": "Alternate Palette",
