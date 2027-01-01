@@ -1,6 +1,7 @@
 """The choices for each map property and tile property, in plain words."""
 
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.own_backdrops import BACKDROP, backdrop_numbers
 from ff4workshop.services.own_graphics import colour_numbers, tileset_numbers
 
 WALKING = (
@@ -53,6 +54,9 @@ def options(maps: Maps, key: str) -> dict[int, str]:
         return {number: maps.tileset_name(number) for number in tileset_numbers(maps.session)}
     if key == "palette":
         return {number: maps.colours_name(number) for number in colour_numbers(maps.session)}
+    if key == BACKDROP:
+        numbers = backdrop_numbers(maps.session)
+        return {number: maps.labels.backdrop(number) for number in numbers}
     return dict(enumerate(_names(maps, key)))
 
 
@@ -62,5 +66,4 @@ def _names(maps: Maps, key: str) -> list[str]:
         return [labels.of("mapTitle", i) or "None" for i in range(len(session.entries("mapTitle")))]
     if key == "song":
         return [labels.song(i) for i in range(labels.song_count)]
-    table = {"battleBackground": "battleBackgroundProperties"}[key]
-    return [labels.of(table, i) for i in range(len(session.entries(table)))]
+    raise KeyError(key)

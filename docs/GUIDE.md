@@ -142,6 +142,22 @@ on maps**. You can also start with an empty picture.
 - Events can use your sprites too, in **Change how someone looks**.
 - There is room for 64, and they need the [3 MB ROM](#larger-roms).
 
+**Your own battle backgrounds:** click **Make my own copy** under **Battle scene** on the Map page, give it a
+name, and choose which maps get it. Then click **Edit background** to draw on it and change its colours. The
+graphics window has **New background from this one** under its list too.
+
+- To draw on the whole picture, choose **As in the game** above it. You can also export that as an image, change
+  it in another program and import it again.
+- A background is made of up to 40 pieces, which are repeated, so what you draw shows at every place that has
+  the same piece. A copy keeps the arrangement of the original, so
+  choose one that is close to what you want.
+- Some backgrounds have a second set of colours, such as the night of Field. A copy has both. **Other battle
+  colours** on the Map page shows the second one.
+- On the world maps, choose yours in **Game data > Battles**, under **Backgrounds on the world maps**.
+- In caves with water, battles on the water have a background with water. A map with your own background shows
+  yours everywhere.
+- There is room for 15, and they need the [3 MB ROM](#larger-roms).
+
 Things only work on tiles that run them. If a tile does not, the editor says so, and **Use a tile
 that works** fixes it.
 
@@ -214,9 +230,23 @@ The size of a picture cannot change, because the game needs it.
 
 ## Battle animations
 
-**Graphics > Battle animations** plays spells, weapons and items as in a battle. Change the steps,
-the pictures and the sounds, and play it again. If several attacks share an animation, **Make own
+**Graphics > Battle animations** shows spells, weapons and items as in a battle. Choose one and press
+**Play** (Space). Weapons are used by someone who can equip them. Change the steps, the pictures and
+the sounds, and play it again. If several attacks share an animation, **Make own
 copy** keeps your changes to one of them.
+
+**Your own pictures and colours:** many weapons share a picture, and many spells too. Click **Make my own
+copy** under **Weapon**, **Graphics** or **Colours**, give it a name, and choose who gets it. Then click
+**Edit graphics** and draw. The original stays as it is.
+
+- You can also start with an empty picture.
+- Every weapon and every attack can choose any of them, yours or the original ones.
+- Most weapons only show the first of the two pictures they have. Bows, whips and thrown weapons show both.
+- The marks of a hit always have the colours of the weapon, and their pictures are shared by all.
+- The graphics window has the same buttons, under the list and under the colours. To get rid of a copy, click
+  **Your picture** or **Your colours** and choose **Delete**. Everything that had it gets the original back.
+- There is room for 64 weapons, 40 pictures of magic and 64 sets of colours. They need the
+  [3 MB ROM](#larger-roms).
 
 ## Music and sound
 
@@ -255,8 +285,8 @@ You can also do it in **File > ROM size and free space**. You need the 2 MB ROM 
 
 You can go back to 1 MB as long as your changes fit.
 
-The ROM gets **3 MB** by itself if you make tilesets, colours or sprites of your own, and 2 MB again if
-you delete them all.
+The ROM gets **3 MB** by itself if you make tilesets, colours, sprites, battle backgrounds, or pictures of weapons
+and magic of your own, and 2 MB again if you delete them all.
 
 ## Sharing your work
 

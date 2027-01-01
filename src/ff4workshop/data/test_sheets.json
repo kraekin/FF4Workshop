@@ -1,5 +1,53 @@
 {
  "sheets": [
+    {"name": "M21, step 5: Own weapon and spell pictures", "checks": [
+      {"id": "effects/hammer", "name": "A hammer instead of a sword",
+       "expect": "This is a ready-made edit. Your project is not changed. Let Cecil fight: he hits with a light green hammer with a dark green handle, which was drawn from nothing. The marks of the hit are green too, because they always have the colours of the weapon. The weapons of the others look as always.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true,
+                 "edit": [["data", "monster", 0, "HP", 3000],
+                          ["effect", "weapon", 4, "Hammer", [["swing", 25]], true],
+                          ["effect", "effect colours", 24, "Hammer", [["swing", 25]]],
+                          ["picture", "rows", "weapon picture", 32, "Picture 1", [
+                           "....1111........", "..11662211......", ".1666622231.....", "166666222331....",
+                           "166662223331....", ".1662223331.....", "..1222333171....", "...123331571....",
+                           "....1111.1571...", "..........1571..", "...........1571.", "............1571",
+                           ".............157", "..............15", "...............1", "................"]],
+                          ["picture", "adjust", "weapon picture", 32, 100, 0, 0]]}},
+      {"id": "effects/fire", "name": "Green fire with a heart",
+       "expect": "This is a ready-made edit. Your project is not changed. Let Palom cast Fire1 on a monster: the fire is green, with a pale heart in the middle. Then let Palom cast Fire2 or Fire3, which have the same graphics in the original game: that fire is red and yellow as always.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true,
+                 "edit": [["data", "monster", 0, "HP", 3000],
+                          ["effect", "magic", 11, "Green fire", [["look", 29]]],
+                          ["effect", "effect colours", 12, "Green fire", [["look", 29]]],
+                          ["picture", "adjust", "attack picture", 32, 90, 0, 0],
+                          ["picture", "rows", "attack picture", 32, "Block 18", [
+                           "................", "..1111....1111..", ".122221..122221.", "1222222112222221",
+                           "1222222222222221", "1222222222222221", "1222222222222221", "1222222222222221",
+                           ".12222222222221.", "..122222222221..", "...1222222221...", "....12222221....",
+                           ".....122221.....", "......1221......", ".......11.......", "................"]]]}},
+      {"id": "effects/yours", "name": "Making your own pictures",
+       "expect": "First open Graphics > Battle animations and choose a weapon, for example Legend, which Cecil has in this check. Under Weapon, click Make my own copy and give it a name. Under Colours you can do the same, so that no other weapon changes with them. Then click Edit graphics below and draw. Do it with a spell too: there it is under Graphics. The preview in the window for battle animations shows what you drew. The graphics window can also make copies, with the button under the list and the one under the colours. Deleting a copy gives the weapon or spell the original one back. Then press F6, choose battle 0, and try both. This check only starts a battle.",
+       "start": {"point": "Baron as a Paladin", "battle": 0, "strong_party": true}}
+    ]},
+    {"name": "M21, step 4: Own battle backgrounds", "checks": [
+      {"id": "scenes/cave", "name": "A cave with another background",
+       "expect": "This is a ready-made edit. Your project is not changed. Battles in the Misty Cave take place in violet castle halls, with bright lines between the slabs of the floor. This is a copy of the background Castle with other colours and a drawing on it. Battles start sooner. Walk until one starts, and cast a spell or call a monster in it: while the background is dark and when it comes back, it looks as it should. Win it, and you are back in the cave as always.",
+       "start": {"point": "Toroia and the Dark Elf", "tile": [108, 14, 20], "random_battles": true,
+                 "edit": [["backdrop", 3, "Violet halls", [108]],
+                          ["picture", "adjust", "backdrop", 17, 200, 60, 0],
+                          ["picture", "box", "backdrop", 17, 0, 96, 32, 1, 1],
+                          ["picture", "box", "backdrop", 17, 0, 96, 1, 16, 1],
+                          ["battles", 108, 60, 0]]}},
+      {"id": "scenes/field", "name": "An evening on the world map",
+       "expect": "This is a ready-made edit. Your project is not changed. You stand in a meadow south of Baron. Walk on the grass until a battle starts. It takes place in the evening: the sky is pink, the mountains are brown, and the grass is purple. This is a copy of the background Field. Battles in a forest or a desert look as always.",
+       "start": {"point": "Baron as a Paladin", "tile": [512, 94, 177], "random_battles": true,
+                 "edit": [["backdrop", 0, "Evening", []],
+                          ["picture", "adjust", "backdrop", 17, 165, -25, -15],
+                          ["data", "terrain", 0, "Field", 17]]}},
+      {"id": "scenes/yours", "name": "Making your own background",
+       "expect": "First open the Misty Cave. On the Map page, click Make my own copy under Battle scene and give it a name. Then click Edit background, draw on it and change its colours. Choose As in the game above the picture to draw on the whole background: what you draw shows at every place with the same piece. In the graphics window, the button under the list makes a new background too, and names or deletes one. Backgrounds and colours of the original game stay as they are. You can choose yours under Battle scene for other maps, and for battles on the world maps in Game data > Battles, under Backgrounds on the world maps. Then press F6, choose battle 0, and look at your background. This check only starts the game in the Misty Cave.",
+       "start": {"point": "Toroia and the Dark Elf", "tile": [108, 14, 20]}}
+    ]},
     {"name": "M21, step 3: Own sprites for characters", "checks": [
       {"id": "sprites/town", "name": "New characters in a town",
        "expect": "This is a ready-made edit. Your project is not changed. A blue slime walks around to the left of where you start. It was drawn from nothing, and it looks different when it goes up, down and to the side. The soldier above you is a copy with other colours in the same picture: he wears red and white. All other soldiers, for example in the castle, look as always. Open the menu and close it, and go into a house and out again: both still look the same.",

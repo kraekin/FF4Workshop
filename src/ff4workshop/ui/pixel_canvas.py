@@ -71,6 +71,8 @@ class PixelCanvas(ZoomArea):
         """The poses or tiles in the picture, in pixels."""
         self.looking = False
         """The picture is only for looking: a click opens what is there."""
+        self.mark_copies = True
+        """Whether the same piece at other places gets a frame."""
         self.frame: Box | None = None
         """What a click would open."""
         self.selection: Box | None = None
@@ -244,7 +246,7 @@ class PixelCanvas(ZoomArea):
 
     def _paint_copies(self, painter: QPainter) -> None:
         """Show where else the piece under the mouse is."""
-        if self._over is None or self.looking:
+        if self._over is None or self.looking or not self.mark_copies:
             return
         copies = self.copies
         if len(copies) < 2:

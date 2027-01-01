@@ -9,17 +9,28 @@ from ff4workshop.model.own_pictures import COUNT as OWN_COUNT
 from ff4workshop.model.own_pictures import TABLE as OWN_TABLE
 from ff4workshop.project.session import Session
 from ff4workshop.rom.graphics import (
+    BACKDROP_COLOURS,
+    BACKDROP_PIECES,
+    FIRST_BACKDROP,
+    FIRST_BACKDROP_COLOURS,
+    FIRST_EFFECT_COLOURS,
     FIRST_PALETTE,
     FIRST_SPRITE,
     FIRST_TILESET,
+    MAGIC_SIZE,
     MOVING,
+    OWN_BACKDROPS,
+    OWN_EFFECT_COLOURS,
+    OWN_MAGIC,
     OWN_PALETTE,
     OWN_PALETTES,
     OWN_SPRITES,
     OWN_TILESETS,
+    OWN_WEAPONS,
     PALETTE_SIZE,
     PIECES,
     SPRITE_SIZE,
+    WEAPON_SIZE,
 )
 from ff4workshop.rom.space import ORIGINAL_SIZE, OWN_PICTURE
 from ff4workshop.schema.tables import Table
@@ -44,8 +55,9 @@ PALETTES = (
 TABLES = GRAPHICS + PALETTES
 OWN_START = ORIGINAL_SIZE
 """Where the store shows monsters' own pictures, one after the other, and then own tilesets,
-colours and sprites. In the finished ROM they have other places."""
+colours, sprites and battle backgrounds. In the finished ROM they have other places."""
 _GROUP = 16 * 24
+_BACKDROP_COLOURS, _EFFECT_COLOURS = 32, 16
 TILESET_PIECES, TILESET_MOVING = "tilesetPieces", "tilesetMoving"
 MAP_TABLES = (
     *(key for key in GRAPHICS if key.startswith("map") or key.startswith("world")),
@@ -82,6 +94,16 @@ def _own_places() -> tuple[_Own, ...]:
         (TILESET_MOVING, 0, OWN_TILESETS, MOVING),
         ("mapPalettes", FIRST_PALETTE, OWN_PALETTES, OWN_PALETTE),
         ("mapSpriteGraphics", FIRST_SPRITE, OWN_SPRITES, SPRITE_SIZE),
+        ("battleBackgroundGraphics", FIRST_BACKDROP, OWN_BACKDROPS, BACKDROP_PIECES),
+        (
+            "battleBackgroundPalette",
+            FIRST_BACKDROP_COLOURS,
+            BACKDROP_COLOURS - FIRST_BACKDROP_COLOURS,
+            _BACKDROP_COLOURS,
+        ),
+        ("weaponPictures", 0, OWN_WEAPONS, WEAPON_SIZE),
+        ("magicPictures", 0, OWN_MAGIC, MAGIC_SIZE),
+        ("attackPalette", FIRST_EFFECT_COLOURS, OWN_EFFECT_COLOURS, _EFFECT_COLOURS),
     ):
         found.append(_Own(table, first, count, size, start))
         start = found[-1].end
@@ -110,6 +132,8 @@ def start_of(session: Session, key: str, index: int = 0) -> int:
             return own.place(index)
     if found.items:
         return found.items[index][0]
+    if found.pointers:
+        return read_pointers(session.rom.data, found.pointers)[index]
     return found.offset + index * (found.item_length or 0)
 
 

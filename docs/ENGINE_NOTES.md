@@ -216,6 +216,18 @@ All from the code.
 - Tiles 16 to 31 are poses that only events show: 16 looks down, 20 raises a hand, 24 a hand up high,
   28 lies on the ground. Proven by `tests/test_own_sprites_game.py`, where copies of 18 sprites of all kinds
   look the same on 14 pictures, and copies of 5 also when an event gives them.
+- **Own battle backgrounds** (`patches/graphics.asm`, only in the 3 MB ROM) have numbers 17 to 31. A battle keeps
+  its background in `$1802`: `$1F` number, `$20` other colours, `$40` cave with water (the battle then takes
+  background 7), `$80` magnetic. A map has only 4 bits for the number, and the two above them (`$30` of its first
+  byte) are used at `$00:8216`, so a list at `$40:E100` has the own background of each map. `$00:874B`, at the
+  start of a battle, puts it into `$1802` and keeps `$20` and `$80`. It leaves the final battle (16) alone. The six
+  kinds of ground on the world maps are whole bytes for `$1802`, so they can have any number.
+  The lists for layouts, other colours, colours and darkness are copied to bank `$40` and read there. Darkness is
+  how many steps a spell makes the background darker: 6, and 31 for the final one. `$02:91E0` loads the 40 pieces
+  from bank `$41`. The screen is off at that time. The usual colours of a background have its number, so the other
+  colours of the original ones moved to 32 to 37. Proven in the simulator: copies of backgrounds 0 to 14 give the
+  same pieces, arrangement and colours in video memory, with both sets of colours
+  (`tests/test_own_backdrops_game.py`).
 
 Found for M6. Facts marked "simulator" were seen with the game's own code running.
 
@@ -938,6 +950,19 @@ Pieces are 8 by 8 pixels. 3bpp pieces have 24 bytes, 4bpp 32, 2bpp 16.
   colours, picture, script, effect. `attackPalette` has 64 rows of 8.
 - **Weapons:** 3bpp, 2 by 2. `weaponAnimationProperties` has 144 records of 4: colours, weapon (start at
   `0xB7B6D`), hit (start at `0xB7B57`), movement.
+- **Own pictures of weapons and magic** (`patches/graphics.asm`, only in the 3 MB ROM) have numbers from 32 on.
+  Every weapon picture is loaded at `$02:D96D` (LoadWeaponGfx), 8 pieces from piece `ROM[0xB7B6D + number]` of
+  `weaponGraphics`, so the second picture of one is the first of the next. Own ones have 192 bytes each in bank `$42`.
+  Pictures of magic are loaded at `$02:FE11` (LoadMagicGfx), which puts 128 pieces together from
+  `attackTilemap`. Own ones are 3,072 bytes each, as they are shown, 10 to a bank from `$56` on.
+  (All copies look the same on the screen as the originals, `tests/test_own_effects_game.py`)
+- **Own colours for both** have numbers from 64 on. The colour byte of a record is used whole, times 16, and the
+  originals are all below 64. In the 3 MB ROM the whole table (`$0E:CB00`) is at `$40:F000` with 128 rows. It is
+  read at `$01:EDC7`, `$02:90CB`, `$02:9194`, `$02:D8AA`, `$02:F54C`, `$02:F569`, and at `$03:F546` from row 5 on.
+- **Which picture of a weapon shows:** movements 0 to 3, 9 and 11 only show the first. 4 (bow), 5, 6, 7, 8 and 10 (whip)
+  show both. (Played every movement in the simulator and read the numbers of the sprites)
+- The stars of White (attack 11) start at random places: the number
+  into the random list at `$1900` counts on while the game waits. Comparing two runs needs that list empty.
 - **Battle backgrounds:** `battleBackgroundProperties` has 17 records of 4: top, middle or 0, layout of the
   bottom, first piece of the bottom. Layout byte: `$3F` piece, `$40` second row of 8 colours,
   `$80` upside down. 32 by 18 pieces. The 17 bytes at `0x1F7BC` choose other colours.
@@ -980,6 +1005,14 @@ with the pictures the editor shows, and runs every effect it offers from both si
 - Scripts 0 to 2 are the casting of black, white and call magic. No attack uses 55, 66 and 74.
 - Weapon record 0 is for bare hands. The hit of a monster does not read it.
 - Called monsters use the attacks 77 to 93. Asura has three, and Bahamut has the last one.
+- **What the battle tells its graphics:** `$34C7` is what was done (`$80` fight, `$40` magic, `$20` item,
+  `$10` command), `$34C8` its number, or for a fight the number of hits. Arrows, throwing stars and harps show
+  each hit, 16 at most. A claw stays out for hits / 8 + 8 screens.
+- **Who is seen:** `$F235` + place has the picture of each of the party, `$F0A3` + place the colours. The
+  picture is at byte place * `$800` of VRAM, the colours are in row 9 + place. Any of the 14 can
+  do every movement, also the claws.
+- `$03:AD67` (DoAttack) is a whole turn of the one in `$D2`. `test_animation_fighters_game.py` runs it and
+  compares it with the preview. A real turn only waits longer, for the number of the damage.
 
 ## Music and sound
 

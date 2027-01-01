@@ -17,9 +17,12 @@ from ff4workshop.model.data_refs import (
     WORLD_PICTURE,
 )
 from ff4workshop.model.pictures import Picture
+from ff4workshop.services.pictures.effect_pages import SHEET
 from ff4workshop.services.pictures.pages import PIECES, Page
 from ff4workshop.services.pictures.shapes import Box
 
+_BLOCK = 4
+"""Pieces."""
 _STEPS = 4
 """The pictures of a moving tile."""
 WALKS = (
@@ -117,6 +120,10 @@ def parts_of(page: Page, view: int) -> Parts | None:
         return Parts("Tiles", _grid(picture, 2, _count("Tile")))
     if kind == SPRITE_PICTURE and len(picture.cells) > 4:
         return Parts("Poses", _grid(picture, 2, _walks(page.walks)))
+    if kind == WEAPON_PICTURE and page.ref.index != SHEET:
+        if len(picture.cells) <= _BLOCK:
+            return None
+        return Parts("Pictures", _grid(picture, 2, _count("Picture", 1)))
     if kind in (VEHICLE_PICTURE, WEAPON_PICTURE, ATTACK_PICTURE):
         return Parts("Blocks", _grid(picture, 2, _count("Block", 1)))
     if kind == BATTLER:

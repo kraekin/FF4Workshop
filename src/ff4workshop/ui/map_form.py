@@ -7,17 +7,15 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFormLayout,
-    QHBoxLayout,
     QLabel,
-    QMenu,
     QPushButton,
     QScrollArea,
     QSpinBox,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from ff4workshop.model.data_refs import BACKDROP as BACKDROP_PICTURE
 from ff4workshop.model.data_refs import GROUP, SONG, TILE_PICTURE, DataRef
 from ff4workshop.model.maps import GameMap
 from ff4workshop.model.texts import TextRef
@@ -32,9 +30,10 @@ from ff4workshop.services.extras import (
     weather_of,
 )
 from ff4workshop.services.map_choices import MOTIONS, motion_choice, options
-from ff4workshop.services.map_editing import LAYER_NAMES, MapEditor
+from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.new_rooms import why_no_room
+from ff4workshop.services.own_backdrops import BACKDROP
 from ff4workshop.services.own_graphics import COLOURS, SOURCES, TILESET
 from ff4workshop.services.painting import LAYER1, LAYER2
 from ff4workshop.services.random_battles import RandomBattles
@@ -45,6 +44,7 @@ from ff4workshop.services.weather import WEATHER
 from ff4workshop.ui.event_questions import ask_expand_for_steps
 from ff4workshop.ui.fields import SearchCombo, fill_combo, narrow_combo, show_number
 from ff4workshop.ui.kit import L, M, mark, set_margins
+from ff4workshop.ui.layout_row import LayoutRow
 from ff4workshop.ui.listening import ListenButton, beside
 from ff4workshop.ui.own_button import OwnButton
 from ff4workshop.ui.side_panels import Technical
@@ -68,6 +68,8 @@ _CHECKS = (
     ("magnetic", 0, "Magnetic, as in Cave Magnes", False),
 )
 _TIPS = {
+    "battleBackgroundPalette": "Some battle scenes have a second set of colours, such as Field, "
+    "which has the night.",
     "magnetic": "Whoever wears metal cannot act in battle. If that is everyone, the battle is "
     "lost at once.\nThis ends when the Dark Elf is beaten, except for chests with a battle.",
 }
@@ -85,46 +87,6 @@ def problem_text(problems: list[Problem]) -> str:
             "the wrong one. Paint another tile, add something there, or undo.",
         )
     return "Marked in red: " + "\n".join(dict.fromkeys(texts))
-
-
-class LayoutRow(QWidget):
-    """Says who else uses a layout, and offers a separate copy."""
-
-    separate = Signal(int)
-    open_map = Signal(int)
-
-    def __init__(self, layer: int) -> None:
-        super().__init__()
-        self._layer = layer
-        self.uses = QToolButton(popupMode=QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.uses.setMenu(QMenu(self.uses))
-        self.button = QPushButton()
-        self.button.clicked.connect(lambda: self.separate.emit(self._layer))
-        row = set_margins(QHBoxLayout(self), 0, M)
-        row.addWidget(self.uses)
-        row.addWidget(self.button)
-        row.addStretch(1)
-
-    def load(self, maps: Maps, editor: MapEditor, game_map: GameMap, present: bool) -> None:
-        uses = editor.uses(game_map.number, self._layer) if present else []
-        others = [use for use in uses if (use.map, use.layer) != (game_map.number, self._layer)]
-        self.uses.setVisible(bool(others))
-        self.uses.setText(f"Shared by {len(uses)}")
-        self.uses.setToolTip("Painting on this layer changes all of these. Click to see them.")
-        menu = self.uses.menu()
-        menu.clear()
-        for use in others:
-            action = menu.addAction(f"{maps.name(use.map)}, {LAYER_NAMES[use.layer]}")
-            action.triggered.connect(lambda _, number=use.map: self.open_map.emit(number))
-        self.button.setText("Separate copy" if present else "Add layer")
-        self.button.setEnabled(bool(others) or not present)
-        self.button.setToolTip(
-            "Only this map uses this layout"
-            if present and not others
-            else "Give this map its own copy, so that painting changes no other map"
-            if present
-            else "Give this map a layer 2, filled with the first tile"
-        )
 
 
 class MapForm(QScrollArea):
@@ -171,13 +133,20 @@ class MapForm(QScrollArea):
         self.edit_graphics.clicked.connect(
             lambda: self.data_wanted.emit(DataRef(TILE_PICTURE, self._map.graphics))
         )
+        self.edit_backdrop = QPushButton("Edit background")
+        self.edit_backdrop.setToolTip("Draw on this battle scene, and change its colours")
+        self.edit_backdrop.clicked.connect(
+            lambda: self.data_wanted.emit(
+                DataRef(BACKDROP_PICTURE, self.combos[BACKDROP].currentData())
+            )
+        )
         self.edit_song = QPushButton("Edit song")
         self.edit_song.setToolTip("Show it in the window for music")
         self.edit_song.clicked.connect(
             lambda: self.data_wanted.emit(DataRef(SONG, self.combos["song"].currentIndex()))
         )
         self.combos: dict[str, QComboBox] = {}
-        self.own = {what: OwnButton(what, self._apply) for what in (TILESET, COLOURS)}
+        self.own = {what: OwnButton(what, self._apply) for what in (TILESET, COLOURS, BACKDROP)}
         self._own_from: tuple = ()
         for key, name in _COMBOS:
             self.combos[key] = combo = narrow_combo()
@@ -194,6 +163,8 @@ class MapForm(QScrollArea):
                 form.addRow("", self.own[key])
             if key == "palette":
                 form.addRow("", self.edit_graphics)
+            if key == BACKDROP:
+                form.addRow("", self.edit_backdrop)
         self.motion = narrow_combo()
         self.motion.addItems([name for name, _ in MOTIONS])
         self.motion.activated.connect(self._set_motion)

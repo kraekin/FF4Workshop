@@ -20,7 +20,7 @@ from ff4workshop.services.events import Events
 from ff4workshop.services.export import build_rom, fits, rom_size, space_report
 from ff4workshop.services.extra_fields import LOOK, with_fitting_colours
 from ff4workshop.services.maps import Maps
-from ff4workshop.services.own_graphics import SPRITE, OwnGraphics, sprite_numbers
+from ff4workshop.services.own_graphics import SPRITE, TILESET, OwnGraphics, sprite_numbers
 from ff4workshop.services.own_sprites import events_with
 from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.pictures.parts import parts_of
@@ -182,7 +182,7 @@ def window(app, rom, tmp_path):
     window = MainWindow()
     window.show()
     assert window.open_path(copy, BARON)
-    window.view.canvas.set_animated(False)
+    window.animate.setChecked(False)
     yield window
     window.session = None
     window.close()
@@ -238,7 +238,8 @@ def test_on_the_page_of_a_character(window, answer, monkeypatch):
     form.draw.click()
     pictures = window.pictures.window
     assert pictures.ref == DataRef(SPRITE_PICTURE, 128) and pictures.page.name == "Captain"
-    assert pictures.own.sprite_button.isVisible() and not pictures.own.button.isVisible()
+    assert pictures.own.buttons[SPRITE].isVisible()
+    assert not pictures.own.buttons[TILESET].isVisible()
     book = pictures.book
     for index, changes in ((SOLDIER, False), (128, True)):
         page = book.pages[DataRef(SPRITE_PICTURE, index)]
@@ -286,14 +287,14 @@ def test_in_the_graphics_window(window, answer, monkeypatch):
     tool.open(DataRef(SPRITE_PICTURE, SOLDIER))
     pictures = tool.window
     seen = answer("Spare", 1)
-    pictures.own.sprite_button.click()
+    pictures.own.buttons[SPRITE].click()
     assert seen[0][0].startswith("Only Soldier 1") and "Looks like" in seen[0][1]
     assert pictures.ref == DataRef(SPRITE_PICTURE, 128) and pictures.page.name == "Spare"
     assert someone(view.maps, GUARD).sprite == SOLDIER
     drawing = pictures.book.drawing(pictures.page, 0)
     assert drawing.colour_at(8, 8) is not None
     asked = confirm(monkeypatch)
-    pictures.own.sprite_button.remove.trigger()
+    pictures.own.buttons[SPRITE].remove.trigger()
     assert asked == ["No character uses it. You can undo this."]
     assert pictures.ref == DataRef(SPRITE_PICTURE, SOLDIER)
     window.undo.trigger()

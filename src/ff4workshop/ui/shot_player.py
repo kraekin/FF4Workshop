@@ -1,8 +1,12 @@
-"""Plays an animation of a battle, while the game's own code still draws the rest of it."""
+"""Plays an animation of a battle.
+
+Nothing plays by itself. Choosing an animation shows its first screen, and pressing Play lets the
+game's own code draw all of it, which takes less than a second. Only then it starts, so that the
+picture and the sounds can run without a stop.
+"""
 
 from collections.abc import Sequence
 from dataclasses import replace
-from math import ceil
 
 from PySide6.QtCore import QElapsedTimer, QRect, QSignalBlocker, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPaintEvent
@@ -19,19 +23,18 @@ from PySide6.QtWidgets import (
 )
 
 from ff4workshop.services.animations.screen import HEIGHT, WIDTH, Shot
+from ff4workshop.services.animations.soundtrack import heard_screen, sounds_of
 from ff4workshop.services.animations.stage import Scene, Stage, script_start
-from ff4workshop.services.sound.tune import sound_piece
 from ff4workshop.ui.kit import COLORS, M, WindowState, Worker, run_in_thread, set_margins
 from ff4workshop.ui.listening import listener
 from ff4workshop.ui.shot_picture import ShotPicture
-from ff4workshop.ui.turns import Turns
 
 _SCREENS = 60
 """The console shows so many in a second."""
-_LOOK, _WAIT = 15, 250
-"""Milliseconds between two looks at a recording, and from a change to a new one."""
-_AHEAD = 40
-"""How many screens have to be ready before it plays, so that it does not have to stop."""
+_LOOK, _WAIT = 8, 250
+"""Milliseconds between two looks at the clock, and from a change to a new recording."""
+_APART = 3
+"""How many screens the picture and the sound may be apart."""
 _KEPT = 12
 """How many recordings are kept, to show them again at once."""
 _SPEEDS = (("Full speed", 1.0), ("Half speed", 0.5), ("Quarter speed", 0.25), ("1/10 speed", 0.1))
@@ -91,24 +94,22 @@ class ShotPlayer(QWidget):
         self._recordings: dict[tuple[bytes, Scene], list[Shot]] = {}
         """What each scene looked like with a ROM."""
         self._worker: Worker | None = None
-        self._turns = Turns()
         self.shots: list[Shot] = []
+        self.whole = False
+        """Whether the shots are all of the animation, and not only its first screen."""
+        self._needs_all = False
         self.at = 0
         self._drawn: Shot | None = None
-        self._heard = 0
-        """The first screen whose sounds have not been played."""
         self._step: int | None = None
         self._wanted: int | None = None
         self._begun = 0.0
-        self._waits = False
-        """Whether it plays on as soon as more of it is ready."""
-        self.playing = True
+        self.playing = False
         self.view = ShotView()
         self.scene = QComboBox(toolTip="Who does it, and to whom")
         self.scene.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.cast = QCheckBox("With casting")
         self.cast.setToolTip("Also show what the attacker does before the spell")
-        self.play = QPushButton("Pause", autoDefault=False)
+        self.play = QPushButton("Play", autoDefault=False)
         self.play.setToolTip("Play or pause (Space)")
         self.play.setMinimumWidth(80)
         self.back = QPushButton("Back", autoDefault=False)
@@ -119,6 +120,7 @@ class ShotPlayer(QWidget):
         self.slider.setAccessibleName("Place in the animation")
         self.count = QLabel()
         self.count.setToolTip("The frame that is shown. There are 60 in a second")
+        self.repeat = QCheckBox("Repeat", checked=self._state.value("repeat", False, bool))
         self.sound = QCheckBox("Sound", checked=self._state.value("sound", True, bool))
         self.sound.setToolTip(listener().why_not or "Also play the sounds of the animation")
         self.sound.setEnabled(not listener().why_not)
@@ -126,7 +128,7 @@ class ShotPlayer(QWidget):
         for name, speed in _SPEEDS:
             self.speed.addItem(name, speed)
         self._clock = QElapsedTimer()
-        self._timer = QTimer(self, singleShot=True, timerType=Qt.TimerType.PreciseTimer)
+        self._timer = QTimer(self, interval=_LOOK, timerType=Qt.TimerType.PreciseTimer)
         self._timer.timeout.connect(self._tick)
         self._later = QTimer(self, singleShot=True, interval=_WAIT)
         self._later.timeout.connect(self._record)
@@ -137,8 +139,8 @@ class ShotPlayer(QWidget):
         first.addWidget(self.scene)
         first.addWidget(self.cast)
         first.addStretch(1)
-        first.addWidget(self.sound)
-        first.addWidget(self.speed)
+        for widget in (self.repeat, self.sound, self.speed):
+            first.addWidget(widget)
         for widget in (self.play, self.back, self.next):
             second.addWidget(widget)
         second.addWidget(self.slider, 1)
@@ -149,14 +151,15 @@ class ShotPlayer(QWidget):
         column.addLayout(first)
         column.addWidget(self.view, 1)
         column.addLayout(second)
-        self.scene.activated.connect(lambda: self._restart())
-        self.cast.clicked.connect(lambda: self._restart())
+        self.scene.activated.connect(lambda: self._begin_anew())
+        self.cast.clicked.connect(lambda: self._begin_anew())
         self.play.clicked.connect(lambda: self.set_playing(not self.playing))
         self.back.clicked.connect(lambda: self.go(self.at - 1))
         self.next.clicked.connect(lambda: self.go(self.at + 1))
         self.slider.valueChanged.connect(self.go)
+        self.repeat.toggled.connect(lambda on: self._state.set_value("repeat", on))
         self.sound.toggled.connect(self._switch_sound)
-        self.speed.activated.connect(lambda: self._mark_time())
+        self.speed.activated.connect(lambda: self._run())
 
     # What to play
 
@@ -164,7 +167,7 @@ class ShotPlayer(QWidget):
         self, scenes: Sequence[tuple[str, Scene]], casting: int | None, script: int | None,
         places: list[int], *, new: bool,
     ) -> None:  # fmt: skip
-        """Play something. If it is not new, stay at the same place and keep the choices."""
+        """Show something. If it is not new, stay at the same place and keep the choices."""
         names = [name for name, _ in scenes]
         if new or names != [self.scene.itemText(i) for i in range(self.scene.count())]:
             kept = self.scene.currentText() if not new else ""
@@ -177,9 +180,10 @@ class ShotPlayer(QWidget):
         self._script, self._places = script, places
         self.cast.setVisible(casting is not None)
         if new:
-            self._go_to_start()
-            self.playing = True
-        self._later.start(0 if new else _WAIT)
+            self._begin_anew()
+        else:
+            self._needs_all = self._needs_all or self.whole
+            self._later.start(_WAIT)
 
     @property
     def over_party(self) -> bool:
@@ -187,26 +191,25 @@ class ShotPlayer(QWidget):
         at = max(self.scene.currentIndex(), 0)
         return at < len(self._scenes) and not self._scenes[at][1].at_monsters
 
-    def _go_to_start(self) -> None:
-        """Stay at the first screen until the new recording is there."""
-        self.at = self._heard = 0
-        self._timer.stop()
-        self._turns.give()
-        listener().stop(self)
-
-    def _restart(self) -> None:
-        self._go_to_start()
+    def _begin_anew(self) -> None:
+        """Show the first screen, and wait there."""
+        self._halt()
+        self.playing = self.whole = self._needs_all = False
+        self.at, self._wanted = 0, None
         self._later.start(0)
+        self._show_state()
 
     # Recording
 
     def _record(self) -> None:
+        self._later.stop()
         if self._worker is not None:
             # Only one can run in the battle. It says when it has stopped.
             self._worker.cancelled = True
             return
         if not self._scenes or not self.isVisible():
             return
+        self._halt()
         scene = self._scenes[max(self.scene.currentIndex(), 0)][1]
         if self._casting is not None and self.cast.isChecked():
             scene = replace(scene, script=bytes((self._casting,)) + scene.script)
@@ -220,28 +223,22 @@ class ShotPlayer(QWidget):
         key = rom, scene
         if known := self._recordings.pop(key, None):
             self._recordings[key] = self.shots = known  # It is the newest one now.
-            self._waits = False
-            self._mark_time()
             self._recorded()
             return
         if again:
             self.view.show_image(QImage(), _STARTING)
         self.shots = shots = []
-        self._waits = True
+        self.whole, needs_all = False, self._needs_all
 
         def work(worker: Worker) -> None:
-            def stop() -> bool:
-                self._turns.wait()
-                return worker.cancelled
-
-            for shot in self._stage.play(rom, scene, stop):
+            for shot in self._stage.play(rom, scene, lambda: worker.cancelled):
                 shots.append(shot)
+                if not needs_all:
+                    return
             if not worker.cancelled:
                 self._keep(key, shots)
 
         self._worker = run_in_thread(work, on_error=self._failed, on_finished=self._recorded)
-        self._mark_time()
-        self._timer.start(_LOOK)
 
     def _keep(self, key: tuple[bytes, Scene], shots: list[Shot]) -> None:
         self._recordings[key] = shots
@@ -252,63 +249,95 @@ class ShotPlayer(QWidget):
     def recording(self) -> bool:
         return self._worker is not None or self._later.isActive()
 
+    def _ask_for_all(self) -> bool:
+        """Whether all of it is there. If not, it is recorded now."""
+        if not self.whole and not self._needs_all and self._scenes:
+            self._needs_all = True
+            self._later.start(0)
+        return self.whole
+
     def _failed(self, text: str) -> None:
         self._fail(text.splitlines()[0])
 
     def _fail(self, text: str) -> None:
         self.shots = []  # The next screen would take the place of the message.
+        self.playing = self.whole = self._needs_all = False
         self.view.show_image(QImage(), f"This cannot be shown.\n{text}.")
+        self._show_state()
 
     def _recorded(self) -> None:
         stopped = self._worker is not None and self._worker.cancelled
         self._worker = None
-        if stopped:
+        self.whole = any(self.shots is kept for kept in self._recordings.values())
+        if stopped or (self._needs_all and self.shots and not self.whole):
             self._record()
             return
+        self._needs_all = False
         self.at = min(self.at, max(len(self.shots) - 1, 0))
-        self._wanted = None
-        self._tick()
+        if self._wanted is not None:
+            steps = (i for i, shot in enumerate(self.shots) if self.step_of(shot) == self._wanted)
+            self.at, self._wanted = next(steps, self.at), None
+        self._show()
+        self._run()
 
     def stop(self) -> None:
         self._later.stop()
-        self._timer.stop()
-        listener().stop(self)
+        self._halt()
         self._scenes = ()
-        self._turns.give()
+        self.playing = self._needs_all = False
         if self._worker is not None:
             self._worker.cancelled = True
 
     # Playing
 
     def set_playing(self, on: bool) -> None:
-        self.playing = on
-        self._heard = self.at
-        if not on:
-            listener().stop(self)
-        elif self._scenes:
-            self._wanted = None  # Some steps are never seen, and then it would wait for ever.
-            self._timer.start(0)
-        self._mark_time()
+        self.playing = on and bool(self._scenes)
+        if self.playing:
+            self._wanted = None
+            if self.whole and self.at >= len(self.shots) - 1:
+                self.at = 0
+            self._ask_for_all()
+        self._run()
+
+    def _halt(self) -> None:
+        self._timer.stop()
+        listener().stop(self)
+
+    def _run(self) -> None:
+        """Begin at the screen that is shown now, with the picture and the sound together."""
+        self._halt()
+        if self.playing and self.whole:
+            if self.sound.isChecked() and listener().owner in (None, self):
+                track = sounds_of(self._stage.session, self.shots, self.at, self._speed)
+                if track is not None:
+                    listener().play(track, self)
+            self._count_from(self.at)
+            self._timer.start()
         self._show_state()
 
-    def _mark_time(self) -> None:
-        """Count the time from the screen that is shown now."""
-        self._begun = float(self.at)
+    @property
+    def _speed(self) -> float:
+        return self.speed.currentData()
+
+    def _count_from(self, screen: float) -> None:
+        self._begun = float(screen)
         self._clock.start()
 
     def go(self, at: int) -> None:
         """Show one screen and stay there."""
         self._wanted = None
-        if self.shots:
-            self.at = max(0, min(at, len(self.shots) - 1))
+        self.at = max(0, at)
         self.set_playing(False)
-        self._tick()
+        if self._ask_for_all():
+            self.at = min(self.at, len(self.shots) - 1)
+            self._show()
 
     def go_to_step(self, step: int) -> None:
         """Show where a step of the script is seen first."""
         self.set_playing(False)
         self._wanted = step
-        self._tick()
+        if self._ask_for_all():
+            self._recorded()
 
     def step_of(self, shot: Shot) -> int | None:
         if shot.step is None or self._script is None or shot.step[0] != self._start:
@@ -316,82 +345,50 @@ class ShotPlayer(QWidget):
         return self._places.index(shot.step[1]) if shot.step[1] in self._places else None
 
     def _tick(self) -> None:
-        self._turns.take()
-        self._show()
-        self._show_state()
-        if self._scenes and (self.playing or self._wanted is not None or self._worker is not None):
-            wait = self._until_next()
-            self._timer.start(wait)
-            plays = self.playing and not self._waits
-            self._turns.give(wait / 1000 if plays else None)
+        now = self._begun + self._clock.nsecsElapsed() / 1e9 * _SCREENS * self._speed
+        if listener().is_playing(self) and (step := listener().player.tick) is not None:
+            heard = heard_screen(step, self._speed)
+            if abs(heard - now) > _APART:
+                # Speakers need a moment to begin. The picture waits for them.
+                now = heard
+                self._count_from(heard)
+        if now < len(self.shots):
+            self.at = max(0, int(now))
+        elif self.repeat.isChecked():
+            self.at = 0
+            self._run()
         else:
+            # The last sound may go on.
             self._timer.stop()
-            self._turns.give()
+            self.at, self.playing = len(self.shots) - 1, False
+        self._show()
 
     def _show(self) -> None:
-        """Show the screen that is due."""
-        shots, count = self.shots, len(self.shots)
-        if self._wanted is not None:
-            found = (i for i, shot in enumerate(shots) if self.step_of(shot) == self._wanted)
-            at = next(found, None)
-            if at is not None:
-                self.at, self._wanted = at, None
-        elif self.playing and count and not self._still_waits():
-            passed = self._clock.nsecsElapsed() / 1e9 * _SCREENS * self.speed.currentData()
-            at = int(self._begun + passed)
-            self._play_sounds(min(at + 1, count))
-            if at < count:
-                self.at = at
-            elif self._worker is not None:
-                self.at, self._waits = count - 1, True
-            else:
-                self.at = self._heard = 0
-                listener().stop(self)
-                self._mark_time()
-        if self.at < count and shots[self.at] is not self._drawn:
-            self._drawn = shots[self.at]
+        """Draw the screen where it is now."""
+        if self.at < len(self.shots) and self.shots[self.at] is not self._drawn:
+            self._drawn = self.shots[self.at]
             self.view.show_image(self._picture.draw(self._drawn))
-            self.view.repaint()  # Before a recording goes on.
             step = self.step_of(self._drawn)
             if step != self._step:
                 self._step = step
                 self.step_shown.emit(step)
-
-    def _still_waits(self) -> bool:
-        if self._waits and (self._worker is None or len(self.shots) > self.at + _AHEAD):
-            self._waits = False
-            self._mark_time()
-        return self._waits
-
-    def _until_next(self) -> int:
-        """Milliseconds until there may be another screen to show."""
-        if not self.playing or self._waits or not self.shots:
-            return _LOOK
-        due = (self.at + 1 - self._begun) / (_SCREENS * self.speed.currentData())
-        return max(ceil(due * 1000 - self._clock.nsecsElapsed() / 1e6), 1)
-
-    def _play_sounds(self, end: int) -> None:
-        """Start the last sound since the last look at the clock. In the game, too, a new sound
-        ends the one before it."""
-        sounds = [one for shot in self.shots[self._heard : end] for one in shot.sounds]
-        self._heard = max(self._heard, end)
-        if sounds and self.sound.isChecked() and listener().owner in (None, self):
-            listener().play(sound_piece(self._stage.session, *sounds[-1]), self)
+        self._show_state()
 
     def _switch_sound(self, on: bool) -> None:
         self._state.set_value("sound", on)
-        if not on:
-            listener().stop(self)
+        if self.playing:
+            self._run()
 
     def _show_state(self) -> None:
-        count = len(self.shots)
+        count = len(self.shots) if self.whole else 0
         with QSignalBlocker(self.slider):
-            self.slider.setMaximum(max(count - 1, self.at if self._worker else 0))
+            self.slider.setMaximum(max(count - 1, 0))
             self.slider.setValue(self.at)
+        self.slider.setEnabled(bool(count))
         self.count.setText(f"{self.at + 1} of {count}" if count else "")
         self.play.setText("Pause" if self.playing else "Play")
-        for button in (self.play, self.back, self.next, self.slider):
-            button.setEnabled(bool(count))
+        for button in (self.play, self.back, self.next):
+            button.setEnabled(bool(self._scenes) and not self.view.text.startswith("This"))
 
     def showEvent(self, event) -> None:  # noqa: N802
         super().showEvent(event)

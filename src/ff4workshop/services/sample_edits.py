@@ -34,6 +34,8 @@ from ff4workshop.services.maps import Maps
 from ff4workshop.services.new_rooms import NewRooms, usual_room
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
+from ff4workshop.services.own_backdrops import BACKDROP
+from ff4workshop.services.own_effects import OwnEffects
 from ff4workshop.services.own_graphics import COLOURS, SPRITE, TILESET, OwnGraphics
 from ff4workshop.services.painting import LAYER1, Pattern, block, paint
 from ff4workshop.services.pictures.book import PictureBook
@@ -164,6 +166,18 @@ class _Things:
     def sprite(self, like: int, name: str, people: Sequence[int], empty: bool = False) -> None:
         """Copy a sprite, for some characters. The first has number 128."""
         OwnGraphics(self.maps.session).copy(SPRITE, like, name, list(people), empty=empty)
+
+    def backdrop(self, like: int, name: str, rooms: Sequence[int]) -> None:
+        """Copy a battle background, for some maps. The first has number 17."""
+        OwnGraphics(self.maps.session).copy(BACKDROP, like, name, list(rooms))
+
+    def effect(
+        self, what: str, like: int, name: str, users: Sequence[Sequence[Any]], empty: bool = False
+    ) -> None:  # fmt: skip
+        """Copy a picture of a weapon or of magic, or their colours, for some animations. The
+        first picture of each has number 32, and the first colours have 64."""
+        chosen = [DataRef(*user) for user in users]
+        OwnEffects(self.maps.session).copy(what, like, name, chosen, empty=empty)
 
     def tileset(self, name: str) -> None:
         """Make an empty tileset with colours. The first of each has number 32."""
@@ -337,6 +351,8 @@ _THINGS = {
         "empty",
         "own",
         "sprite",
+        "backdrop",
+        "effect",
         "tileset",
         "take",
         "tidy",

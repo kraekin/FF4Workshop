@@ -2,6 +2,7 @@
 
 from ff4workshop.model.data_refs import ITEM, DataRef
 from ff4workshop.model.texts import TextRef
+from ff4workshop.project.session import Session
 from ff4workshop.services import records
 from ff4workshop.services.data import summons
 from ff4workshop.services.data.catalog import (
@@ -63,6 +64,13 @@ _MENU_USES = {
     range(0xE6, 0xE7): "In the menu: does what an unused item of the original game did.",
 }
 FIRST_DESCRIBED, LAST_DESCRIBED = 0xCE, 0xF8
+
+
+def can_equip(session: Session, item: int) -> set[int]:
+    """The characters who can, by the numbers of their pictures."""
+    sets = session.entries("itemEquipability")
+    bits = int.from_bytes(sets[session.entries(_GEAR)[item][_HAND_BYTE] & 0x1F], "little")
+    return {who for who in range(14) if bits >> who & 1}
 
 
 class Items:

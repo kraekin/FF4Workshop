@@ -4,12 +4,14 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QWidget
 
 from ff4workshop.model.data_refs import (
+    BACKDROP,
     PICTURES,
     SPRITE_PICTURE,
     TILE_PICTURE,
     DataRef,
 )
 from ff4workshop.model.maps import Npc
+from ff4workshop.services import own_backdrops
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.pictures.links import PictureLinks
@@ -86,12 +88,23 @@ class PictureTool(QObject):
     def _colours_here(self, ref: DataRef) -> int | None:
         """The colours that the open map has for a picture."""
         here = self._view.scene.map
+        if ref.kind == BACKDROP and here.world is None:
+            return self._backdrop_colours(here.number, ref.index)
         if ref.kind == TILE_PICTURE and here.world is None and here.graphics == ref.index:
             return here.palette
         chosen = self._view.canvas.selected_object
         if ref.kind == SPRITE_PICTURE and isinstance(chosen, Npc) and chosen.sprite == ref.index:
             return npc_colours(self._view.maps.session, here.npc_palettes, chosen)
         return None
+
+    def _backdrop_colours(self, room: int, backdrop: int) -> int | None:
+        """The other colours, if battles on the open map have those."""
+        editor = self._view.editor
+        if editor.property(room, own_backdrops.BACKDROP) != backdrop:
+            return None
+        if not editor.property(room, "battleBackgroundPalette"):
+            return None
+        return self._view.maps.session.entries(own_backdrops.OTHERS)[backdrop][0] or None
 
     def _show_use(self, use: Use) -> None:
         if use.data:
@@ -123,7 +136,7 @@ class PictureTool(QObject):
         self._data.refresh()
         if self.is_open:
             self.window.refresh()
-            # After undo, a tileset or sprite can be gone.
+            # After undo, an own picture can be gone.
             if self.window.ref != place and place in self.window.book.pages:
                 self.window.show_one(place)
         return True

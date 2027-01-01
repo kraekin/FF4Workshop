@@ -119,7 +119,7 @@ class DataForm(QScrollArea):
             place = len(self._fields)
             field = add_field(
                 form, entry, lambda value, p=place: self._put(p, value), self._labels,
-                lambda *_, p=place: self._reset(p),
+                lambda *_, p=place: self._reset(p), self.wanted.emit,
             )  # fmt: skip
             if isinstance(field, QAbstractSpinBox):
                 field.editingFinished.connect(self.settled)

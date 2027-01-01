@@ -1,7 +1,8 @@
-"""Making a tileset, colours or a sprite of one's own, and naming and deleting them."""
+"""Making graphics of one's own as copies, and naming and deleting them."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Any
 
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -20,7 +21,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ff4workshop.model.data_refs import DataRef
+from ff4workshop.services.animations.links import is_listed, name_of
+from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.own_backdrops import BACKDROP, grounds_with
+from ff4workshop.services.own_effects import (
+    EFFECT_COLOURS,
+    MAGIC,
+    WEAPON,
+    OwnEffects,
+    effect_name,
+    own_effects,
+)
 from ff4workshop.services.own_graphics import (
     COLOURS,
     SPRITE,
@@ -38,11 +51,36 @@ class _Words:
     word: str
     what_for: str
     name: Callable[[Maps, int], str]
-    user_name: Callable[[Maps, int], str]
+    user_name: Callable[[Maps, Any], str]
     it: str = "it"
     user: str = "map"
     having: str = "with"
     page: str = "on the Map page"
+    this: str = ""
+    """What it is called if it has no name of its own."""
+    empty: str = ""
+    """What to know about starting with an empty picture, if that is possible."""
+    own: type = OwnGraphics
+    """Makes, names and deletes them."""
+
+
+def _effect(
+    what: str, word: str, user: str, it: str = "it", old: str = "The original stays as it is."
+) -> _Words:
+    """The words for pictures and colours of weapons and magic."""
+
+    def name(maps: Maps, number: int) -> str:
+        own = number in own_effects(maps.session, what)
+        return effect_name(maps.session, what, number) if own else f"the original {word}"
+
+    this = f"{'these' if it == 'them' else 'this'} {word}"
+    article = "" if it == "them" else "a "
+    return _Words(
+        word, f"Give this {user} {article}{word} of its own. {old}", name,
+        lambda maps, ref: name_of(Catalog(maps.session, maps.labels), ref), it, user,
+        page="in the window for battle animations", this=this, own=OwnEffects,
+        empty="" if what == EFFECT_COLOURS else "To draw everything yourself",
+    )  # fmt: skip
 
 
 _WORDS = {
@@ -62,16 +100,30 @@ _WORDS = {
         "the original stays as they are.",
         lambda maps, number: maps.labels.sprite(number), Maps.npc_name,
         user="character", having="that looks like", page='under "Looks like" of a character',
+        empty="To draw everything yourself. It walks in all four directions",
     ),
+    BACKDROP: _Words(
+        "background",
+        "Give battles on this map a background of their own. You can draw on it and change its "
+        "colours, and maps with the original stay as they are.",
+        lambda maps, number: maps.labels.backdrop(number), Maps.name,
+    ),
+    WEAPON: _effect(WEAPON, "picture", "weapon",
+                    old="You can draw on it, and other weapons stay as they are."),
+    MAGIC: _effect(MAGIC, "picture", "attack",
+                   old="You can draw on it, and other attacks stay as they are."),
+    EFFECT_COLOURS: _effect(EFFECT_COLOURS, "colours", "animation", "them",
+                            "No other weapon or attack changes with them."),
 }  # fmt: skip
 LARGER = (
-    "Own tilesets, colours and sprites need the 3 MB ROM, so the ROM you export will have that "
-    "size. Nothing else changes in the game."
+    "Own graphics like this need the 3 MB ROM, so the ROM you export will have that size. "
+    "Nothing else changes in the game."
 )
 
 
-Choices = list[tuple[str, list[int]]]
-"""Which maps or characters can get a copy, with a text for each."""
+Choices = list[tuple[str, list]]
+"""What can get a copy, with a text for each: numbers of maps or characters, or the references
+of weapons and attacks."""
 
 
 class CopyDialog(QDialog):
@@ -100,8 +152,8 @@ class CopyDialog(QDialog):
         self.buttons[0].setChecked(True)
         layout.addLayout(column)
         self.empty = QCheckBox("Start with an empty picture")
-        self.empty.setToolTip("To draw everything yourself. It walks in all four directions")
-        self.empty.setVisible(what == SPRITE)
+        self.empty.setToolTip(_WORDS[what].empty)
+        self.empty.setVisible(bool(_WORDS[what].empty))
         layout.addWidget(self.empty)
         if first:
             layout.addWidget(mark(QLabel(LARGER, wordWrap=True), role="hint"))
@@ -118,13 +170,13 @@ class CopyDialog(QDialog):
         self.setMinimumWidth(420)
 
     @property
-    def users(self) -> list[int]:
-        """The maps or characters that get the copy."""
+    def users(self) -> list:
+        """What gets the copy."""
         return self._choices[self._group.checkedId()][1]
 
 
 class OwnButton(QPushButton):
-    """Makes a copy of a tileset, colours or a sprite. For an own one it opens a menu."""
+    """Makes a copy of something. For an own one it opens a menu."""
 
     def __init__(
         self, what: str, apply: Callable[[Callable[[], int]], None],
@@ -134,10 +186,11 @@ class OwnButton(QPushButton):
         super().__init__()
         self._what, self._apply, self._text = what, apply, text
         self._maps: Maps | None = None
-        self._own: OwnGraphics | None = None
+        self._own: OwnGraphics | OwnEffects | None = None
         self._number = 0
         self._place: object = None
-        self._here: int | None = None
+        self._here: int | DataRef | None = None
+        self._near: Sequence[DataRef] = ()
         self._by_name = False
         self.choices = QMenu(self)
         self.rename = self.choices.addAction("Rename...", self._rename)
@@ -146,13 +199,15 @@ class OwnButton(QPushButton):
         self.clicked.connect(self._start)
 
     def load(
-        self, maps: Maps, number: int, place: object, here: int | None, by_name: bool = False
-    ) -> None:
-        """Place is what undo shows, and here the open map or character. On another page than
-        theirs, it is called by its name, and a copy does not need to have a map."""
+        self, maps: Maps, number: int, place: object, here: int | DataRef | None,
+        by_name: bool = False, near: Sequence[DataRef] = (),
+    ) -> None:  # fmt: skip
+        """Place is what undo shows, and here the open map, character or animation. On another
+        page than theirs, it is called by its name, and a copy does not need to have a user.
+        Near are the users that the open page is about."""
         self._maps, self._number, self._place, self._here = maps, number, place, here
-        self._by_name = by_name
-        self._own = OwnGraphics(maps.session)
+        self._by_name, self._near = by_name, near
+        self._own = self._words.own(maps.session)
         own, why = self._own.is_own(self._what, number), self._own.why_full(self._what)
         self.setMenu(self.choices if own else None)
         self.setText(f"Your {self._words.word}" if own else self._text)
@@ -172,11 +227,13 @@ class OwnButton(QPushButton):
     def _name(self) -> str:
         return self._words.name(self._maps, self._number)
 
-    def _users(self) -> list[int]:
-        """What would change too. Empty maps and characters without a map do not count."""
+    def _users(self) -> list:
+        """What would change too. What the game never shows does not count."""
         found = self._own.users_of(self._what, self._number)
         if self._what == SPRITE:
             return sorted({*found} & {*placed(self._maps)})
+        if self._words.own is OwnEffects:
+            return [ref for ref in found if is_listed(self._maps.session, ref)]
         return [number for number in found if self._maps.is_used(number)]
 
     def _choices(self) -> Choices:
@@ -186,24 +243,37 @@ class OwnButton(QPushButton):
         if not self._by_name:
             found.append((f"Only this {user} gets &{it}", [here]))
         else:
+            if near := [one for one in self._near if one in users]:
+                count = f"{len(near)} {user}s" if len(near) > 1 else user
+                get = "get" if len(near) > 1 else "gets"
+                found.append((f"&The {count} with this picture {get} {it}", near))
             if here in users:
                 name = words.user_name(self._maps, here).replace("&", "&&")
                 found.append((f"Only {name} gets &{it}", [here]))
-            found.append((f"&No {user} yet. You can choose it {words.page} later", []))
+            found.append((f"&No {user} yet. You can choose {it} {words.page} later", []))
         if len(users) > (here in users):
             count = f"All {len(users)} {user}s" if len(users) > 1 else f"The only {user}"
             having = words.having.replace("looks", "look") if len(users) > 1 else words.having
             get = "get" if len(users) > 1 else "gets"
-            found.append((f"&{count} {having} {self._name} {get} {it}", users))
+            found.append((f"&{count} {having} {words.this or self._name} {get} {it}", users))
         return found
 
     def _make(self) -> None:
         first = not has_own_graphics(self._maps.session)
-        dialog = CopyDialog(self.window(), self._what, self._name, self._choices(), first)
+        dialog = CopyDialog(self.window(), self._what, self._title, self._choices(), first)
         if dialog.exec():
             name, users, empty = dialog.name.text(), dialog.users, dialog.empty.isChecked()
             what, number, place = self._what, self._number, self._place
             self._apply(lambda: self._own.copy(what, number, name, users, place, empty))
+
+    @property
+    def _title(self) -> str:
+        """What a copy is named after. The pictures of weapons and magic have no names, so that
+        is what has them."""
+        words, users = self._words, [*self._near, *self._users()]
+        if words.own is OwnEffects and not self._own.is_own(self._what, self._number) and users:
+            return words.user_name(self._maps, self._here or users[0])
+        return self._name
 
     def _rename(self) -> None:
         name, ok = QInputDialog.getText(self.window(), "Rename", "Name", text=self._name)
@@ -227,6 +297,8 @@ class OwnButton(QPushButton):
         text = text or f"No {words.user} uses it."
         if self._what == SPRITE and (events := events_with(self._maps.session, self._number)):
             text += f" {events} event{'s' * (events > 1)} will show {back} too."
+        if self._what == BACKDROP and grounds_with(self._maps.session, self._number):
+            text += f" Battles on the world maps that have it get {back} too."
         box.setInformativeText(f"{text} You can undo this.")
         delete = box.addButton("Delete", QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(QMessageBox.StandardButton.Cancel)

@@ -28,6 +28,7 @@ from ff4workshop.services.pictures.pages import IN_GAME, PIECES
 from ff4workshop.services.pictures.patches import Patch
 from ff4workshop.ui.colour_adjust import AdjustDialog
 from ff4workshop.ui.picture_exchange import from_mime, to_mime
+from ff4workshop.ui.picture_files import ImportDialog, write_png
 from ff4workshop.ui.pixel_tools import Tool
 
 KEYS, CTRL, SHIFT = Qt.Key, Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
@@ -389,15 +390,45 @@ def test_the_game_view_is_only_for_looking(window, pictures):  # noqa: F811
     assert canvas.looking
 
 
-def test_a_click_on_a_background_opens_the_piece(window, pictures):  # noqa: F811
+def test_drawing_on_a_whole_background(window, pictures, monkeypatch, tmp_path):  # noqa: F811
+    """Every place with the same piece changes, without frames around them."""
     pictures.show_one(DataRef(BACKDROP, 4))
-    assert not pictures.canvas.looking and pictures.preview.isVisible()
-    pictures.choose_view(0)
-    at = pictures.canvas.drawing.picture.cells[5].at
-    click(pictures.canvas, (42, 2))
     assert pictures.page.views[pictures.view_number].name == PIECES
-    assert pictures.canvas.drawing.picture.cells[0].at == at
-    assert not window.session.is_dirty
+    assert pictures.preview.isVisible() and pictures.canvas.mark_copies
+    pictures.choose_view(0)
+    canvas = pictures.canvas
+    assert not canvas.looking and not canvas.mark_copies and pictures.column.isEnabled()
+    assert "draw on the whole background" in pictures.sharing.text()
+    drawing = canvas.drawing
+    before, same = bytes(drawing.pixels), drawing.users[drawing.picture.cells[5].at]
+    new = (drawing.colour_at(42, 2) + 1) % 8
+    pictures.colouring.pick(drawing.row_at(42, 2) * 8 + new)
+    click(canvas, (42, 2))
+    assert window.session.undo_name == "Draw" and len(same) > 1
+    after = canvas.drawing
+    for cell in same:
+        x, y = cell % 32 * 8 + 2, cell // 32 * 8
+        flipped = after.picture.cells[cell].flip >> 1 & 1
+        assert after.colour_at(x, y + (5 if flipped else 2)) == new
+    window.undo.trigger()
+    assert bytes(canvas.drawing.pixels) == before
+    # A file of the whole picture can come back with changes.
+    path, drawing = tmp_path / "whole.png", canvas.drawing
+    write_png(path, drawing, pictures.colouring.values)
+    image = QImage(str(path)).convertToFormat(QImage.Format.Format_ARGB32)
+    other = next(
+        (x, y) for y in range(144) for x in range(256)
+        if drawing.row_at(x, y) == drawing.row_at(40, 0)
+        and drawing.colour_at(x, y) not in (0, drawing.colour_at(40, 0))
+    )  # fmt: skip
+    wanted = drawing.colour_at(*other)
+    for cell in same:
+        down = 7 if drawing.picture.cells[cell].flip else 0
+        image.setPixel(cell % 32 * 8, cell // 32 * 8 + down, image.pixel(*other))
+    image.save(str(path))
+    monkeypatch.setattr(ImportDialog, "exec", lambda _: QDialog.DialogCode.Accepted)
+    pictures.exchange.import_file(path)
+    assert canvas.drawing.colour_at(40, 0) == wanted
 
 
 def test_fighters_open_with_a_pose(pictures):

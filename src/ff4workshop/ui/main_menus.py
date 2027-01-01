@@ -7,11 +7,11 @@ from ff4workshop.services.pictures.battle_pages import (
     BACKDROPS,
     BOSSES,
     CALLED,
-    EFFECTS,
     MONSTERS,
     PARTY,
     PORTRAITS,
 )
+from ff4workshop.services.pictures.effect_pages import EFFECTS
 from ff4workshop.services.pictures.map_pages import (
     LIGHT,
     MOVING,

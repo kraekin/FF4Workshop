@@ -285,10 +285,11 @@ def test_sound_of_an_animation(app, window):  # noqa: F811
     window.animations.open(DataRef(LOOK, 29))
     animations = window.animations.window
     player = animations.player
-    wait(app, lambda: player.shots and not player.recording, 60)
+    player.play.click()
+    wait(app, lambda: player.whole and player.playing, 60)
     assert any(shot.sounds for shot in player.shots)
     wait(app, lambda: listener().is_playing(player), 10)
-    assert listener().player.piece.effect == 13
+    assert [cue.effect for cue in listener().player.piece.cues] == [13]
     player.set_playing(False)
     assert not listener().player.is_playing
     # It does not interrupt what plays elsewhere.

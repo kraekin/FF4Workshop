@@ -112,6 +112,8 @@ class View:
     picture: Picture
     preview: bool = False
     """Only for looking, because the game shows the same pieces at many places."""
+    drawable: bool = False
+    """One can draw on the preview all the same."""
     rows: tuple[int, ...] = ()
     """The number of each row of pieces, if empty rows between them are left out."""
 

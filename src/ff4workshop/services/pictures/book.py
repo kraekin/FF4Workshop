@@ -3,9 +3,17 @@
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 
-from ff4workshop.model.data_refs import LIGHTS, SPRITE_PICTURE, TILE_PICTURE, DataRef
+from ff4workshop.model.data_refs import (
+    ATTACK_PICTURE,
+    BACKDROP,
+    LIGHTS,
+    SPRITE_PICTURE,
+    TILE_PICTURE,
+    WEAPON_PICTURE,
+    DataRef,
+)
 from ff4workshop.model.pictures import Colours, Picture
-from ff4workshop.rom.graphics import FIRST_SPRITE
+from ff4workshop.rom.graphics import FIRST_BACKDROP, FIRST_EFFECT, FIRST_SPRITE
 from ff4workshop.services.data.books import Row
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.maps import Maps
@@ -13,6 +21,7 @@ from ff4workshop.services.own_graphics import SOURCES as OWN_SOURCES
 from ff4workshop.services.own_graphics import is_own_tileset
 from ff4workshop.services.pictures.battle_pages import BattlePages
 from ff4workshop.services.pictures.drawing import Drawing
+from ff4workshop.services.pictures.effect_pages import SHEET
 from ff4workshop.services.pictures.map_pages import MapPages
 from ff4workshop.services.pictures.pages import Page, some_names
 from ff4workshop.services.pictures.parts import Part, picture_of
@@ -31,6 +40,7 @@ _SOURCES = (
     "prologueTilemap1", "prologueTilemap2", *OWN_SOURCES,
 )  # fmt: skip
 """What says how pieces are put together. The pages are made again when any of it changes."""
+_EFFECTS = (WEAPON_PICTURE, ATTACK_PICTURE)
 _ONLY_TILES = {"mapTilesets", "worldTilesets", "worldPaletteAssignments"}
 """These change while someone draws, and most pages have nothing to do with them."""
 _GRAIN = 8
@@ -123,6 +133,8 @@ class PictureBook:
             Row(ref, page.name, page.group,
                 ref.kind == TILE_PICTURE and is_own_tileset(ref.index) or
                 ref.kind == SPRITE_PICTURE and ref.index >= FIRST_SPRITE or
+                ref.kind == BACKDROP and ref.index >= FIRST_BACKDROP or
+                ref.kind in _EFFECTS and FIRST_EFFECT <= ref.index != SHEET or
                 not (self._pieces[ref].isdisjoint(grains) and self._places[ref].isdisjoint(words)))
             for ref, page in pages.items()
         ]  # fmt: skip
@@ -149,7 +161,7 @@ class PictureBook:
         own = self._pages[ref]
         names = {}
         for page in self._pages.values():
-            if page.ref in others:
+            if page.ref in others and not (page.ref.index == SHEET and page.ref.kind in _EFFECTS):
                 same = page.name == own.name
                 if same and page.group == own.group:
                     continue  # Such as the three attacks of Asura.

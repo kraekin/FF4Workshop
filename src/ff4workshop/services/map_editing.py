@@ -11,9 +11,10 @@ from ff4workshop.codecs.tilemap import FIELD_SIZE, pack, unpack_field
 from ff4workshop.errors import DataError
 from ff4workshop.model.entries import Entries
 from ff4workshop.model.maps import FIRST_WORLD_MAP, world_of
-from ff4workshop.rom.graphics import FIRST_TILESET
+from ff4workshop.rom.graphics import FIRST_BACKDROP, FIRST_TILESET
 from ff4workshop.services.export import room_for
 from ff4workshop.services.maps import WORLD_GRAPHICS, WORLD_LAYOUTS, Maps
+from ff4workshop.services.own_backdrops import BACKDROP, own_one_of, set_own_one
 from ff4workshop.services.own_graphics import colours_made_for
 from ff4workshop.services.painting import LAYER1, LAYER2, Layers
 from ff4workshop.services.pictures.tile_pieces import TilePieces
@@ -163,11 +164,18 @@ class MapEditor:
     # Map properties
 
     def property(self, number: int, key: str) -> int:
+        if key == BACKDROP and (own := own_one_of(self._session, number)):
+            return own
         return self._field(key).read(self._session.entries("mapProperties")[number])
 
     def set_property(self, number: int, key: str, value: int, name: str = "") -> None:
         field = self._field(key)
         with self._session.step(name or f"Change {field.name.lower()}", number):
+            if key == BACKDROP:
+                own = value >= FIRST_BACKDROP
+                set_own_one(self._session, number, value if own else None)
+                if own:
+                    return
             data = self._session.entries("mapProperties")[number]
             self._session.set_entry("mapProperties", number, field.write(data, value))
 

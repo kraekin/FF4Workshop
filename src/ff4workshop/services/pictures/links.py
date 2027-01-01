@@ -18,7 +18,7 @@ from ff4workshop.model.data_refs import (
     DataRef,
 )
 from ff4workshop.model.maps import FIRST_WORLD_MAP
-from ff4workshop.services.animations.links import look_with
+from ff4workshop.services.animations.links import look_with, swing_with
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.own_graphics import is_own_tileset
 from ff4workshop.services.use import Use
@@ -49,7 +49,7 @@ class PictureLinks:
                 return DataRef(ATTACK_PICTURE, looks[index - 1][1])
         if ref.kind == ITEM and 0 < index < _WEAPONS:
             looks = self._session.entries("weaponAnimationProperties")[index]
-            return DataRef(WEAPON_PICTURE, 0) if looks != bytes(4) else None
+            return DataRef(WEAPON_PICTURE, looks[1]) if looks != bytes(4) else None
         return None
 
     def home_of(self, ref: DataRef) -> Use | None:
@@ -62,6 +62,8 @@ class PictureLinks:
             return Use("Show the spell", data=DataRef(SPELL, spell))
         if ref.kind == ATTACK_PICTURE and (look := look_with(self._session, index)):
             return Use("Show an animation with it", data=look)
+        if ref.kind == WEAPON_PICTURE and (swing := swing_with(self._session, index)):
+            return Use("Show a weapon with it", data=swing)
         if ref.kind == WORLD_PICTURE:
             return Use("Show the map", place=(FIRST_WORLD_MAP + index, 0, 0))
         if ref.kind in (TILE_PICTURE, MOVING_PICTURE):

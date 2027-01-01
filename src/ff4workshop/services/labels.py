@@ -5,7 +5,7 @@ from typing import Any
 from ff4workshop.codecs.text import TextCodec
 from ff4workshop.errors import DataError
 from ff4workshop.project.session import Session
-from ff4workshop.rom.graphics import FIRST_SPRITE
+from ff4workshop.rom.graphics import FIRST_BACKDROP, FIRST_SPRITE
 from ff4workshop.services.names import Names
 
 
@@ -50,6 +50,13 @@ class Labels:
         if index < FIRST_SPRITE:
             return self.of("mapSpriteGraphics", index)
         return self.own("spriteNames", index - FIRST_SPRITE) or f"Own {index - FIRST_SPRITE + 1}"
+
+    def backdrop(self, index: int) -> str:
+        """A battle background, also an own one."""
+        own = index - FIRST_BACKDROP
+        if own < 0:
+            return self.of("battleBackgroundProperties", index)
+        return self.own("backdropNames", own) or f"Own {own + 1}"
 
     def switch(self, index: int) -> str:
         if own := self.own("switchNames", index):

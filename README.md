@@ -33,7 +33,7 @@ This project does not include or distribute ROMs or game data, so please do not 
 
 **Maps**
 - Paint all 383 maps and the three world maps, with stamps, fill, copy and paste.
-- Place chests, doors, event triggers and NPCs, and make new rooms.
+- Place chests, doors, event triggers and NPCs, and make new rooms, from a copy or from scratch.
 - Change tilesets, tile properties, music, encounters and colours.
 
 **Events and story**
@@ -49,7 +49,9 @@ This project does not include or distribute ROMs or game data, so please do not 
 
 **Graphics**
 - Draw tiles, sprites, portraits, monsters, battle backgrounds and the font, or import images.
-- Change palettes and battle animations, with a live preview.
+- Change palettes and battle animations, with a preview.
+- Add your own tilesets, colours, character sprites, battle backgrounds, and weapon and spell
+  pictures. A tileset can be built from the tiles of others.
 
 **Music and sound**
 - Play and edit every song and sound effect in a piano roll.
@@ -61,7 +63,8 @@ This project does not include or distribute ROMs or game data, so please do not 
 - Rain, snow and fog, and other screen changes between rooms.
 
 These need the larger 2 MB ROM, and so do new monsters, new cutscenes and most changes to the
-original ones. The editor can expand the ROM for you, and the game itself plays the same.
+original ones. Your own added graphics need 3 MB. The editor can expand the ROM for you, and the
+game itself plays the same.
 
 ## Getting started
 

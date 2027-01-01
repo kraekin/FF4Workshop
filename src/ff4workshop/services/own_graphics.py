@@ -1,4 +1,6 @@
-"""The project's own tilesets, colours and sprites for maps. They need the 3 MB ROM.
+"""The project's own graphics: tilesets, colours and sprites for maps, and battle backgrounds.
+
+They need the 3 MB ROM. Those of weapons and magic are in services/own_effects.py.
 
 Each begins as a copy. The numbers follow the original ones, so what maps have in common with
 the original tables works the same: tiles, properties and colours are more entries of those.
@@ -12,11 +14,13 @@ from ff4workshop.codecs.record import fields
 from ff4workshop.errors import DataError
 from ff4workshop.project.session import Session
 from ff4workshop.rom.graphics import (
+    FIRST_BACKDROP,
     FIRST_PALETTE,
     FIRST_SPRITE,
     FIRST_TILESET,
     MOVING,
     ORIGINAL_TILESETS,
+    OWN_BACKDROPS,
     OWN_PALETTE,
     OWN_PALETTES,
     OWN_SPRITES,
@@ -27,6 +31,9 @@ from ff4workshop.rom.graphics import (
     SPRITE_SIZE,
     TILES,
 )
+from ff4workshop.services import own_backdrops as backdrops
+from ff4workshop.services import own_effects as effects
+from ff4workshop.services.own_backdrops import BACKDROP
 from ff4workshop.services.own_sprites import show_instead
 from ff4workshop.services.pictures.store import (
     TILESET_MOVING,
@@ -44,6 +51,7 @@ COLOUR_KINDS, COLOUR_NAMES = "paletteKinds", "paletteNames"
 SPRITE_KINDS, SPRITE_NAMES, SPRITE_PIECES = "spriteKinds", "spriteNames", "mapSpriteGraphics"
 SOURCES = (
     TILESET_KINDS, TILESET_NAMES, COLOUR_KINDS, COLOUR_NAMES, SPRITE_KINDS, SPRITE_NAMES,
+    backdrops.KINDS, backdrops.NAMES, *effects.SOURCES,
 )  # fmt: skip
 """What says which own ones there are."""
 FOUR_BIT_SETS = (0, 15)
@@ -141,12 +149,13 @@ def stamp_keys(session: Session, graphics: int) -> tuple[int, ...]:
 
 
 def has_own_graphics(session: Session) -> bool:
-    return any(any(session.entries(key)) for key in (TILESET_KINDS, COLOUR_KINDS, SPRITE_KINDS))
+    kinds = TILESET_KINDS, COLOUR_KINDS, SPRITE_KINDS, backdrops.KINDS, *effects.KINDS
+    return any(any(session.entries(key)) for key in kinds)
 
 
 @dataclass(frozen=True)
 class _Kind:
-    """What tilesets, colours and sprites have in common."""
+    """What tilesets, colours, sprites and battle backgrounds have in common."""
 
     users: str
     """The table of what can have one: maps, or characters."""
@@ -178,12 +187,16 @@ _KINDS = {
         "npcGraphicsProperties", "", FIRST_SPRITE, OWN_SPRITES, SPRITE_KINDS, SPRITE_NAMES,
         "sprite", (), (SPRITE_PIECES,),
     ),
+    BACKDROP: _Kind(
+        _MAPS, BACKDROP, FIRST_BACKDROP, OWN_BACKDROPS, backdrops.KINDS, backdrops.NAMES,
+        "battle background", (), (),
+    ),
 }  # fmt: skip
 
 
 class OwnGraphics:
-    """Making, naming and deleting tilesets (TILESET), colours (COLOURS) and sprites (SPRITE).
-    Every call is one step."""
+    """Making, naming and deleting tilesets (TILESET), colours (COLOURS), sprites (SPRITE) and
+    battle backgrounds (BACKDROP). Every call is one step."""
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -205,11 +218,16 @@ class OwnGraphics:
 
     def like(self, what: str, number: int) -> int:
         """The original one that it began as."""
-        find = {TILESET: tileset_like, COLOURS: colours_like, SPRITE: sprite_like}[what]
+        find = {
+            TILESET: tileset_like, COLOURS: colours_like, SPRITE: sprite_like,
+            BACKDROP: backdrops.backdrop_like,
+        }[what]  # fmt: skip
         return find(self._session, number)
 
     def began_empty(self, what: str, number: int) -> bool:
-        """Whether one was made without a copy of anything."""
+        """Whether one was never another one, or not one that a map can have."""
+        if what == BACKDROP:
+            return backdrops.drawn_like(self._session, number) != self.like(what, number)
         if what == SPRITE and number >= FIRST_SPRITE:
             return len(self._session.entries(SPRITE_KINDS)[number - FIRST_SPRITE]) > 1
         return what == TILESET and is_empty_kind(self._session, number)
@@ -242,6 +260,9 @@ class OwnGraphics:
                 record = bytes([_MAN, True])
             elif self.is_own(what, number):
                 record = session.entries(kind.kinds)[number - kind.first]
+        elif what == BACKDROP:
+            parts, more = [], []
+            record = backdrops.new_kind(session, number)
         else:
             parts, more = [], [both_halves(session, number)]
         if place is None and users and kind.users == _MAPS:
@@ -254,6 +275,9 @@ class OwnGraphics:
                 session.set_entry(table, own, data)
             for table, data in zip(kind.more, more, strict=True):
                 session.set_entry(table, new, data)
+            if what == BACKDROP:
+                for (table, index), data in backdrops.copy_of(session, number, new).items():
+                    session.set_entry(table, index, data)
             self._give(kind, users, new)
         return new
 
@@ -309,6 +333,11 @@ class OwnGraphics:
                         self.set_colours_for(one, 0, place)
             elif what == SPRITE:
                 show_instead(session, number, like)
+            elif what == BACKDROP:
+                for ground in backdrops.grounds_with(session, number):
+                    session.set_entry(backdrops.GROUND, ground, bytes([like]))
+                for table, index in backdrops.places_of(number):
+                    session.set_entry(table, index, b"")
             for table in (kind.kinds, kind.names, *kind.parts):
                 session.set_entry(table, number - kind.first, b"")
             for table in kind.more:
@@ -319,10 +348,16 @@ class OwnGraphics:
         """Every map that has one, also the empty maps, or every character."""
         kind = _KINDS[what]
         found = enumerate(self._session.entries(kind.users))
+        if what == BACKDROP:
+            return [i for i, data in found if self._backdrop_of(i, data) == number]
         if kind.property:
             field = self._fields[kind.property]
             return [i for i, data in found if field.read(data) == number]
         return [i for i, data in found if data[0] == number]
+
+    def _backdrop_of(self, room: int, data: bytes) -> int:
+        own = backdrops.own_one_of(self._session, room)
+        return own or self._fields[BACKDROP].read(data)
 
     def _free(self, kind: _Kind) -> int | None:
         found = enumerate(self._session.entries(kind.kinds))
@@ -331,6 +366,11 @@ class OwnGraphics:
     def _give(self, kind: _Kind, users: list[int], number: int) -> None:
         for one in users:
             data = bytes([number])
+            if kind.property == BACKDROP:
+                own = self.is_own(BACKDROP, number)
+                backdrops.set_own_one(self._session, one, number if own else None)
+                if own:
+                    continue
             if kind.property:
                 old = self._session.entries(kind.users)[one]
                 data = self._fields[kind.property].write(old, number)

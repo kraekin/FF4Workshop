@@ -63,7 +63,9 @@ class ColourPanel(QWidget):
             buttons.addWidget(button)
         buttons.addStretch(1)
         layout = set_margins(QVBoxLayout(self), 0, L)
-        layout.addWidget(self.which)
+        self._choice = set_margins(QVBoxLayout(), 0, M)
+        self._choice.addWidget(self.which)
+        layout.addLayout(self._choice)
         layout.addWidget(self.swatches)
         layout.addWidget(self.mixer)
         layout.addLayout(buttons)
@@ -72,6 +74,10 @@ class ColourPanel(QWidget):
         layout.addWidget(self.sharing)
         layout.addWidget(self.restore, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addStretch(1)
+
+    def add_below_choice(self, widget: QWidget) -> None:
+        """Something to do with the whole set of colours that is shown."""
+        self._choice.addWidget(widget)
 
     def _connect(self) -> None:
         self.which.activated.connect(self._which_chosen)

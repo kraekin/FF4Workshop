@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from ff4workshop.codecs.animation import SIZES, SPEEDS
 from ff4workshop.model.data_refs import ATTACK_PICTURE, LOOK, SWING, WEAPON_PICTURE, DataRef
 from ff4workshop.model.scripts import SOUNDS as SOUND_COUNT
+from ff4workshop.rom.graphics import FIRST_EFFECT
 from ff4workshop.services.animations.library import (
     CASTING,
     EFFECT,
@@ -18,7 +19,9 @@ from ff4workshop.services.animations.library import (
 )
 from ff4workshop.services.animations.links import ITEM_LOOKS, WEAPONS
 from ff4workshop.services.animations.names import MOVEMENTS, WITHOUT_SCRIPT, effect_choices
-from ff4workshop.services.data.forms import CHOICE, Choices, Entry, Section
+from ff4workshop.services.data.forms import CHOICE, Choices, Entry, OwnChoice, Section
+from ff4workshop.services.own_effects import EFFECT_COLOURS, MAGIC, WEAPON, effect_name, own_effects
+from ff4workshop.services.pictures.effect_pages import SHEET
 from ff4workshop.services.pictures.pages import numbered, some_names
 from ff4workshop.services.sound.names import sound_name
 from ff4workshop.services.sound.tune import sound_piece
@@ -55,8 +58,12 @@ class AnimationForms:
         return Entry(name, CHOICE, get, put, choices, tip=tip)
 
     def palettes(self) -> Choices:
-        page = self._book.pictures.pages[DataRef(WEAPON_PICTURE, 0)]
+        page = self._book.pictures.pages[DataRef(WEAPON_PICTURE, SHEET)]
         return tuple(sorted((one.number, one.name) for one in page.colours))
+
+    def _with_own(self, entry: Entry, what: str, user: DataRef) -> Entry:
+        """A value that can be one of the project's own, with a button to make one."""
+        return replace(entry, own=OwnChoice(what, self._book.pictures.maps, user))
 
     def _named(self, names: Iterable[tuple[int, str]], word: str, count: int = 0) -> Choices:
         """Numbers with some of the things that use them."""
@@ -81,10 +88,11 @@ class AnimationForms:
     def look(self, ref: DataRef, attack: int) -> Section:
         library, row = self.library, attack - 1
         graphics = tuple(
-            (r.index, f"{r.index}: {page.name}")
+            (r.index, page.name if r.index >= FIRST_EFFECT else f"{r.index}: {page.name}")
             for r, page in self._book.pictures.pages.items()
-            if r.kind == ATTACK_PICTURE and page.used
+            if r.kind == ATTACK_PICTURE and r.index != SHEET
         )
+        user = DataRef(LOOK, attack)
         looks = self._attacks(lambda i: library.look(i)[SCRIPT])
         free = [i for i in range(len(CASTING), library.scripts)
                 if library.exists(i) and not library.users(i)]  # fmt: skip
@@ -93,8 +101,14 @@ class AnimationForms:
         sounds = self._attacks(lambda i: self.session.entries(SOUNDS)[i - 1][0])
         effect = library.look(attack)[EFFECT]
         entries = [
-            self._entry(ref, "Colours", LOOKS, row, PALETTE, self.palettes()),
-            self._entry(ref, "Graphics", LOOKS, row, GRAPHICS, graphics),
+            self._with_own(
+                self._entry(ref, "Colours", LOOKS, row, PALETTE, self.palettes()),
+                EFFECT_COLOURS,
+                user,
+            ),
+            self._with_own(
+                self._entry(ref, "Graphics", LOOKS, row, GRAPHICS, graphics), MAGIC, user
+            ),
         ]
         note = "This animation has no steps that can be changed."
         if effect not in WITHOUT_SCRIPT:
@@ -115,6 +129,17 @@ class AnimationForms:
         return Section("Look" if ref.kind == LOOK else f"Look of {name}",
                        tuple(entries), note)  # fmt: skip
 
+    def _weapons(self) -> Choices:
+        """The pictures of weapons. The page of an original one has the names of those with it."""
+        session = self.session
+        pages = [(r.index, page.name) for r, page in self._book.pictures.pages.items()
+                 if r.kind == WEAPON_PICTURE and r.index < FIRST_EFFECT]  # fmt: skip
+        own = own_effects(session, WEAPON)
+        return (
+            *((i, f"{i}: {name}") for i, name in pages),
+            *((i, effect_name(session, WEAPON, i)) for i in own),
+        )
+
     def swing(self, ref: DataRef) -> Section:
         records = self.session.entries(SWINGS)
 
@@ -124,8 +149,10 @@ class AnimationForms:
 
         note = "The movements of the party member and the weapon cannot be changed."
         return Section("Look", (
-            self._entry(ref, "Colours", SWINGS, ref.index, 0, self.palettes()),
-            self._entry(ref, "Weapon", SWINGS, ref.index, 1, used(1, "Weapon")),
+            self._with_own(self._entry(ref, "Colours", SWINGS, ref.index, 0, self.palettes()),
+                           EFFECT_COLOURS, ref),
+            self._with_own(self._entry(ref, "Weapon", SWINGS, ref.index, 1, self._weapons()),
+                           WEAPON, ref),
             self._entry(ref, "Hit", SWINGS, ref.index, 2, used(2, "Hit"),
                         "What is shown at the target"),
             self._entry(ref, "Movement", SWINGS, ref.index, 3, tuple(enumerate(MOVEMENTS)),

@@ -39,6 +39,8 @@ class Cue:
     effect: int | None = None
     memory: bytes | None = None
     """The memory with another song."""
+    pan: int = 0x80
+    """From how far right a sound effect comes, up to 255."""
     fade: Fade = Fade.NONE
     """The song gets quieter or louder."""
 
@@ -103,7 +105,7 @@ class TrackMachine:
                 self.sequencer, self.mixer = Sequencer(cue.memory), Mixer(cue.memory)
                 self.sequencer.play_song()
             if cue.effect is not None:
-                self.sequencer.play_effect(cue.effect)
+                self.sequencer.play_effect(cue.effect, cue.pan)
             if cue.fade:
                 self.sequencer.fade = cue.fade
 

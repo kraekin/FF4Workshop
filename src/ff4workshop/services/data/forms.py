@@ -37,6 +37,17 @@ class Entry:
     """How far an arrow of a number field goes."""
     original: Any = None
     """The value of the original game, if the form offers to go back to it."""
+    own: "OwnChoice | None" = None
+    """For a value that can be a copy of the project's own."""
+
+
+@dataclass(frozen=True)
+class OwnChoice:
+    what: str
+    """What is chosen: see services/own_effects.py."""
+    maps: Any
+    user: DataRef
+    """What has the value, and gets the copy."""
 
 
 @dataclass(frozen=True)

@@ -221,6 +221,7 @@ class PictureWindow(PictureFrame):
         self.tools.by_tiles = self.parts.by_tiles
         self.tools.load(drawing, values, self.parts.region, split, same, looking)
         self.canvas.set_looking(looking)
+        self.canvas.mark_copies = not self.parts.is_drawable_preview
         self.column.setEnabled(not looking)
         self.canvas.show_drawing(drawing, values)
         if not same:
@@ -243,7 +244,8 @@ class PictureWindow(PictureFrame):
         self.show_changed()
 
     def show_changed(self) -> None:
-        """What can be restored."""
+        """What can be restored, and whose the colours are."""
+        self.own.load_colours()
         changed = self.book.is_picture_changed(self._shown)
         self.acts.restore.setEnabled(changed)
         self.acts.restore_part.setVisible(self.part is not None)

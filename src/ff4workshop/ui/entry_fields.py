@@ -31,6 +31,7 @@ from ff4workshop.services.data.forms import (
 from ff4workshop.ui.fields import GpSpin, SearchCombo, narrow_combo
 from ff4workshop.ui.kit import XL, L, M, S, set_margins
 from ff4workshop.ui.listening import ListenButton, beside
+from ff4workshop.ui.own_button import OwnButton
 
 _SHORT = 12
 """Longer lists can be searched by typing."""
@@ -44,7 +45,8 @@ def look_of(entry: Entry) -> tuple:
     """What has to be the same for a field to stay when another value is shown."""
     boxes = entry.choices if entry.shape == FLAGS else ()
     buttons = entry.listen is not None, entry.original is not None
-    return entry.name, entry.shape, entry.least, entry.most, boxes, buttons
+    own = entry.own and entry.own.what
+    return entry.name, entry.shape, entry.least, entry.most, boxes, buttons, own
 
 
 def new_form() -> QFormLayout:
@@ -58,7 +60,9 @@ def new_form() -> QFormLayout:
 def add_field(
     form: QFormLayout, entry: Entry, put: Callable[[Any], None], labels: int = LABELS,
     reset: Callable[[], None] = lambda: None,
+    work: Callable[[Callable[[], int]], None] = lambda do: None,
 ) -> QWidget:  # fmt: skip
+    """Put changes the value, and work does something else that changes the project."""
     field = _field(entry, put)
     field.setToolTip(entry.tip)
     shown = field
@@ -71,6 +75,10 @@ def add_field(
         shown = beside(field, field.reset)
         shown.layout().addStretch(1)
     form.addRow(_label(None if entry.shape == CHECK else entry, labels), shown)
+    if entry.own:
+        field.own = OwnButton(entry.own.what, work)
+        field.own.setAutoDefault(False)
+        form.addRow("", field.own)
     return field
 
 
@@ -215,6 +223,8 @@ class FlagGrid(QWidget):
 def show_entry(field: QWidget, entry: Entry) -> None:
     value = entry.get()
     field.entry = entry
+    if entry.own:
+        field.own.load(entry.own.maps, value, entry.own.user, entry.own.user)
     if entry.original is not None:
         field.reset.setVisible(value != entry.original)
         words = _in_words(entry, entry.original)

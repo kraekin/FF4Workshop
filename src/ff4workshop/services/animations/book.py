@@ -4,18 +4,16 @@ from dataclasses import dataclass
 
 from ff4workshop.codecs.record import fields
 from ff4workshop.model.data_refs import LOOK, SWING, USED, DataRef
+from ff4workshop.services.animations.fighters import RYDIA, hands, who_casts, who_hits
 from ff4workshop.services.animations.library import CASTING, EFFECT, LOOKS, Library
 from ff4workshop.services.animations.links import (
-    ASURA,
-    BAHAMUT,
-    FIRST_CALL,
     FIRST_CALLED,
     ITEM_LOOKS,
     LAST_CALLED,
-    called_attack,
     calling_spell,
     has_look,
     is_used,
+    name_of,
 )
 from ff4workshop.services.animations.links import WEAPONS as BLADES
 from ff4workshop.services.animations.names import WITHOUT_SCRIPT
@@ -74,15 +72,7 @@ class AnimationBook:
     # The list
 
     def name(self, ref: DataRef) -> str:
-        catalog, index = self._catalog, ref.index
-        if ref.kind != LOOK:
-            return catalog.item(index) if index else "Bare hands"
-        if FIRST_CALLED <= index <= LAST_CALLED:
-            name = catalog.spell(spell := calling_spell(index))
-            return f"{name} (attack {index - called_attack(ASURA) + 1})" if spell == ASURA else name
-        name = catalog.spell(index)
-        # Some items use spells that share their name with a called monster.
-        return f"{name} (as an item)" if FIRST_CALL <= index <= BAHAMUT else name
+        return name_of(self._catalog, ref)
 
     @staticmethod
     def _group(ref: DataRef) -> str:
@@ -210,11 +200,17 @@ class AnimationBook:
 
     def _scenes(self, attack: int) -> tuple[tuple[str, Scene], ...]:
         if FIRST_CALLED <= attack <= LAST_CALLED:
-            return (("Called by the party", Scene.attack(attack, casting=_CALL, everyone=True)),)
+            # Asura helps the party.
+            there = not self._helps("attackProperties", calling_spell(attack))
+            scene = Scene.attack(
+                attack, casting=_CALL, everyone=True, at_monsters=there, who=RYDIA
+            )  # fmt: skip
+            return (("Called by the party", scene),)
         ways = {
             (monster, there, everyone): (
                 f"{'A monster' if monster else 'The party'} on {_whom(there, everyone)}",
-                Scene.attack(attack, from_monster=monster, at_monsters=there, everyone=everyone),
+                Scene.attack(attack, from_monster=monster, at_monsters=there, everyone=everyone,
+                             who=None if monster or attack >= FIRST_ATTACK else who_casts(attack)),
             )
             for monster in (False, True) for there in (True, False) for everyone in (False, True)
         }  # fmt: skip
@@ -240,13 +236,8 @@ class AnimationBook:
         return scenes[::-1] if helps else scenes
 
     def _swings(self, item: int) -> tuple[tuple[str, Scene], ...]:
-        rules = self._catalog.rules
-        right, left = item, 0
-        if item and rules.is_bow(item):
-            right, left = _ANY_ARROW, item
-        elif item and rules.is_arrow(item):
-            left = _ANY_BOW
-        return (("Hit a monster", Scene.weapon(right, left)),)
+        right, left = hands(self._catalog, item, _ANY_BOW, _ANY_ARROW)
+        return (("Hit a monster", Scene.weapon(right, left, who_hits(self.session, item))),)
 
 
 def _whom(monsters: bool, everyone: bool) -> str:

@@ -5,12 +5,14 @@ each animation, the battle is put back as it was, told what happens, and asked t
 the preview has everything that the program adds, such as called monsters and weapons.
 """
 
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 
 from ff4workshop.errors import SimulationError
 from ff4workshop.rom.address import to_offset
 from ff4workshop.services.animations.screen import Camera, Shot
+from ff4workshop.services.export import rom_size
 from ff4workshop.services.testing import Options, Testing
 from ff4workshop.simulator.cpu import Cpu
 from ff4workshop.simulator.fast import FastCpu
@@ -49,6 +51,15 @@ _LIST_SIZE = 256
 _HANDS, _HAND_SIZE = 0x32DB, 4
 _END, _FIGHT, _ITEM, _CALL = 0xFF, 0xC0, 0xC1, 0xC4
 _MONSTERS = 0x80
+_HITS, _FLAGS, _HIT = 8, 0x34C7, 0x80
+"""How often a weapon hits. Arrows, stars and harps show each hit."""
+_LOOKS, _COLOURS_OF = 0xF235, 0xF0A3
+"""Whose picture and colours each of the party has."""
+_COLOURS, _FIRST_MEMBER = 0xED50, 9
+_MEMBER_SIZE, _ROW_SIZE = 0x800, 32
+_NAMES, _NAME_SIZE = 0x1500, 6
+_NAME_OF = (0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 9, 2, 10, 11)
+"""Which name belongs to each picture. Cecil and Rydia have two pictures."""
 _LONGEST = 3000
 """Screens. The longest animation of the game takes about 600."""
 _BETWEEN_LOOKS, _LONGEST_START = 5_000, 30_000_000
@@ -63,15 +74,18 @@ LIVE = frozenset((
     "attackGraphicsProperties", "attackAnimationScript", "moreAnimationScripts",
     "attackAnimationFrame", "moreAnimationFrames", "attackSoundEffect", "itemSpellAnimation",
     "weaponAnimationProperties", "attackGraphics", "attackTilemap", "attackPalette",
-    "weaponGraphics", "summonPalettes", "summonGraphicsMap", "summonGraphicsAddress",
+    "weaponPictures", "magicPictures", "weaponPictureKinds", "magicPictureKinds",
+    "effectColourKinds", "weaponGraphics", "summonPalettes", "summonGraphicsMap",
+    "summonGraphicsAddress",
 ))  # fmt: skip
 """Tables that a running battle reads when it shows something. After any other change, the
 battle has to be started again."""
 _SILENT = frozenset((
     "songScripts", "songSamples", "songNames", "soundEffectScripts", "soundEffectPointers",
+    "weaponPictureNames", "magicPictureNames", "effectColourNames",
     "soundNames", "sampleNames", "brrSamples", "moreSamples", "moreSampleSettings",
 ))  # fmt: skip
-"""Tables that nothing on the screen depends on, because the sound chip is left out."""
+"""Tables that nothing on the screen depends on: names, and the sound chip is left out."""
 _ASKS, _EFFECT = 0x1E00, 2
 """Where the game says what the sound program should do, and the number for a sound effect.
 The sound and its side come after it. (ExecSound_ext)"""
@@ -88,6 +102,8 @@ class Scene:
     everyone: bool = False
     hands: tuple[int, int] | None = None
     """The items in the right and in the left hand."""
+    who: int | None = None
+    """Who of the characters does it, by the number of their picture."""
 
     @classmethod
     def attack(cls, number: int, *, casting: int | None = None, **more) -> "Scene":
@@ -98,8 +114,8 @@ class Scene:
         return cls(bytes((_ITEM, item)), **more)
 
     @classmethod
-    def weapon(cls, right: int, left: int = 0) -> "Scene":
-        return cls(bytes((_FIGHT,)), hands=(right, left))
+    def weapon(cls, right: int, left: int = 0, who: int | None = None) -> "Scene":
+        return cls(bytes((_FIGHT,)), hands=(right, left), who=who)
 
 
 class Stage:
@@ -112,6 +128,7 @@ class Stage:
         self._kept: dict = {}
         self._made_for: dict = {}
         self._rom = b""
+        self._people: tuple = ()
         self._rom_of: dict = {}
         """What was edited in the project when the ROM was built."""
 
@@ -123,8 +140,9 @@ class Stage:
         Nothing else may change the project meanwhile. The rest can run beside the window.
         """
         session = self.session
+        self._people = session.entries("characterGraphics"), session.entries("characterPalette")
         edited = {key: session.entries(key) for key in session.changed_tables()}
-        edited["size"] = session.expanded
+        edited["size"] = rom_size(session)
         now = {key: one for key, one in edited.items() if key not in LIVE | _SILENT}
         again = self._cpu is None or now != self._made_for
         if again:
@@ -220,8 +238,7 @@ class Stage:
             cpu.step()
         raise SimulationError("The animation does not end")
 
-    @staticmethod
-    def _tell(cpu: Cpu, scene: Scene) -> None:
+    def _tell(self, cpu: Cpu, scene: Scene) -> None:
         """Put what happens where the battle keeps it for its graphics."""
         ram = cpu.ram
         script = scene.script + bytes((_END,))
@@ -230,17 +247,45 @@ class Stage:
         monsters = [i for i in range(8) if ram[0x29A5 + i] != 0xFF]
         there = monsters if scene.at_monsters else range(_PARTY)
         chosen = there if scene.everyone else list(there)[:1]
-        who = monsters[0] if scene.from_monster else _first_ready(ram)
+        who = monsters[0] if scene.from_monster else self._member(cpu, scene.who)
         ram[_ATTACKER] = _MONSTERS if scene.from_monster else 0
         ram[_ATTACKER + 1] = who
         ram[_TARGETS] = _MONSTERS if scene.at_monsters else 0
         ram[_TARGETS + 1] = sum(0x80 >> i for i in chosen)
         ram[0x34C8] = 1
         if scene.hands:
+            ram[_FLAGS], ram[_FLAGS + 1] = _HIT, _HITS
             for hand, item in enumerate(scene.hands):
                 ram[_HANDS + who * _HAND_SIZE * 2 + hand * _HAND_SIZE] = item
         cpu.a, cpu.x, cpu.y, cpu.d, cpu.db = 5, 0, 0, 0, 0x7E
         cpu.p = M
+
+    def _member(self, cpu: Cpu, wanted: int | None) -> int:
+        """Who of the party does it. Someone who is not there takes the place of the first."""
+        ram, first = cpu.ram, _first_ready(cpu.ram)
+        there = [i for i in range(first, _PARTY) if ram[0x29C5 + i] != 0xFF]
+        if wanted is None:
+            return first
+        if here := [i for i in there if ram[_LOOKS + i] == wanted]:
+            return here[0]
+        pictures, colours = self._people
+        _rename(cpu, _NAME_OF[ram[_LOOKS + first]], _NAME_OF[wanted])
+        ram[_LOOKS + first] = ram[_COLOURS_OF + first] = wanted
+        at = first * _MEMBER_SIZE
+        cpu.vram[at : at + _MEMBER_SIZE] = pictures[wanted]
+        row = (_FIRST_MEMBER + first) * _ROW_SIZE
+        for place, start in (ram, _COLOURS), (cpu.colours, 0):
+            place[start + row : start + row + _ROW_SIZE] = colours[wanted]
+        return first
+
+
+def _rename(cpu: Cpu, old: int, new: int) -> None:
+    """Write another name in the window. It is there as tiles, each with a byte for its look."""
+    before, after = (bytes(cpu.ram[_NAMES + who * _NAME_SIZE :][:_NAME_SIZE]) for who in (old, new))
+    tiles = re.compile(b".".join(re.escape(bytes((tile,))) for tile in before), re.DOTALL)
+    for memory in (cpu.ram, cpu.vram):
+        for found in list(tiles.finditer(bytes(memory))):
+            memory[found.start() : found.end() : 2] = after
 
 
 def _finish(cpu: Cpu, stop: Callable[[], bool]) -> bool:

@@ -14,7 +14,7 @@ from ff4workshop.model.data_refs import (
 from ff4workshop.project.session import Session
 from ff4workshop.services.animations.library import EFFECT, GRAPHICS, LOOKS
 from ff4workshop.services.animations.names import NOTHING
-from ff4workshop.services.data.catalog import FIRST_ATTACK, FIRST_USABLE, LAST_USABLE
+from ff4workshop.services.data.catalog import FIRST_ATTACK, FIRST_USABLE, LAST_USABLE, Catalog
 
 FIRST_CALL, ASURA, BAHAMUT = 49, 62, 63
 """The spells that call monsters."""
@@ -34,6 +34,24 @@ def calling_spell(attack: int) -> int:
     if attack == LAST_CALLED:
         return BAHAMUT
     return min(attack - FIRST_CALLED + FIRST_CALL, ASURA)
+
+
+def name_of(catalog: Catalog, ref: DataRef) -> str:
+    """The name of an animation, after what has it."""
+    index = ref.index
+    if ref.kind != LOOK:
+        return catalog.item(index) if index else "Bare hands"
+    if FIRST_CALLED <= index <= LAST_CALLED:
+        name = catalog.spell(spell := calling_spell(index))
+        return f"{name} (attack {index - called_attack(ASURA) + 1})" if spell == ASURA else name
+    name = catalog.spell(index)
+    # Some items use spells that share their name with a called monster.
+    return f"{name} (as an item)" if FIRST_CALL <= index <= BAHAMUT else name
+
+
+def is_listed(session: Session, ref: DataRef) -> bool:
+    """Whether a weapon or an attack has a page. The others are never shown in the game."""
+    return ref.index < WEAPONS if ref.kind == SWING else has_look(session, ref.index)
 
 
 def has_look(session: Session, attack: int) -> bool:
@@ -79,11 +97,18 @@ def graphics_of(session: Session, ref: DataRef, attack: int | None) -> tuple[Dat
     """The page in the graphics window, and the number of the colours to show it in."""
     if ref.kind == SWING:
         record = session.entries("weaponAnimationProperties")[ref.index]
-        return DataRef(WEAPON_PICTURE, 0), record[0]
+        return DataRef(WEAPON_PICTURE, record[1]), record[0]
     if attack is None:
         return None
     look = session.entries(LOOKS)[attack - 1]
     return DataRef(ATTACK_PICTURE, look[GRAPHICS]), look[0]
+
+
+def swing_with(session: Session, picture: int) -> DataRef | None:
+    """The first weapon that has some picture."""
+    records = session.entries("weaponAnimationProperties")
+    found = (i for i in range(WEAPONS) if records[i] != bytes(4) and records[i][1] == picture)
+    return next((DataRef(SWING, item) for item in found), None)
 
 
 def look_with(session: Session, graphics: int) -> DataRef | None:

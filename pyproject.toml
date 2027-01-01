@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ff4workshop"
-version = "1.0.1"
+version = "1.0.2"
 description = "Editor for Final Fantasy IV (US Final Fantasy II 1.1, SNES)"
 readme = "README.md"
 license = "GPL-3.0-only"

@@ -5,11 +5,18 @@
 ; $40   $8000 properties of tiles, $C000 colours of maps, both for 64 numbers
 ;       $E000 the original tileset that each tileset acts like, $E040 the same for colours
 ;       $E080 how each own sprite moves, $E0C0 its colours, or $FF for those of the map
+;       $E100 the own battle background of each map, or 0
+;       $E280 all battle backgrounds: their layouts, $E300 their other colours, $E320 how
+;       dark they get, $E800 colours
+;       $F000 the colours of weapons and magic, for 128 numbers
+; $41   Own battle backgrounds, with 40 pieces each
+; $42   Own pictures of weapons, with 8 pieces each
 ; $43   $8000 code, $C000 the second half of the colours of maps
 ; $44   Own tilesets, in 16 banks: two in each, at $8000 and $C000
 ;       pieces $2400 bytes, tiles $400, moving pieces $600
 ;
 ; $54   Own sprites of characters, in 2 banks: 32 in each, with 768 bytes
+; $56   Own pictures of magic, in 4 banks: 10 in each, with 128 pieces
 ;
 ; Banks from $40 on do not show the hardware. Code that has its data bank there cannot
 ; write to it, so everything here reads with long addresses.
@@ -31,6 +38,19 @@ lorom
 !SpriteColours = $40E0C0
 !SpriteBank = $54
 !FirstSprite = 128
+!Rooms = $40E100
+!Layouts = $40E280
+!OtherColours = $40E300
+!Darken = $40E320
+!BackdropColours = $40E800
+!BackdropBank = $41
+!FirstBackdrop = 17
+!Backdrop = $1802
+!MapFlags = $0FDB
+!EffectColours = $40F000
+!WeaponBank = $42
+!MagicBank = $56
+!FirstEffect = 32               ; the first own picture of a weapon, and of magic
 !Tiles = $2400                  ; within an own tileset, after the pieces
 !Moving = $2800
 !Water = 67*24                  ; the pieces that flow
@@ -114,6 +134,55 @@ org $00BF2E
 OldColours:
 org $00BF43
 SetColours:
+
+; Battle backgrounds. Of 32 numbers, the original has 17.
+org $01E8C6 : lda.l !Layouts+3,x
+org $01E8CC : lda.l !Layouts+2,x
+org $01E8D5 : lda.l !Layouts,x
+org $01E8E1 : lda.l !Layouts+1,x
+org $03F77D : lda.l !OtherColours,x
+org $03F7A7 : lda.l !BackdropColours,x
+org $03F7AE : lda.l !BackdropColours+$10,x
+org $02F241 : lda.l !Darken,x
+org $02F285 : lda.l !Darken,x
+
+; LoadBattleBGGfx
+org $0291E0
+        jml     LoadBackdrop
+org $0291EA
+OldBackdrop:
+org $0291F0
+AfterBackdrop:
+
+; The colours of weapons and magic. Of 128 numbers, the original has 64.
+org $01EDC7 : lda.l !EffectColours,x
+org $0290CB : lda.l !EffectColours,x
+org $029194 : lda.l !EffectColours,x
+org $02D8AA : lda.l !EffectColours,x
+org $02F54C : lda.l !EffectColours,x
+org $02F569 : lda.l !EffectColours,x
+org $03F546 : lda.l !EffectColours+$50,x
+
+; LoadWeaponGfx
+org $02D96D
+        jml     LoadWeapon
+org $02D973
+OldWeapon:
+org $02D99D
+SendWeapon:                             ; jsr TfrWeaponGfx, plx, rts
+
+; LoadMagicGfx
+org $02FE11
+        jml     LoadMagic
+org $02FE17
+OldMagic:
+org $02FEE1
+SendMagic:
+
+; ExecBattle, which every battle goes through
+org $00874B
+        jsl     RoomBackdrop
+        nop
 
 org $438000
 ; The tileset that the one of the map acts like, in A. The flags are as after loading it.
@@ -382,3 +451,186 @@ SpriteColours:
         jml     SetColours
 .map
         jml     OldColours              ; the carry is set, so it takes those of the map
+
+; A map with an own battle background has it on all of its tiles. Whether battles are magnetic
+; and whether the other colours are used stays. The flags are as after comparing $1700 with 3.
+RoomBackdrop:
+        lda     $1700
+        cmp     #$03
+        bne     .done
+        lda     !Backdrop
+        cmp     #$10                    ; the final battle
+        beq     .kept
+        phx
+        lda     $1701
+        beq     .low
+        lda     #$01
+.low
+        xba
+        lda     $1702
+        tax
+        lda     #$00
+        xba
+        lda.l   !Rooms,x
+        beq     .none
+        pha
+        lda     !MapFlags
+        and     #$40
+        lsr
+        ora     $01,s
+        sta     $01,s
+        lda     !Backdrop
+        and     #$80
+        ora     $01,s
+        sta     !Backdrop
+        pla
+.none
+        plx
+.kept
+        lda     $1700
+        cmp     #$03
+.done
+        rtl
+
+; The number of the background times 2 is in X, and A has 16 bits. Sends 40 pieces to $4010.
+LoadBackdrop:
+        cpx.w   #!FirstBackdrop*2
+        bcs     .own
+        lda.l   $16FDB4,x
+        tax
+        lda.w   #$0000
+        sep     #$20
+        lda     #$1C
+        jml     OldBackdrop
+.own
+        rep     #$20
+        txa
+        sec
+        sbc.w   #!FirstBackdrop*2
+        xba                             ; times 512
+        asl
+        adc.w   #$8000
+        ldy     $02
+        phy
+        ldy     $04
+        phy
+        sta     $02
+        ldy.w   #!BackdropBank
+        sty     $04
+        lda.w   #$4010
+        sta.l   $002116
+.piece
+        ldy.w   #$0000
+.two
+        lda     [$02],y
+        sta.l   $002118
+        iny     #2
+        cpy.w   #$0010
+        bne     .two
+.one
+        lda     [$02],y
+        and.w   #$00FF
+        sta.l   $002118
+        iny
+        cpy.w   #$0018
+        bne     .one
+        lda     $02
+        clc
+        adc.w   #$0018
+        sta     $02
+        dec     $00
+        bne     .piece
+        ply
+        sty     $04
+        ply
+        sty     $02
+        lda.w   #$0000
+        sep     #$20
+        jml     AfterBackdrop
+
+; The picture of a weapon in A. All 8 pieces are sent, as for the original ones.
+LoadWeapon:
+        phx
+        cmp     #!FirstEffect
+        bcs     .own
+        tax
+        lda.l   $16FB6D,x
+        jml     OldWeapon
+.own
+        sbc     #!FirstEffect
+        rep     #$20
+        and.w   #$00FF
+        asl     #6
+        sta     $26
+        asl
+        adc     $26                     ; times 192
+        adc.w   #$8000
+        sta     $F0B5
+        lda.w   #$0000
+        sep     #$20
+        ldx.w   #$1800
+        stx     $F0B7
+        lda     #!WeaponBank
+        sta     $F0B9
+        lda     #$08
+        sta     $F0BA
+        sta     $F0BB
+        jml     SendWeapon
+
+; The picture of magic in A. The original puts its 128 pieces together from a list, and own ones
+; are stored as they are shown. Each gets a fourth bit here.
+LoadMagic:
+        cmp     #!FirstEffect
+        bcs     .own
+        ldy.w   #$0080
+        sty     $F469
+        jml     OldMagic
+.own
+        sbc     #!FirstEffect
+        ldy.w   #$1000
+        sty     $F46B
+        ldy.w   #!MagicBank
+        sty     $02
+.bank
+        cmp     #$0A
+        bcc     .found
+        sbc     #$0A
+        inc     $02
+        bra     .bank
+.found
+        rep     #$20
+        and.w   #$00FF
+        xba                             ; times 3072
+        asl     #2
+        sta     $00
+        asl
+        adc     $00
+        adc.w   #$8000
+        sta     $00
+        ldx.w   #$DBE6
+        lda.w   #$0080
+        sta     $04
+.piece
+        ldy.w   #$0000
+.two
+        lda     [$00],y
+        sta     $0000,x
+        inx     #2
+        iny     #2
+        cpy.w   #$0010
+        bne     .two
+.one
+        lda     [$00],y
+        and.w   #$00FF
+        sta     $0000,x
+        inx     #2
+        iny
+        cpy.w   #$0018
+        bne     .one
+        lda     $00
+        clc
+        adc.w   #$0018
+        sta     $00
+        dec     $04
+        bne     .piece
+        jml     SendMagic               ; it sets A to 8 bits again

@@ -3,6 +3,7 @@
 from ff4workshop.model.data_refs import INN, SPEED, TERRAIN, DataRef
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.data.forms import CHOICE, Choices, Entry, Forms, Records, Section
+from ff4workshop.services.own_backdrops import backdrop_numbers
 from ff4workshop.services.world_rules import BACKGROUNDS
 
 KINDS = (INN, TERRAIN, SPEED)
@@ -14,8 +15,6 @@ _INNS = (
     "Inn of Silvera", "Inn of the Castle of Dwarves", "Inn of Cave Eblana", "Inn of Tomra",
     "Inn of the Town of Monsters",
 )  # fmt: skip
-_USUAL_BACKDROPS = 16
-"""The last one is only for the final battle. Maps cannot have it either."""
 _WALK, _FAST, _BLACK, _SHIPS = range(4)
 _SPEEDS = (
     (_WALK, "On foot", (1, 2), "Also the slow steps in scenes"),
@@ -51,9 +50,7 @@ class GameValues:
             return [Section("A night", (price,))]
         if ref.kind == TERRAIN:
             labels = self._catalog.labels
-            names = tuple(
-                (i, labels.of("battleBackgroundProperties", i)) for i in range(_USUAL_BACKDROPS)
-            )
+            names = tuple((i, labels.backdrop(i)) for i in backdrop_numbers(self._session))
             entries = [
                 forms.choice(name, _BACKDROPS, i, "background", names)
                 for i, name in enumerate(BACKGROUNDS)

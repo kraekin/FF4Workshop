@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import BACKDROP, DataRef
+from ff4workshop.rom.graphics import FIRST_BACKDROP
 from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.ui.colour_panel import ColourPanel
 from ff4workshop.ui.fields import ElidedLabel
@@ -114,7 +115,10 @@ class PictureFrame(QDialog):
 
     def _use_settings(self) -> None:
         """Go on as the window was last time."""
-        backs = [page for page in self.book.pages.values() if page.ref.kind == BACKDROP]
+        backs = [
+            page for page in self.book.pages.values()
+            if page.ref.kind == BACKDROP and page.ref.index < FIRST_BACKDROP
+        ]  # fmt: skip
         images = [partial(self._backdrop, page.ref) for page in backs]
         self.preview.set_backs([page.name for page in backs], images)
         self.preview.use(self.state.value("size", 1, int), self.state.value("behind", 1, int))

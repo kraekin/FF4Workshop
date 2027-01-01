@@ -116,7 +116,7 @@ def test_making_them_in_the_graphics_window(window, answer, monkeypatch):
     view, tool = window.view, window.pictures
     tool.open(DataRef(TILE_PICTURE, 4))
     pictures = tool.window
-    button = pictures.own.button
+    button = pictures.own.buttons[TILESET]
     seen = answer("Spare", True)
     monkeypatch.setattr(own_button.CopyDialog, "users", property(lambda _: []))
     button.click()
@@ -141,7 +141,7 @@ def test_naming_and_deleting_in_the_graphics_window(window, answer, monkeypatch)
     view, tool = window.view, window.pictures
     tool.open(DataRef(TILE_PICTURE, 4))
     pictures = tool.window
-    button = pictures.own.button
+    button = pictures.own.buttons[TILESET]
     answer("Mine", False)
     button.click()
     assert view.maps.get(MIST).graphics == 32 and view.maps.get(KAIPO).graphics == 4

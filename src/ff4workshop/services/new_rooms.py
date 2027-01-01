@@ -11,6 +11,7 @@ from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.object_tiles import ObjectTiles
+from ff4workshop.services.own_backdrops import ROOMS
 from ff4workshop.services.own_graphics import colours_made_for, is_empty_kind, tileset_like
 from ff4workshop.services.painting import LAYER1, LAYER2, Layers
 from ff4workshop.services.random_battles import RandomBattles
@@ -129,7 +130,8 @@ class NewRooms:
         layers.setdefault(LAYER2, _behind(self._maps, self._maps.get(like).graphics))
         with self._session.step("Make a new room", number):
             self._begin(number, self._session.entries("mapProperties")[like], layers)
-            self._session.set_entry(EXTRAS, number, self._session.entries(EXTRAS)[like])
+            for table in (EXTRAS, ROOMS):
+                self._session.set_entry(table, number, self._session.entries(table)[like])
             self._battles.set_rate(number, self._battles.rate(like))
             self._battles.set_group(number, self._battles.group(like))
 

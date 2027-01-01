@@ -1,28 +1,28 @@
-"""The graphics of battles: monsters, the party, backgrounds, weapons and magic."""
+"""The graphics of battles: monsters, the party and backgrounds."""
 
 from collections import defaultdict
 from collections.abc import Sequence
 
 from ff4workshop.model.data_refs import (
-    ATTACK_PICTURE,
     BACKDROP,
     BATTLER,
     MONSTER_PICTURE,
     PORTRAIT,
-    SMALL_PICTURE,
     SUMMON_PICTURE,
-    WEAPON_PICTURE,
     DataRef,
 )
 from ff4workshop.model.own_pictures import own_picture
 from ff4workshop.model.pictures import Cell, Colours, Form, Picture, View
 from ff4workshop.project.session import Session
 from ff4workshop.rom.address import to_offset
+from ff4workshop.rom.graphics import FIRST_BACKDROP
 from ff4workshop.rom.space import OWN_PICTURE
+from ff4workshop.services import own_backdrops as backdrops
 from ff4workshop.services.data.catalog import Catalog
 from ff4workshop.services.monster_numbers import monster_numbers
 from ff4workshop.services.monster_pictures import MonsterPictures
 from ff4workshop.services.pictures.called_poses import called_poses
+from ff4workshop.services.pictures.effect_pages import EffectPages
 from ff4workshop.services.pictures.pages import (
     IN_GAME,
     PIECES,
@@ -31,27 +31,18 @@ from ff4workshop.services.pictures.pages import (
     PageTools,
     arranged,
     coloured,
-    from_tilemap,
-    in_blocks,
     line_up,
     numbered,
-    some_names,
 )
 from ff4workshop.services.pictures.store import OWN_START
 
-PORTRAITS, PARTY, MONSTERS, BOSSES, CALLED, BACKDROPS, EFFECTS = (
+PORTRAITS, PARTY, MONSTERS, BOSSES, CALLED, BACKDROPS = (
     "Portraits", "Party in battle", "Monsters", "Bosses", "Called monsters",
-    "Battle backgrounds", "Weapons, magic and signs",
+    "Battle backgrounds",
 )  # fmt: skip
 _FIRST_CALLED = 0x4D
 _FIRST_BANK, _BANK = 0x48000, 0x8000
 _SUMMON_BANK = 0x0D0000
-_ATTACK_ROWS, _ATTACK_WORDS = 32, 128
-_ALL_MAGIC = 255
-_HALF_PALETTES = 64
-_SIGNS = 2
-_SMALL = (("Small", 0, 4, 2), ("Toad", 4, 4, 2), ("Pig", 8, 16, 4), ("Egg", 24, 16, 4))
-"""The first pieces of the monsters' graphics: name, first piece, number and columns."""
 
 
 def _calls(session: Session) -> Sequence[bytes]:
@@ -67,7 +58,7 @@ class BattlePages:
     def pages(self) -> list[Page]:
         return (
             self._portraits() + self._party() + self._all_monsters() + self._called()
-            + self._backdrops() + self._effects()
+            + self._backdrops() + EffectPages(self._catalog, self._titles).pages()
         )  # fmt: skip
 
     def _names(self, table: str) -> list[str]:
@@ -212,116 +203,37 @@ class BattlePages:
     # Backgrounds
 
     def _backdrops(self) -> list[Page]:
-        tools, form, entries = self._tools, Form.THREE_BITS, self._session.entries
-        names, colours = self._names("battleBackgroundProperties"), self._names(
-            "battleBackgroundPalette"
-        )  # fmt: skip
-        graphics = self._session.table("battleBackgroundGraphics").offset
-        result = []
-        for i, name in enumerate(names):
-            top, middle, bottom, first = entries("battleBackgroundProperties")[i]
-            uppers, lower = (
-                entries("battleBackgroundLayoutUpper"),
-                entries("battleBackgroundLayoutLower")[bottom],
-            )
-            # The bottom's two rows are repeated wherever nothing else is.
-            data = uppers[top] + (uppers[middle] if middle else b"")
-            values = [(value, 0) for value in data]
-            values += [(value, first) for value in lower * 5][len(data) - 256 :]
+        tools, session, labels = self._tools, self._session, self._catalog.labels
+        table, form, result = backdrops.COLOURS, Form.THREE_BITS, []
+        colours = {i: labels.of(table, i) for i in range(backdrops.ORIGINAL_COLOURS)}
+        for number in backdrops.own_backdrops(session):
+            usual, other = backdrops.own_colours_of(number)
+            colours[usual] = labels.backdrop(number)
+            if session.entries(backdrops.OTHERS)[number][0]:
+                colours[other] = f"{labels.backdrop(number)} (Alt.)"
+        for i in (*range(FIRST_BACKDROP), *backdrops.own_backdrops(session)):
+            graphics, own = tools.start(backdrops.PIECES, i), i >= FIRST_BACKDROP
+            layout = backdrops.layout_of(session, i)
             cells = tuple(
-                Cell(graphics + ((value & 0x3F) + add) * form.size, value >> 7 << 1, value >> 6 & 1)
-                for value, add in values
+                Cell(graphics + piece * form.size, value >> 7 << 1, value >> 6 & 1)
+                for piece, value in layout
             )
-            other = entries("battleBackgroundOtherPalettes")[i][0]
-            own = (i, other) if other else (i,)
-            count = len(entries("battleBackgroundGraphics")[i]) // form.size
-            view = View(IN_GAME, Picture(form, 32, cells, 8), True)
+            other = session.entries(backdrops.OTHERS)[i][0]
+            usual = backdrops.own_colours_of(i)[0] if own else i
+            first = (usual, other) if other else (usual,)
+            # Only what the layout shows is of any use in an own one.
+            last = max(piece for piece, _ in layout)
+            count = last + 1 if own else tools.count(backdrops.PIECES, form, i)
+            view = View(IN_GAME, Picture(form, 32, cells, 8), preview=True, drawable=True)
             pieces = coloured(line_up(graphics, count, form, row_size=8), [view])
+            choices = tuple(
+                Colours(colours[n], tools.places(table, n, 16), number=n)
+                for n in dict.fromkeys((*first, *colours))
+            )
             result.append(
                 Page(
-                    DataRef(BACKDROP, i), name, BACKDROPS, (view, View(PIECES, pieces)),
-                    tools.choices("battleBackgroundPalette", colours, 16, own), 8, len(own),
-                )
-            )  # fmt: skip
-            graphics += len(entries("battleBackgroundGraphics")[i])
-        return result
-
-    # Weapons and magic
-
-    def _effects(self) -> list[Page]:
-        tools, form, catalog = self._tools, Form.THREE_BITS, self._catalog
-        attacks = self._session.entries("attackGraphicsProperties")
-        weapons = self._session.entries("weaponAnimationProperties")
-        users: dict[int, list[str]] = defaultdict(list)
-        by_picture: dict[int, dict[int, list[str]]] = defaultdict(lambda: defaultdict(list))
-        for item in range(1, len(weapons)):
-            if weapons[item] != bytes(4) and item < 0x60:
-                users[weapons[item][0] % _HALF_PALETTES].append(catalog.item(item))
-        used = list(users)
-        for i, record in enumerate(attacks):
-            name = catalog.spell(i + 1) if i + 1 <= 175 else ""
-            palette, picture = record[0] % _HALF_PALETTES, record[1]
-            if name and not name.startswith("Dummy"):
-                users[palette].append(name)
-                by_picture[picture][palette].append(name)
-            else:
-                by_picture[picture][palette].extend(())
-        titles = numbered(users, _HALF_PALETTES)
-        start = tools.start("weaponGraphics")
-        count = tools.count("weaponGraphics", form)
-        result = [
-            Page(
-                DataRef(WEAPON_PICTURE, 0), "Weapons and hits", EFFECTS,
-                (View("In blocks", in_blocks(start, count, form, row_size=8)),
-                 View(PIECES, line_up(start, count, form, row_size=8))),
-                tools.choices("attackPalette", titles, 8, used), 8, len(used), sheet=True,
-            )
-        ]  # fmt: skip
-        result += self._signs(titles)
-        count = tools.count("attackGraphics", form)
-        result.append(
-            Page(
-                DataRef(ATTACK_PICTURE, _ALL_MAGIC), "All pieces of magic", EFFECTS,
-                (View(PIECES, line_up(tools.start("attackGraphics"), count, form, row_size=8)),),
-                tools.choices("attackPalette", titles, 8, used), 8, 0, sheet=True,
-            )
-        )  # fmt: skip
-        start, data = tools.start("attackGraphics"), self._session.entries("attackTilemap")[0]
-        for number, palettes in sorted(by_picture.items()):
-            at = number * _ATTACK_ROWS * 2
-            words = data[at : at + _ATTACK_WORDS * 2]
-            picture = from_tilemap(words, start, form, 16, 8)
-            picture = Picture(form, 16, tuple(cell._replace(row=0) for cell in picture.cells), 8)
-            names = [name for found in palettes.values() for name in found]
-            result.append(
-                Page(
-                    DataRef(ATTACK_PICTURE, number), some_names(names) or f"Magic {number}",
-                    EFFECTS, (View(WHOLE, picture),),
-                    tools.choices("attackPalette", titles, 8, palettes), 8, len(palettes),
-                    sheet=True,
+                    DataRef(BACKDROP, i), labels.backdrop(i), BACKDROPS,
+                    (view, View(PIECES, pieces)), choices, 8, len(first),
                 )
             )  # fmt: skip
         return result
-
-    def _signs(self, titles: list[str]) -> list[Page]:
-        tools, form = self._tools, Form.THREE_BITS
-        found = [
-            ("Hand, numbers and status signs",
-             line_up(tools.start("miscBattleGfx"), tools.count("miscBattleGfx", form), form,
-                     row_size=8), (_SIGNS, 3)),
-            ("Shadows of flying monsters",
-             line_up(tools.start("monsterShadowGfx"), 8, form, row_size=8), (_SIGNS, 3)),
-        ]  # fmt: skip
-        first = tools.start("monsterGraphics1")
-        for name, piece, count, columns in _SMALL:
-            at = first + piece * form.size
-            found.append((name, line_up(at, count, form, columns, row_size=8), ()))
-        return [
-            Page(
-                DataRef(SMALL_PICTURE, i), name, EFFECTS, (View(WHOLE, picture),),
-                tools.choices("attackPalette", titles, 8, own)
-                if own
-                else tools.choices("monsterPalette", self._titles, 8), 8, len(own), sheet=bool(own),
-            )
-            for i, (name, picture, own) in enumerate(found)
-        ]  # fmt: skip

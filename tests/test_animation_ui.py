@@ -10,6 +10,7 @@ from test_data_ui import opened, window  # noqa: F401
 from ff4workshop.codecs.animation import SHOW, SPEEDS, mirrored
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import ATTACK_PICTURE, ITEM, LOOK, SPELL, SWING, USED, DataRef
+from ff4workshop.ui.listening import listener
 
 FIRE, ICE = DataRef(LOOK, 29), DataRef(LOOK, 32)
 LEFT, RIGHT = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
@@ -29,8 +30,11 @@ def wait(app, ready, seconds=60):
 
 
 def recorded(app, animations):
-    wait(app, lambda: animations.player.shots and not animations.player.recording)
-    return animations.player
+    """All of it, without playing it."""
+    player = animations.player
+    player.go(0)
+    wait(app, lambda: player.whole and not player.recording)
+    return player
 
 
 def steps_of(animations):
@@ -57,10 +61,12 @@ def test_every_page_opens(window, part):  # noqa: F811
 
 def test_playing(app, window):  # noqa: F811
     animations = shown(window, FIRE)
-    player = recorded(app, animations)
-    assert len(player.shots) > 50 and player.playing
-    at = player.at
-    wait(app, lambda: player.at != at, 5)
+    player = animations.player
+    wait(app, lambda: player.shots and not player.recording)
+    assert len(player.shots) == 1 and not player.playing and player.play.text() == "Play"
+    player.play.click()
+    wait(app, lambda: player.at > 2)
+    assert len(player.shots) > 50 and player.playing and player.play.text() == "Pause"
     # Pressing the key needs the focus, which other windows may have during the tests.
     next(a for a in animations.actions() if a.shortcut().toString() == "Space").trigger()
     assert not player.playing
@@ -75,8 +81,8 @@ def test_playing(app, window):  # noqa: F811
     assert player.step_of(player.shots[player.at]) == step
     count = len(player.shots)
     player.cast.click()
-    wait(app, lambda: not player.recording and len(player.shots) != count)
-    assert len(player.shots) > count
+    wait(app, lambda: not player.recording and len(player.shots) == 1)
+    assert not player.playing and len(recorded(app, animations).shots) > count
     animations.close()
     assert not player._timer.isActive()
 
@@ -223,7 +229,9 @@ def broken(player, monkeypatch, after):
 def test_playing_on_after_a_pause(app, window):  # noqa: F811
     player = recorded(app, shown(window, FIRE))
     player.play.click()
-    wait(app, lambda: not player._timer.isActive(), 5)
+    wait(app, lambda: player.at > 5, 5)
+    player.play.click()
+    assert not player._timer.isActive()
     at = player.at
     player.play.click()
     wait(app, lambda: player.at not in (at, at + 1), 5)
@@ -234,8 +242,11 @@ def test_nothing_plays_when_nothing_is_found(app, window):  # noqa: F811
     player = recorded(app, animations)
     animations.list.search.setText("no such animation")
     assert animations.ref is None and not player._timer.isActive()
+    player.set_playing(True)
+    assert not player.playing
     animations.list.search.clear()
-    wait(app, lambda: player.at > 2, 5)
+    wait(app, lambda: player.shots and not player.recording)
+    assert player.at == 0 and not player.playing
 
 
 def test_a_failure_stays_on_the_screen(app, window, monkeypatch):  # noqa: F811
@@ -243,6 +254,7 @@ def test_a_failure_stays_on_the_screen(app, window, monkeypatch):  # noqa: F811
     player = recorded(app, animations)
     broken(player, monkeypatch, 60)
     animations.show_one(ICE)
+    player.play.click()
     wait(app, lambda: "does not end" in player.view.text)
     wait(app, lambda: not player.recording)
     for _ in range(20):
@@ -264,7 +276,7 @@ def test_an_animation_is_recorded_once(app, window):  # noqa: F811
     recorded(app, animations)
     animations.show_one(FIRE)
     wait(app, lambda: player.shots is first, 5)
-    assert not player.recording and player._begun == 0  # It starts from the first screen.
+    assert not player.recording and player.at == 0 and not player.playing
     # An edit makes it look different, so it is recorded again.
     with window.session.step("Edit", None):
         looks = window.session.entries("attackGraphicsProperties")
@@ -272,6 +284,65 @@ def test_an_animation_is_recorded_once(app, window):  # noqa: F811
     animations.refresh()
     wait(app, lambda: player.shots is not first)
     assert recorded(app, animations).shots != first
+
+
+def test_choosing_one_never_plays_it(app, window, monkeypatch):  # noqa: F811
+    """Going through the list only shows the first screen of each, and makes no sound."""
+    asked = []
+    monkeypatch.setattr(listener(), "play", lambda *args: asked.append(args))
+    animations = shown(window, FIRE)
+    player = animations.player
+    for ref in (ICE, DataRef(SWING, 1), DataRef(SWING, 77), FIRE):
+        animations.list.show_one(ref)
+        wait(app, lambda: player.shots and not player.recording)
+        assert len(player.shots) == 1 and not player.playing and not player.view.image.isNull()
+    # Also not after one that was playing.
+    player.play.click()
+    wait(app, lambda: player.at > 2)
+    assert len(asked) == 1
+    animations.list.show_one(ICE)
+    wait(app, lambda: player.shots and not player.recording)
+    assert len(player.shots) == 1 and player.at == 0 and not player.playing and len(asked) == 1
+
+
+def test_it_plays_once_or_again_and_again(app, window):  # noqa: F811
+    player = recorded(app, shown(window, DataRef(SWING, 1)))
+    last = len(player.shots) - 1
+    player.repeat.setChecked(False)
+    player.play.click()
+    wait(app, lambda: not player.playing, 10)
+    assert player.at == last and player.play.text() == "Play"
+    player.play.click()  # From the start again.
+    assert player.playing and player.at < last
+    player.repeat.setChecked(True)
+    player.go(last - 3)
+    player.play.click()
+    wait(app, lambda: player.at < last - 3, 10)
+    assert player.playing
+    player.set_playing(False)
+    player.repeat.setChecked(False)
+
+
+def test_an_edit_keeps_it_still_or_playing(app, window):  # noqa: F811
+    animations = shown(window, FIRE)
+    player = animations.player
+    wait(app, lambda: player.shots and not player.recording)
+
+    def edit(value):
+        with window.session.step("Edit", None):
+            looks = window.session.entries("attackGraphicsProperties")
+            window.session.set_entry("attackGraphicsProperties", 28, bytes((value, *looks[28][1:])))
+        old = player.shots
+        animations.refresh()
+        wait(app, lambda: player.shots is not old and not player.recording)
+
+    edit(25)
+    assert len(player.shots) == 1 and not player.playing
+    player.go(40)
+    wait(app, lambda: player.whole)
+    assert player.at == 40
+    edit(26)
+    assert player.whole and player.at == 40 and not player.playing
 
 
 def test_the_picture_of_a_step_after_drawing(app, window):  # noqa: F811

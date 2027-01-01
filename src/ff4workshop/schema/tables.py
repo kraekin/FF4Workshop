@@ -7,11 +7,16 @@ from importlib import resources
 from typing import Any
 
 from ff4workshop.rom.graphics import (
+    BACKDROP_COLOURS,
     FIRST_SPRITE,
     NUMBERS,
+    OWN_BACKDROPS,
+    OWN_EFFECT_COLOURS,
+    OWN_MAGIC,
     OWN_PALETTES,
     OWN_SPRITES,
     OWN_TILESETS,
+    OWN_WEAPONS,
 )
 
 
@@ -182,13 +187,36 @@ _ADDED = (
           layout={"type": "data"}),
     Table("spriteNames", "Your names of sprites", "array", None, 0, OWN_SPRITES, blank=b"",
           layout=_NAME),
+    Table("backdropKinds", "Own Battle Backgrounds", "array", None, 0, OWN_BACKDROPS, blank=b"",
+          layout={"type": "data"}),
+    Table("backdropNames", "Your names of battle backgrounds", "array", None, 0, OWN_BACKDROPS,
+          blank=b"", layout=_NAME),
+    Table("weaponPictureKinds", "Own Pictures Of Weapons", "array", None, 0, OWN_WEAPONS,
+          blank=b"", layout={"type": "data"}),
+    Table("weaponPictureNames", "Your names of weapon pictures", "array", None, 0, OWN_WEAPONS,
+          blank=b"", layout=_NAME),
+    Table("weaponPictures", "Graphics Of Own Weapon Pictures", "array", None, 0, OWN_WEAPONS,
+          blank=b"", layout={"type": "data"}),
+    Table("magicPictureKinds", "Own Pictures Of Magic", "array", None, 0, OWN_MAGIC, blank=b"",
+          layout={"type": "data"}),
+    Table("magicPictureNames", "Your names of magic pictures", "array", None, 0, OWN_MAGIC,
+          blank=b"", layout=_NAME),
+    Table("magicPictures", "Graphics Of Own Magic Pictures", "array", None, 0, OWN_MAGIC,
+          blank=b"", layout={"type": "data"}),
+    Table("effectColourKinds", "Own Colours Of Weapons And Magic", "array", None, 0,
+          OWN_EFFECT_COLOURS, blank=b"", layout={"type": "data"}),
+    Table("effectColourNames", "Your names of colours of weapons and magic", "array", None, 0,
+          OWN_EFFECT_COLOURS, blank=b"", layout=_NAME),
+    Table("mapBackdrops", "Own Battle Backgrounds Of Maps", "array", None, 0, 384, blank=b"\x00",
+          layout={"type": "data"}),
 )  # fmt: skip
 """Events 256 and up, animation scripts 79 and up and their pictures 361 and up, which need the
 2 MB ROM, numbers that are in the program's code (see services/data/item_rules.py), notes that
 stay in the project, instruments 23 and up with their settings, and music that is in the code (see
 services/sound/), pictures that belong to one monster (see services/data/looks.py), cutscenes
-(see services/cutscenes/), and tilesets, colours and sprites of maps (see
-services/own_graphics.py)."""
+(see services/cutscenes/), tilesets, colours and sprites of maps and battle backgrounds
+(see services/own_graphics.py), and pictures and colours of weapons and magic (see
+services/own_effects.py)."""
 
 NEW_MONSTERS = 31
 """The game has 224 monsters, and 255 stands for none."""
@@ -208,6 +236,11 @@ _MORE = {
     "mapTileProperties": More(NUMBERS - 16, apart=True),
     "mapPalettes": More(OWN_PALETTES, apart=True),
     "mapSpriteGraphics": More(FIRST_SPRITE - 107 + OWN_SPRITES, apart=True),
+    "battleBackgroundProperties": More(OWN_BACKDROPS, apart=True),
+    "battleBackgroundGraphics": More(OWN_BACKDROPS, apart=True),
+    "battleBackgroundOtherPalettes": More(OWN_BACKDROPS, apart=True),
+    "battleBackgroundPalette": More(BACKDROP_COLOURS - 23, apart=True),
+    "attackPalette": More(OWN_EFFECT_COLOURS, apart=True),
 }
 """New monsters have their own part of the lists that are nearly full."""
 

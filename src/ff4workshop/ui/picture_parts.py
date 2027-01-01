@@ -5,9 +5,16 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QObject, QTimer
 
-from ff4workshop.model.data_refs import MOVING_PICTURE, TILE_PICTURE, WORLD_PICTURE
+from ff4workshop.model.data_refs import (
+    MOVING_PICTURE,
+    TILE_PICTURE,
+    WEAPON_PICTURE,
+    WORLD_PICTURE,
+)
 from ff4workshop.model.pictures import SIDE
+from ff4workshop.rom.graphics import FIRST_EFFECT
 from ff4workshop.services.pictures.drawing import Drawing, Place
+from ff4workshop.services.pictures.effect_pages import SHEET
 from ff4workshop.services.pictures.pages import PIECES, Page
 from ff4workshop.services.pictures.parts import Part, Parts, parts_of
 from ff4workshop.services.pictures.previews import preview_of
@@ -23,6 +30,14 @@ _WAIT = 30
 _TILES = (TILE_PICTURE, WORLD_PICTURE)
 _TILE_COLUMNS = 16
 _PIECES_HINT = "The tiles are put together from these pieces. To draw a tile, use As in the game."
+
+_REPEATED_HINT = (
+    "You can draw on the whole background here. The game repeats its pieces, so what you draw "
+    "shows at every place that has the same piece."
+)
+
+
+_WEAPON_HINT = "Only bows, whips and thrown weapons show the second picture."
 
 
 class PictureParts(QObject):
@@ -77,16 +92,25 @@ class PictureParts(QObject):
     @property
     def is_preview(self) -> bool:
         """Whether the window shows a view that is only for looking."""
-        page = self._window.page
-        return page.views[self._window.view_number].preview and self.number is None
+        view = self._window.page.views[self._window.view_number]
+        return view.preview and not view.drawable and self.number is None
+
+    @property
+    def is_drawable_preview(self) -> bool:
+        """The whole picture as in the game, and one can draw on it."""
+        return self._window.page.views[self._window.view_number].drawable
 
     def hint(self) -> str:
         """What to do there."""
         window = self._window
+        if self.is_drawable_preview:
+            return _REPEATED_HINT
         if not self.is_preview:
             if self._view_name == PIECES and window.ref.kind in _TILES and self.number is None:
                 shared = window.book.sharing(window.ref)
                 return f"{_PIECES_HINT} {shared}"
+            if window.ref.kind == WEAPON_PICTURE and FIRST_EFFECT <= window.ref.index != SHEET:
+                return _WEAPON_HINT
             return ""
         word = self.all.word.lower()[:-1] if self.all else "piece"
         return f"This is how it looks in the game. Click a {word} to draw on it."
