@@ -14,6 +14,7 @@ from ff4workshop import __version__
 
 ROOT = Path(__file__).parents[1]
 TARGET = ROOT / "build/FF4Workshop.exe"
+LEFT_OUT = ROOT / "build/launch.dist/ff4workshop/data/test_sheets.json"
 
 
 def output_name() -> str:
@@ -48,7 +49,7 @@ def main() -> int:
         "--enable-plugin=pyside6",
         "--include-package-data=ff4workshop",
         # Only for tests from the source.
-        "--noinclude-data-files=ff4workshop/data/test_sheets.json=",
+        "--noinclude-data-files=ff4workshop/data/test_sheets.json",
         "--windows-console-mode=attach",
         "--company-name=Kraekin",
         "--product-name=FF4Workshop",
@@ -61,7 +62,11 @@ def main() -> int:
         f"--jobs={jobs}",
         "packaging/launch.py",
     ]
-    return subprocess.call(command, cwd=ROOT)
+    result = subprocess.call(command, cwd=ROOT)
+    if result == 0 and LEFT_OUT.exists():
+        print(f"{LEFT_OUT.name} should not be in the program. Do not publish this one")
+        return 1
+    return result
 
 
 if __name__ == "__main__":
