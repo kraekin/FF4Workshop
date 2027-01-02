@@ -32,7 +32,8 @@ This project does not include or distribute ROMs or game data, so please do not 
 ## What you can edit
 
 **Maps**
-- Paint all 383 maps and the three world maps, with stamps, fill, copy and paste.
+- Paint all 383 maps and the three world maps, with fill, copy and paste, ready-made stamps, and a tool
+  that draws whole rooms.
 - Place chests, doors, event triggers and NPCs, and make new rooms, from a copy or from scratch.
 - Change tilesets, tile properties, music, encounters and colours.
 
@@ -54,7 +55,8 @@ This project does not include or distribute ROMs or game data, so please do not 
   pictures. A tileset can be built from the tiles of others.
 
 **Music and sound**
-- Play and edit every song and sound effect in a piano roll.
+- Play and edit every song and sound effect in a piano roll. Copy songs, and copy, insert and remove
+  measures.
 - Import MIDI files as songs, and WAV files as instruments.
 
 **Things the original game cannot do**
