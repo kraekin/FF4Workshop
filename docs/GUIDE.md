@@ -47,7 +47,7 @@ everywhere or make a separate copy.
 
 ## Trying your changes in the game
 
-You need a SNES emulator, such as [Mesen](https://www.mesen.ca/). The editor asks for it the first
+You need a SNES emulator, such as [MesenCE](https://github.com/nesdev-org/MesenCE). The editor asks for it the first
 time. You can choose another one with **Test > Choose emulator**.
 
 - **On a map:** click a tile and press **F5**. The game starts there.
@@ -72,7 +72,7 @@ Choose a tile on the right and paint with one of the tools:
 | **Rectangle** (R) | Fills a rectangle |
 | **Fill** (F) | Fills connected tiles that are the same. With Shift, all of them |
 | **Room** (O) | Drag a rectangle to get a floor with walls and corners |
-| **Pick** (I) | Takes a tile from the map. Alt+click does this with any tool |
+| **Pick** (I) | Takes a tile from the map. A right-click does this with any tool |
 
 - **Layers:** most maps have two layers. **L** switches between them.
 - **Copy and paste:** select an area and copy it. The tiles follow the mouse, and a click puts them down. Hold
@@ -82,8 +82,9 @@ Choose a tile on the right and paint with one of the tools:
 - **Cut and clear:** Ctrl+X and Del fill the hole with the tile that is most common around it.
 - **Stamps:** the **Stamps** page has ready-made furniture, houses, trees and stairs for the tileset. Save a
   selection there under a name to use it again on any map with that tileset.
-- **Rooms:** the **Rooms** page has the rooms that the Room tool can draw. For walls of your own, select a whole
-  room on a map, and choose **Take from selection**. The furniture in it does not matter.
+- **Rooms:** the **Rooms** page has what the Room tool can draw: rooms, caves and houses, but also carpets,
+  islands, ledges and castle walls. For walls of your own, select a whole room on a map, and choose **Take from
+  selection**. The furniture in it does not matter.
 - **Getting around:** the arrows above the map list go back and forward, and **Recent maps** has the last ones.
   **Fit** in the zoom box shows the whole map.
 - **What a tile does:** the **Tile** page says who can walk there, and if it hurts, saves the game or
@@ -372,6 +373,8 @@ saved yet. Your projects stay where you saved them.
 |---|---|
 | F1, F2, F3 | Tiles, Objects, Events |
 | F5, F6, F7 | Test here, test battle, story points |
+| Right-click | In Tiles, paint with this tile. In Objects and Events, open the menu |
+| Ctrl+right-click | Open the menu, also in Tiles |
 | S, P, R, F, O, I | Select, Pencil, Rectangle, Fill, Room, Pick |
 | L | Switch the layer you paint on |
 | 1, 2, 3 | Show layer 1, layer 2, characters |

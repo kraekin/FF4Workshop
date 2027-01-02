@@ -41,6 +41,16 @@ class MapMouse:
         elif self.mode == OBJECTS:
             self.objects.release()
 
+    def _take_tile(self, x: int, y: int) -> bool:
+        """Paint with the tile that was right-clicked. False if there are no tiles to take."""
+        if self.mode != TILES or not self.painter.usable:
+            return False
+        self.last_cell = (x, y)
+        if self.scene.map.world is not None:
+            self.bottom.world_form.show_tile(x, y)
+        self.painter.take(x, y)
+        return True
+
     def _menu_wanted(self, x: int, y: int, place: QPoint) -> None:
         self.last_cell = (x, y)
         if self.mode == OBJECTS:

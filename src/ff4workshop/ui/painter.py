@@ -96,6 +96,12 @@ class Painter(QObject, TileSelection):
         targets = pattern.targets(self.active)
         return sorted(targets & {LAYER1} if self.one_layer else targets)
 
+    def _stays(self, pattern: Pattern, layer: int) -> bool:
+        """Whether a layer is already full of the only tile it would get."""
+        layers = dict(pattern.layers)
+        tiles, now = layers.get(layer, layers.get(None, b"")), self._scene.layer(layer)
+        return now is not None and len(set(tiles)) == 1 and set(now) == set(tiles)
+
     def set_tool(self, tool: Tool) -> None:
         self.cancel()
         if tool is Tool.PICK and self.tool is not Tool.PICK:
@@ -154,6 +160,8 @@ class Painter(QObject, TileSelection):
         asked = False
         brush = self.room.pattern if self.tool is Tool.ROOM else self.pattern
         for layer in self._targets(brush):
+            if self._stays(brush, layer):
+                continue
             allowed, had_to_ask = self._may_edit(layer)
             if not allowed:
                 return
@@ -250,6 +258,15 @@ class Painter(QObject, TileSelection):
             self.pattern = Pattern.single(tile)
             self.changed.emit()
             self.picked.emit(tile)
+
+    def take(self, x: int, y: int) -> None:
+        """Choose the tile here, and begin to paint with it. An unfinished stroke ends first."""
+        self.release()
+        if self.tool is Tool.ROOM:
+            self.set_tool(Tool.PENCIL)
+        tile = self.tile_at(x, y)
+        self.set_pattern(Pattern.single(tile))
+        self.picked.emit(tile)
 
     def _pick(self, x: int, y: int) -> None:
         self._choose(x, y)

@@ -19,7 +19,7 @@ _TOOLS = (
     (Tool.RECTANGLE, "R", "Drag to fill a rectangle"),
     (Tool.FILL, "F", "Fill connected tiles that are the same. With Shift, all of them"),
     (Tool.ROOM, "O", "Drag to paint a room with its walls. Choose which on the Rooms page"),
-    (Tool.PICK, "I", "Take a tile from the map. Alt+click does this with any tool"),
+    (Tool.PICK, "I", "Take a tile from the map. A right-click does this with any tool"),
 )
 
 

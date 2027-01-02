@@ -158,6 +158,9 @@ All from the code, checked by rendering all 361 used maps.
   tiles, layer 1 front tiles. Bit 13 of a tile word means front.
 - Map property byte 9 bit 0 makes layer 2 see-through: half of it and half of what is
   behind. Where nothing is behind, it is drawn in full.
+- Water in the tileset Overworld Cave is on layer 2. Tile `$6D` of layer 1 is a hole, and all 11 maps
+  with more than a few of it have layer 2 full of tile `$00`. Over another layer 2 it shows no water.
+  The party is on the lower level there, so it needs stairs to get on land. (All maps, tile properties)
 - Layer 2 drifts by itself when byte 9 has any of `$C0` set and none of `$06`. Bits `$30`
   are the way the picture moves: up, right, down, left. Speeds `$40`, `$80`, `$C0` are one
   pixel every 8, 2 and 1 refreshes. Table at `HorzMoveRateTbl` in the disassembly. (Code)

@@ -1,5 +1,23 @@
 {
  "sheets": [
+    {"name": "More ready-made rooms", "checks": [
+      {"id": "rooms/draw", "name": "Draw the new rooms",
+       "expect": "First choose the tool Room on a few maps and look at the page Rooms on the right. Baron, Left Tower 1F has a round tower room and a room with a red carpet. Mt. Hobs, West has a rock ledge. Cave Magnes, 5 has a floating island. The Village Mist has a forest clearing, and Kaipo, Cafe has a carpet. Drag each one small and large: the edges always fit together. Ctrl+Z takes back one room at a time. This check only starts the game in Baron.",
+       "start": {"point": "Baron as a Paladin", "tile": [0, 16, 27]}},
+      {"id": "rooms/castle", "name": "A tower and a red carpet",
+       "expect": "This is a ready-made edit. Your project is not changed. You stand in a round tower room that is not in the original game. An opening on the right leads to a room with a red carpet. You can walk on all of the floor and the carpet, and not through the walls or the corners of the tower.",
+       "start": {"point": "Baron as a Paladin", "tile": [27, 7, 9],
+                 "edit": [["expand"], ["empty", 27, 6], ["walls", 27, "Round tower room", 2, 3, 11, 13],
+                          ["walls", 27, "Room with a red carpet", 15, 3, 13, 13],
+                          ["paint", 27, 0, 64, 12, 8, 4, 1], ["paint", 27, 0, 1, 12, 9, 4, 2],
+                          ["paint", 27, 0, 65, 12, 11, 4, 1], ["paint", 27, 0, 64, 13, 12, 2, 2]]}},
+      {"id": "rooms/water", "name": "An island in a cave",
+       "expect": "This is a ready-made edit. Your project is not changed. You stand in the shallow water of a cave that is not in the original game. There is an island in the middle, with stairs at the front. Walk through the water around it: you cannot climb the island from the sides, and the walls of the cave stop you too. Go up the stairs: you can walk all over the island, and only leave it by the stairs.",
+       "start": {"point": "Baron as a Paladin", "tile": [27, 6, 16],
+                 "edit": [["expand"], ["empty", 27, 14], ["walls", 27, "Cave with water", 4, 4, 18, 16],
+                          ["walls", 27, "Island", 9, 9, 8, 7],
+                          ["paint", 27, 0, 51, 12, 14, 1, 1], ["paint", 27, 0, 52, 12, 15, 1, 1]]}}
+    ]},
     {"name": "M23: Faster map editing", "checks": [
       {"id": "m23/around", "name": "Getting around",
        "expect": "First open a few maps from the list: each one opens on its room, and a map that you come back to is where you left it. Use the arrows above the list, Alt+Left and Alt+Right, and Recent maps. Choose Fit in the zoom box, and make the window larger: the whole map stays in view. At 400%, drag past the edge of the map with the Select tool: it scrolls. Shift and the wheel scroll to the side. This check only starts the game in Baron.",

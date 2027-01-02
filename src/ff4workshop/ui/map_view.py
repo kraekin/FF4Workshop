@@ -82,6 +82,7 @@ class MapView(MapOpening, MapKeeping, MapMouse, MapSelection, QWidget):
         self.painter = Painter(self.canvas, self.may_paint)
         self.painter.ask_about_tiles = self._tiles_may_go
         self.canvas.arrow = self._arrow
+        self.canvas.take = self._take_tile
         self.objects = ObjectTools(self)
         self.bottom = BottomPanel(self.edit, self.objects)
         self.details = self.bottom.details

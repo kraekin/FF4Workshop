@@ -44,6 +44,10 @@ class ReadyMade:
 def _room(key: int, item: dict) -> Stamp:
     rows = [bytes.fromhex(row) for row in item["tiles"]]
     tiles = b"".join(rows)
-    layers = ((LAYER1, tiles), (LAYER2, tiles)) if item["both"] else ((None, tiles),)
+    if behind := item.get("behind"):
+        # Water in caves is a hole in layer 1. What moves is on layer 2.
+        layers = (LAYER1, tiles), (LAYER2, bytes.fromhex(behind) * len(tiles))
+    else:
+        layers = ((LAYER1, tiles), (LAYER2, tiles)) if item["both"] else ((None, tiles),)
     pattern = Pattern(len(rows[0]), len(rows), layers)
     return Stamp(item["name"], key, pattern, tuple(item["border"]), ready=True)

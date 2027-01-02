@@ -34,6 +34,7 @@ _ARROWS = {
     Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0),
     Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1),
 }  # fmt: skip
+_FOR_MENU = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
 _SIDES = {Qt.MouseButton.BackButton: -1, Qt.MouseButton.ForwardButton: 1}
 
 
@@ -83,6 +84,9 @@ class MapCanvas(MapArea):
         self._walking: QImage | None = None
         self.arrow: Callable[[int, int], bool] | None = None
         """Does something with an arrow key. If it returns False, the key scrolls."""
+        self.take: Callable[[int, int], bool] | None = None
+        """Does something with a right click. If it returns False, the menu opens. The menu also
+        opens with Ctrl or Shift, and with the menu key."""
         self._show_walking = False
         self.vehicle = Vehicle.FOOT
         """Whose way the walking colours show on a world map."""
@@ -334,7 +338,11 @@ class MapCanvas(MapArea):
             # The menu takes the release of the left button, if it is still down.
             self._pressed = None
             self.end_drag()
-            self.menu_wanted.emit(*cell, event.globalPos())
+            plain = event.reason() is QContextMenuEvent.Reason.Mouse and not (
+                event.modifiers() & _FOR_MENU
+            )
+            if not (plain and self.take and self.take(*cell)):
+                self.menu_wanted.emit(*cell, event.globalPos())
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
         way = _ARROWS.get(event.key())

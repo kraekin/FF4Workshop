@@ -167,7 +167,9 @@ def test_the_menu_ends_a_stroke(view, monkeypatch):
     before = view.maps.get(0).layer1
     QTest.mousePress(canvas.viewport(), LEFT, pos=at(5, 5))
     view.painter.drag(8, 5)
-    event = QContextMenuEvent(QContextMenuEvent.Reason.Mouse, at(8, 5), QPoint())
+    event = QContextMenuEvent(
+        QContextMenuEvent.Reason.Mouse, at(8, 5), QPoint(), Qt.KeyboardModifier.ControlModifier
+    )
     monkeypatch.setattr(view.window_.tests, "_menu", lambda *_: None, raising=False)
     canvas.menu_wanted.disconnect()
     canvas.menu_wanted.connect(view._menu_wanted)

@@ -2,6 +2,7 @@
 
 import json
 import random
+from collections import defaultdict
 from importlib import resources
 
 import pytest
@@ -99,9 +100,17 @@ def test_something_without_floor_is_not_a_room():
 # What comes with the program
 
 
-def test_every_ready_made_thing_can_be_read(maps):
+def ready_made_list() -> dict:
     text = resources.files("ff4workshop.data").joinpath("ready_made.json").read_text("utf-8")
-    data, ready = json.loads(text), ReadyMade(maps)
+    return json.loads(text)
+
+
+SOLID = {"Castle wall with two towers", "Rock block"}
+"""These stand in the way. They are not for walking on."""
+
+
+def test_every_ready_made_thing_can_be_read(maps):
+    data, ready = ready_made_list(), ReadyMade(maps)
     for key, items in data["stamps"].items():
         stamps = ready.stamps(int(key))
         assert [stamp.name for stamp in stamps] == [item["name"] for item in items]
@@ -119,16 +128,43 @@ def test_every_ready_made_thing_can_be_read(maps):
             left, top = room.border[:2]
             tiles = room.pattern.layers[0][1]
             assert room.ready and not any(flags[tile].trigger for tile in tiles)
-            # The floor of a room, not of a roof or pond.
-            if int(key) != 4:
+            if room.name not in SOLID:
                 assert flags[tiles[top * room.pattern.width + left]].walkable, room.name
+        assert len({room.name for room in ready.rooms(int(key))}) == len(data["rooms"][key])
     assert ready.stamps(99) == ready.rooms(99) == []
+
+
+def test_the_tiles_of_ready_made_rooms_fit_together(maps):
+    """Any two tiles that touch in a room also touch on a map of the original game."""
+    data, ready = ready_made_list(), ReadyMade(maps)
+    across, down = defaultdict(set), defaultdict(set)
+    for game_map in (maps.get(number) for number in range(maps.count) if maps.is_used(number)):
+        tiles, key = game_map.layer1, game_map.graphics
+        across[key].update((tiles[i], tiles[i + 1]) for i in range(1023) if i % 32 < 31)
+        down[key].update(zip(tiles, tiles[32:], strict=False))
+    for key in map(int, data["rooms"]):
+        for room in ready.rooms(key):
+            if room.name in {"Chamber", "Moon cave"}:
+                continue  # Put together from tiles that the game only has in smaller walls.
+            width, height = room.pattern.width + 3, room.pattern.height + 2
+            tiles = sized(room.pattern, room.border, width, height).layers[0][1]
+            beside = {(tiles[i], tiles[i + 1]) for i in range(len(tiles) - 1) if (i + 1) % width}
+            assert beside <= across[key], room.name
+            assert set(zip(tiles, tiles[width:], strict=False)) <= down[key], room.name
+
+
+def test_water_in_a_cave_is_on_layer_2(maps):
+    """The tile of layer 1 is a hole. The original maps with water have the same tile behind it."""
+    behind = {maps.get(number).layer2[0] for number in (58, 111, 113, 131)}
+    rooms = {room.name: room for room in ReadyMade(maps).rooms(14)}
+    for name in ("Cave with water", "Island"):
+        (first, _), (second, tiles) = rooms[name].pattern.layers
+        assert (first, second, set(tiles)) == (LAYER1, LAYER2, behind)
 
 
 def test_ready_made_things_have_no_tiles_of_the_game_in_the_file():
     """The file only says where the tiles of stamps are."""
-    text = resources.files("ff4workshop.data").joinpath("ready_made.json").read_text("utf-8")
-    for items in json.loads(text)["stamps"].values():
+    for items in ready_made_list()["stamps"].values():
         assert all(set(item) == {"name", "map", "area"} for item in items)
 
 

@@ -24,7 +24,7 @@ music and cutscenes, then start the game right where you made the change.
 - Windows 10 or 11.
 - Your own copy of the game: **Final Fantasy II (US), version 1.1**. No other version works, and
   the editor tells you if yours is a different one.
-- To test your changes, a SNES emulator. [Mesen](https://www.mesen.ca/) is the one used during
+- To test your changes, a SNES emulator. [MesenCE](https://github.com/nesdev-org/MesenCE) is the one used during
   development.
 
 This project does not include or distribute ROMs or game data, so please do not ask for them.
@@ -73,8 +73,9 @@ game itself plays the same.
 1. Choose **File > New project from ROM** and pick your ROM. It is only read, never changed.
 2. Pick a map on the left. **Tiles**, **Objects** and **Events** in the toolbar decide what you
    edit.
-3. To try something out, right-click a tile and choose **Test here**. The first time, the editor
-   asks for your emulator. You can also start at a point in the story or go straight into a battle.
+3. To try something out, hold Ctrl, right-click a tile and choose **Test here**. The first time,
+   the editor asks for your emulator. You can also start at a point in the story or go straight into
+   a battle.
 4. Save your project. It only holds your changes, and every edit can be undone.
 5. When you are done, choose **File > Export ROM** for a new ROM, or **File > Export patch** for a
    BPS patch. To share your work, share the patch and not the ROM.

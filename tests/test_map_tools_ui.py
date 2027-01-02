@@ -6,18 +6,20 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QDialog, QInputDialog, QMenu, QMessageBox
 
 from ff4workshop.model.maps import Chest, Npc
-from ff4workshop.services.painting import LAYER1
+from ff4workshop.services.painting import LAYER1, LAYER2, Pattern
 from ff4workshop.ui import new_room_dialog, object_tools
 from ff4workshop.ui.main_window import MainWindow
-from ff4workshop.ui.map_view import OBJECTS, TILES
+from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES
 from ff4workshop.ui.painter import Tool
 from ff4workshop.ui.shared_question import EVERYWHERE, SEPARATE
 
 MIST, BARON, INN, ROSA, EBLAN, OVERWORLD, FREE, FREE_HIGH = 1, 0, 11, 14, 94, 512, 27, 297
+WATERY_PASS, ANTLION = 113, 120
 NONE, CTRL, SHIFT = (
     Qt.KeyboardModifier.NoModifier,
     Qt.KeyboardModifier.ControlModifier,
@@ -301,6 +303,25 @@ def test_taking_a_room_from_the_map(window, monkeypatch):
     assert view.painter.room.name == ready[0]
 
 
+def test_a_cave_with_water_brings_its_water(window, monkeypatch):
+    """It is on layer 2, which many maps share. If it is there already, there is nothing to ask."""
+    asked = []
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: asked.append(box.text()))
+    view, rooms = window.view, window.view.top.rooms
+    for number, questions in ((WATERY_PASS, 0), (ANTLION, 1)):
+        view.open_map(number)
+        window.paint_bar.tools[Tool.ROOM].trigger()
+        names = [rooms.stamps.item(i).text().split("\n")[0] for i in range(rooms.stamps.count())]
+        rooms.stamps.itemClicked.emit(rooms.stamps.item(names.index("Cave with water")))
+        assert view.painter.room.name == "Cave with water"
+        before, behind = tiles(window), tiles(window, layer=LAYER2)
+        drag(window, (3, 3), (12, 12))
+        assert len(asked) == questions
+        # The question is answered with Cancel, and then nothing may change.
+        assert (tiles(window) == before) == bool(questions)
+        assert tiles(window, layer=LAYER2) == behind
+
+
 def test_ready_made_things_stay_as_they_are(window):
     stamps = window.view.top.stamps
     assert stamps.stamps.item(0).text() == "Ready-made"
@@ -316,6 +337,59 @@ def test_maps_without_rooms_say_so(window):
     drag(window, (5, 5))
     assert "no room" in window.statusBar().currentMessage()
     assert not window.undo.isEnabled()
+
+
+# The right mouse button
+
+
+def right_click(window, cell, mod=NONE, reason=QContextMenuEvent.Reason.Mouse):
+    window.view.canvas.set_zoom(1)
+    place = at(window, cell)
+    event = QContextMenuEvent(reason, place, window.view.canvas.mapToGlobal(place), mod)
+    QApplication.sendEvent(window.view.canvas.viewport(), event)
+
+
+@pytest.fixture
+def menus(window, monkeypatch):
+    """Where a menu would have opened."""
+    seen = []
+    window.view.menu_wanted.disconnect()
+    window.view.menu_wanted.connect(lambda x, y, place: seen.append((x, y)))
+    return seen
+
+
+@pytest.mark.parametrize("tool", list(Tool))
+def test_a_right_click_takes_the_tile(window, menus, tool):
+    painter, before = window.view.painter, tiles(window)
+    window.paint_bar.tools[tool].trigger()
+    right_click(window, (3, 4))
+    assert painter.pattern == Pattern.single(before[4 * 32 + 3])
+    # Tools that do not paint with a tile make place for the pencil.
+    keeps = tool in (Tool.PENCIL, Tool.RECTANGLE, Tool.FILL)
+    assert painter.tool is (tool if keeps else Tool.PENCIL)
+    assert window.view.last_cell == (3, 4) and not menus
+    assert tiles(window) == before and not window.undo.isEnabled()
+
+
+def test_a_right_click_ends_a_stroke(window, menus):
+    window.paint_bar.tools[Tool.PENCIL].trigger()
+    window.view.painter.set_pattern(Pattern.single(9))
+    drag(window, (3, 5), (6, 5), end=False)
+    right_click(window, (2, 5))
+    assert block(tiles(window), 3, 5, 4, 1) == [bytes([9] * 4)]
+    assert window.undo.isEnabled() and not menus
+
+
+def test_the_menu_still_opens(window, menus):
+    pattern = window.view.painter.pattern
+    right_click(window, (3, 4), CTRL)
+    right_click(window, (4, 4), SHIFT)
+    right_click(window, (5, 4), reason=QContextMenuEvent.Reason.Keyboard)
+    assert menus == [(3, 4), (4, 4), (5, 4)] and window.view.painter.pattern == pattern
+    for mode in (OBJECTS, EVENTS):
+        window.modes.actions()[mode].setChecked(True)
+        right_click(window, (3, 4))
+        assert len(menus) == 4 + (mode == EVENTS)
 
 
 # New rooms
