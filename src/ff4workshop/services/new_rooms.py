@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 
 from ff4workshop.codecs.tilemap import FIELD_SIZE, pack
 from ff4workshop.errors import DataError
-from ff4workshop.model.maps import GameMap
+from ff4workshop.model.maps import GameMap, Npc
 from ff4workshop.services.extras import EXTRAS
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
@@ -44,6 +44,22 @@ def why_no_room(maps: Maps, number: int) -> str:
     if number % HALF >= FIRST_WORLD:
         return "No door can lead to this map, so it cannot be a new room"
     return ""
+
+
+def free_rooms(maps: Maps, high: bool) -> list[int]:
+    """The map numbers that can become a room, on the side of the overworld or the other one."""
+    side = range(HALF, maps.count) if high else range(HALF)
+    return [number for number in side if not why_no_room(maps, number)]
+
+
+def why_no_things(number: int, like: int) -> str:
+    """Why the things of a map cannot be copied to another number, or nothing."""
+    if (number >= HALF) == (like >= HALF):
+        return ""
+    return (
+        "Doors, chests and characters of overworld maps mean something else in the underground "
+        "and on the moon, and the other way round"
+    )
 
 
 def shown_maps(maps: Maps) -> list[int]:
@@ -120,16 +136,22 @@ class NewRooms:
         self._tiles = ObjectTiles(objects.maps)
         self._battles = RandomBattles(objects.maps)
 
-    def make(self, number: int, like: int) -> None:
-        """Copy the tiles, properties and weather of a map, but none of the things on it."""
+    def make(self, number: int, like: int, *, things: bool = False) -> None:
+        """Copy the tiles, properties and weather of a map, and the things on it if wanted."""
         self._check(number)
+        if things and (why := why_no_things(number, like)):
+            raise DataError(why)
         layers = self._editor.layers(like)
         if LAYER1 not in layers:
             raise DataError("That map has no layout to copy")
-        layers[LAYER1] = self._without_things(like)
+        layers[LAYER1] = self._without_things(like, keep=things)
         layers.setdefault(LAYER2, _behind(self._maps, self._maps.get(like).graphics))
         with self._session.step("Make a new room", number):
             self._begin(number, self._session.entries("mapProperties")[like], layers)
+            if things:
+                self._objects.copy_all(number, like)
+            else:
+                self._objects.clear(number)
             for table in (EXTRAS, ROOMS):
                 self._session.set_entry(table, number, self._session.entries(table)[like])
             self._battles.set_rate(number, self._battles.rate(like))
@@ -152,6 +174,7 @@ class NewRooms:
         }
         with self._session.step("Make a new room", number):
             self._begin(number, bytes(_KEPT + 1), layers)
+            self._objects.clear(number)
             for key, value in values.items():
                 self._editor.set_property(number, key, int(value))
             self._editor.set_motion(number, _MOVES_ALONG)
@@ -164,7 +187,7 @@ class NewRooms:
             raise DataError(why)
 
     def _begin(self, number: int, properties: bytes, layers: Layers) -> None:
-        """Give a map its properties, layouts of its own, and an empty list of things."""
+        """Give a map its properties and layouts of its own."""
         kept = self._session.entries("mapProperties")[number][_KEPT:]
         self._session.set_entry("mapProperties", number, properties[:_KEPT] + kept)
         for key in ("layoutMSB", "npcMSB"):
@@ -176,12 +199,15 @@ class NewRooms:
                 raise DataError("This part of the game has no unused layout left")
             self._session.set_entry(table, slot, pack(layers[layer]))
             self._editor.set_property(number, key, slot)
-        self._objects.clear(number)
 
-    def _without_things(self, like: int) -> bytes:
-        """The first layer, with tiles that run nothing where doors and chests were."""
+    def _without_things(self, like: int, *, keep: bool) -> bytes:
+        """The first layer, with tiles that run nothing where there is no door or chest."""
         game_map = self._maps.get(like)
-        tiles = bytearray(game_map.layer1)
+        tiles, kept = bytearray(game_map.layer1), set()
+        if keep:
+            things = (item for item in game_map.objects if not isinstance(item, Npc))
+            kept = {(item.x, item.y) for item in things}
         for cell, tile in self._tiles.emptying(game_map).items():
-            tiles[cell] = tile
+            if game_map.grid.place(cell) not in kept:
+                tiles[cell] = tile
         return bytes(tiles)

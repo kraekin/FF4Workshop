@@ -9,6 +9,7 @@ from ff4workshop.codecs.song import AGAIN, Change, Channel, Note
 from ff4workshop.errors import DataError
 from ff4workshop.model.data_refs import SONG, SOUND, DataRef
 from ff4workshop.services.sound.book import SoundBook
+from ff4workshop.services.sound.measures import copy, paste
 from ff4workshop.services.sound.memory import OWN_SAMPLE
 from ff4workshop.services.sound.recording import Plan, make_sample
 from ff4workshop.services.sound.score import settle
@@ -58,6 +59,15 @@ class MusicEdits:
         self.compose(song, tempo, [(instrument, 200, notes)])
         if tune.size[0] < 0.9 * tune.size[1]:
             raise DataError("The tune does not fill the song")
+
+    def copy(self, song: int, to: int) -> None:
+        """Put a song in place of another one."""
+        self._book.copy_song(song, to)
+
+    def insert(self, song: int, start: int, end: int, to: int, at: int) -> None:
+        """Insert a part of one song into another one, with its instruments."""
+        part = copy(self._tune(SONG, song), self._book.instruments, start, end)
+        paste(self._tune(SONG, to), self._book.instruments, part, at, move=True)
 
     def sound(self, number: int, tone: int, notes: Sequence[Sequence[int]]) -> None:
         """Put notes in place of a sound effect."""

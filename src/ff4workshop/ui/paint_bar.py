@@ -5,14 +5,20 @@ from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import QCheckBox, QLabel, QToolBar, QWidget
 
 from ff4workshop.services.painting import LAYER1, LAYER2
-from ff4workshop.ui.kit import M
-from ff4workshop.ui.painter import Painter, Tool
+from ff4workshop.ui.kit import S
+from ff4workshop.ui.painter import Painter
+from ff4workshop.ui.tools import Tool
 
 _TOOLS = (
-    (Tool.SELECT, "S", "Drag to select an area, or click a tile to see what it does"),
+    (
+        Tool.SELECT,
+        "S",
+        "Drag to select an area, then drag it to move it. Click a tile to see what it does",
+    ),
     (Tool.PENCIL, "P", "Paint with the chosen tiles"),
     (Tool.RECTANGLE, "R", "Drag to fill a rectangle"),
     (Tool.FILL, "F", "Fill connected tiles that are the same. With Shift, all of them"),
+    (Tool.ROOM, "O", "Drag to paint a room with its walls. Choose which on the Rooms page"),
     (Tool.PICK, "I", "Take a tile from the map. Alt+click does this with any tool"),
 )
 
@@ -32,8 +38,9 @@ class PaintBar(QToolBar):
             tools.addAction(action)
             self.tools[tool] = action
         self.addSeparator()
-        label = QLabel("Paint on")
-        label.setContentsMargins(M, 0, M, 0)
+        label = QLabel("Paint on:")
+        label.setProperty("role", "bar")
+        label.setContentsMargins(S, 0, S, 0)
         self.addWidget(label)
         layers = QActionGroup(self)
         self.layers: dict[int, QAction] = {}
@@ -58,6 +65,10 @@ class PaintBar(QToolBar):
             self._hidden("L", lambda: painter.set_layer(1 - painter.layer)),
             self._hidden("Esc", painter.escape),
         ]
+        self.cut = self._hidden(QKeySequence.StandardKey.Cut, painter.cut)
+        self.cut.setText("Cut")
+        self.clear = self._hidden("Del", painter.clear)
+        self.clear.setText("Clear")
         self.select_all = self._hidden(QKeySequence.StandardKey.SelectAll, painter.select_all)
         self.select_all.setText("Select &all")
         self.others.append(self.select_all)
@@ -81,10 +92,19 @@ class PaintBar(QToolBar):
         self.parentWidget().addAction(action)
         return action
 
+    @property
+    def edit_actions(self) -> list[QAction]:
+        return [self.cut, self.copy, self.paste, self.clear, self.select_all, self.deselect]
+
+    @property
+    def menu_actions(self) -> list[QAction]:
+        """What the right-click menu of the map has for the selected tiles."""
+        return [self.cut, self.copy, self.clear]
+
     def set_active(self, on: bool) -> None:
         """Only in Tiles mode, so that its keys do nothing elsewhere."""
         self.setVisible(on)
-        for action in (self.copy, self.paste, self.select_all, self.deselect):
+        for action in self.edit_actions:
             action.setVisible(on)
         self._active = on
         self.refresh()
@@ -109,17 +129,20 @@ class PaintBar(QToolBar):
         self.both.setEnabled(on and not painter.one_layer)
         self.select_all.setEnabled(on and painter.usable)
         selected = painter.selection is not None
-        self.copy.setEnabled(on and selected)
+        for action in (self.cut, self.clear, self.copy):
+            action.setEnabled(on and selected)
         self.copy.setToolTip("Copy (Ctrl+C)" if selected else "Select part of the map first")
         self.paste.setEnabled(on and painter.usable and painter.clipboard is not None)
         if on and not painter.usable:
             self.paste.setToolTip("This map is empty")
         elif not painter.clipboard:
             self.paste.setToolTip("Copy something first")
+        elif painter.placing:
+            self.paste.setToolTip("Click the map to put the copied tiles there (Ctrl+V)")
         elif painter.pastes_in_place:
             self.paste.setToolTip("Paste into the selected area (Ctrl+V)")
         else:
-            self.paste.setToolTip("Paint with what you copied (Ctrl+V)")
+            self.paste.setToolTip("Put what you copied somewhere else (Ctrl+V)")
         self.deselect.setEnabled(on and selected)
         self.deselect.setToolTip(
             "Select nothing (Ctrl+D or Esc)" if selected else "Nothing is selected"

@@ -67,15 +67,25 @@ Choose a tile on the right and paint with one of the tools:
 
 | Tool | What it does |
 |---|---|
-| **Select** (S) | Drag to select an area to copy. Click a tile to see what it does |
+| **Select** (S) | Drag to select an area, then drag it to move it. Click a tile to see what it does |
 | **Pencil** (P) | Paints with the chosen tiles |
 | **Rectangle** (R) | Fills a rectangle |
 | **Fill** (F) | Fills connected tiles that are the same. With Shift, all of them |
+| **Room** (O) | Drag a rectangle to get a floor with walls and corners |
 | **Pick** (I) | Takes a tile from the map. Alt+click does this with any tool |
 
 - **Layers:** most maps have two layers. **L** switches between them.
-- **Copy and paste:** select an area, copy it, click where it should go, and paste.
-- **Stamps:** save a selection under a name on the **Stamps** page, and use it again on any map.
+- **Copy and paste:** select an area and copy it. The tiles follow the mouse, and a click puts them down. Hold
+  Shift to put them down several times. Ctrl+V takes them up again.
+- **Move:** drag the selected tiles, or use the arrow keys. What was under them comes back when they move on.
+  Hold Ctrl while you drag to make a copy.
+- **Cut and clear:** Ctrl+X and Del fill the hole with the tile that is most common around it.
+- **Stamps:** the **Stamps** page has ready-made furniture, houses, trees and stairs for the tileset. Save a
+  selection there under a name to use it again on any map with that tileset.
+- **Rooms:** the **Rooms** page has the rooms that the Room tool can draw. For walls of your own, select a whole
+  room on a map, and choose **Take from selection**. The furniture in it does not matter.
+- **Getting around:** the arrows above the map list go back and forward, and **Recent maps** has the last ones.
+  **Fit** in the zoom box shows the whole map.
 - **What a tile does:** the **Tile** page says who can walk there, and if it hurts, saves the game or
   starts battles. **Walkable** (W) shows this on the map in colours.
 - **The map itself:** the **Map** page has its title, music, tileset, colours, battles and weather.
@@ -103,13 +113,13 @@ not used, or drag them to a place on the left.
 - Tiles keep what they do, such as who can walk there. Parts of a tile without a colour show layer 2.
 - An empty tileset gets colours of the same name. A map gets both when you choose the tileset for it.
 
-**A new room:** open a map under **Empty maps** at the end of the list, and choose **Make a new room
-here** on the Map page. There are two ways to start:
+**A new room:** click **New room** below the map list. The game has 17 map numbers that are free: 10 that can be
+reached from the overworld, and 7 from the underground and the moon. There are two ways to start:
 
 - **Empty room:** choose a title, tileset, colours, music and battle scene, and the tile that fills
-  the room. Then paint the rest yourself.
-- **Copy of a map:** the new room gets the tiles, colours and music of another map, but no doors,
-  chests or people.
+  the room. Then draw the rest yourself.
+- **Copy of a map:** the new room gets the tiles, colours and music of another map. Tick the box below to copy
+  its chests, doors, events and characters too. That only works between maps on the same side.
 
 **A magnetic map:** tick **Magnetic, as in Cave Magnes** on the Map page. Whoever wears metal cannot act in
 battles there. **If that is everyone, the battle is lost at once**, so let the player find or buy other
@@ -120,7 +130,10 @@ gear first. It ends when the Dark Elf is beaten, except for chests with a battle
 ## Chests, doors, events and characters
 
 In **Objects**, choose **Chest**, **Door**, **Event** or **Character**, and click where it should
-go. Drag things to move them. The panel on the right changes the one you clicked.
+go. Hold Shift to add several. Drag things to move them, or use the arrow keys. The panel on the right changes
+the one you clicked.
+
+**Several at once:** drag around things, or Ctrl+click them. Then move, copy or delete them together.
 
 - **Chest:** an item or GP, and a battle if it is guarded.
 - **Door:** choose the place it leads to on the other map. You can add a door back at the same time.
@@ -250,13 +263,39 @@ copy** under **Weapon**, **Graphics** or **Colours**, give it a name, and choose
 
 ## Music and sound
 
-**Music > Music and sound** plays every song and sound effect, and shows the notes in a piano roll.
+**Music > Music and sound** plays every song and sound effect, and shows the notes in a piano roll. Changes
+are heard at once, also while the song plays.
 
-- **Draw** (B) adds notes, and **Select** (V) moves and stretches them.
-- Turn channels off to hear the others.
-- Bring in a MIDI file as a song, or a WAV file as an instrument.
+**Notes**
+
+- **Draw** (B) adds notes. A right-click removes one. In a channel that is not used yet, drawing adds the channel.
+- **Select** (V) chooses notes. Drag them to move them, or drag the end of one to change its length.
+- The coloured numbers choose a channel, and the boxes beside them turn channels off.
+- Most songs repeat for ever. Notes cannot go past the end of such a song, so add measures first.
+
+**Measures**
+
+Drag along the numbers above the notes to choose a part of the song in all channels at once.
+
+- Ctrl+C copies it with its instruments, volumes and other commands. A click on the numbers sets the mark, and
+  Ctrl+V pastes there over what is there. You can also paste into another song.
+- The **Measures** button inserts what you copied, inserts empty measures, and removes measures.
+
+**Commands**
+
+The list on the right has what changes during a channel: instrument, volume, tempo, echo and more. **Add** puts a
+new one at the mark. Point at a name in its menu to see what it does. You can also drag the marks above the notes.
+
+**Songs and instruments**
+
+- **Copy song to...** puts a copy of a song in place of another one. Songs 56 to 61 are free: the game never
+  plays them, so you can use them for your own music. Then choose your song on a map, in an event or under
+  **Where music plays**, which has the songs for battles, vehicles and world maps.
+- **Import MIDI...** makes a song from a MIDI file. **Start empty** begins with nothing.
+- Choose an instrument in the list on the left to replace it with a WAV file. New instruments need the
+  [2 MB ROM](#larger-roms).
 - **Save as WAV** keeps what you hear as a sound file.
-- **Where music plays** has the songs for battles, vehicles and world maps.
+- Each song has room for 4,096 bytes. The bar under the notes shows how much is used.
 
 ## Cutscenes
 
@@ -333,11 +372,16 @@ saved yet. Your projects stay where you saved them.
 |---|---|
 | F1, F2, F3 | Tiles, Objects, Events |
 | F5, F6, F7 | Test here, test battle, story points |
-| S, P, R, F, I | Select, Pencil, Rectangle, Fill, Pick |
+| S, P, R, F, O, I | Select, Pencil, Rectangle, Fill, Room, Pick |
 | L | Switch the layer you paint on |
 | 1, 2, 3 | Show layer 1, layer 2, characters |
 | M, W, G, A | Markers, Walkable, Grid, Animate |
-| Ctrl+wheel | Zoom |
+| Ctrl+C, X, V, Del | Copy, cut, paste, clear or delete |
+| Arrow keys | Move what is selected |
+| Ctrl+A, Ctrl+D | Select everything, select nothing |
+| Alt+Left, Alt+Right | The map before, the next one |
+| Ctrl+wheel, Ctrl+0 | Zoom, fit the map to the window |
+| Shift+wheel | Scroll to the side |
 | Ctrl+T, K, L, I, M, B, G, U | Text, switches, cutscenes, items, monsters, battles, graphics, music |
 
 | Graphics | |
@@ -346,6 +390,15 @@ saved yet. Your projects stay where you saved them.
 | F, H, I | Fill, replace a colour, Pick |
 | T, G, M | One at a time, grid, mirrored drawing |
 | U | Show where a colour is used |
+
+| Music | |
+|---|---|
+| Space, Home | Play or stop, back to the start |
+| V, B | Select, Draw |
+| Arrow keys | Move notes. With Ctrl up or down by an octave |
+| Ctrl+C, X, V, A | Copy, cut, paste, choose all notes of the channel |
+| Del | Remove the notes or the command |
+| Ctrl+wheel | Zoom |
 
 | Players | |
 |---|---|

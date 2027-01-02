@@ -41,6 +41,8 @@ from ff4workshop.services.painting import LAYER1, Pattern, block, paint
 from ff4workshop.services.pictures.book import PictureBook
 from ff4workshop.services.pictures.tile_taking import ACROSS, TileTaker
 from ff4workshop.services.random_battles import RandomBattles
+from ff4workshop.services.ready_made import ReadyMade
+from ff4workshop.services.room_styles import sized
 from ff4workshop.services.sample_animations import AnimationEdits
 from ff4workshop.services.sample_battles import BattleEdits
 from ff4workshop.services.sample_cutscenes import CutsceneEdits
@@ -116,6 +118,17 @@ class _Things:
         if cells:
             self.editor.set_cells(number, LAYER1, cells)
 
+    def _tileset(self, number: int) -> int:
+        return self.maps.get(number).graphics
+
+    def _ready(self) -> ReadyMade:
+        return ReadyMade(Maps(Session.new(self.maps.session.rom, "Original")))
+
+    def _put(self, number: int, pattern: Pattern, x: int, y: int) -> None:
+        cells = block(x, y, pattern.width, pattern.height)
+        layers = paint(self.editor.layers(number), pattern, LAYER1, cells, (x, y))
+        self.editor.set_layers(number, layers)
+
     def _add(self, number: int, kind: type[MapObject], x: int, y: int) -> MapObject:
         self._tiles(number, self.tiles.placing(self.maps.get(number), kind, x, y))
         return self.objects.add(number, kind, x, y)
@@ -150,8 +163,18 @@ class _Things:
             self._tiles(target, self.tiles.placing(self.maps.get(target), Door, *back))
             self.objects.add_way_back(self.objects.find(number, door), number, *back)
 
-    def room(self, number: int, like: int) -> None:
-        NewRooms(self.editor, self.objects).make(number, like)
+    def room(self, number: int, like: int, things: bool = False) -> None:
+        NewRooms(self.editor, self.objects).make(number, like, things=things)
+
+    def walls(self, number: int, name: str, *area: int) -> None:
+        """Draw a ready-made room, as the Room tool does."""
+        room = next(r for r in self._ready().rooms(self._tileset(number)) if r.name == name)
+        self._put(number, sized(room.pattern, room.border, *area[2:]), *area[:2])
+
+    def stamp(self, number: int, name: str, x: int, y: int) -> None:
+        """Paint with a ready-made stamp."""
+        stamps = self._ready().stamps(self._tileset(number))
+        self._put(number, next(stamp for stamp in stamps if stamp.name == name).pattern, x, y)
 
     def empty(self, number: int, graphics: int, **other: int) -> None:
         room = replace(usual_room(self.maps, graphics), **other)
@@ -348,6 +371,8 @@ _THINGS = {
         "npc",
         "door",
         "room",
+        "walls",
+        "stamp",
         "empty",
         "own",
         "sprite",

@@ -1,34 +1,31 @@
 """The drawing tools: what the mouse does on the map in Tiles mode."""
 
 from collections.abc import Callable
-from enum import Enum
 
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import QApplication
 
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.maps import FIELD, Grid
-from ff4workshop.services import painting
+from ff4workshop.services import painting, room_styles
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.painting import LAYER1, Layers, Pattern
 from ff4workshop.services.scene import Scene
+from ff4workshop.services.stamps import Stamp
 from ff4workshop.services.world_scene import WorldScene
 from ff4workshop.ui.map_canvas import MapCanvas
 from ff4workshop.ui.map_picture import pattern_image
+from ff4workshop.ui.tile_selection import TileSelection
+from ff4workshop.ui.tools import Tool
 
+_NAMES = {
+    Tool.FILL: "Fill tiles", Tool.RECTANGLE: "Paint rectangle", Tool.ROOM: "Paint room",
+}  # fmt: skip
 _MOST_SHOWN = 4096
 """Bigger brushes are only outlined, because a picture of them would be too large."""
 
 
-class Tool(Enum):
-    SELECT = "Select"
-    PENCIL = "Pencil"
-    RECTANGLE = "Rectangle"
-    FILL = "Fill"
-    PICK = "Pick"
-
-
-class Painter(QObject):
+class Painter(QObject, TileSelection):
     changed = Signal()
     """The tool, layer, tiles or selection is different."""
     edited = Signal()
@@ -41,9 +38,12 @@ class Painter(QObject):
 
     def __init__(self, canvas: MapCanvas, may_edit: Callable[[int], tuple[bool, bool]]) -> None:
         """may_edit says whether a layer may change, and whether it had to ask the user."""
-        super().__init__(canvas)
+        QObject.__init__(self, canvas)
+        TileSelection.__init__(self)
         self._canvas = canvas
         self._may_edit = may_edit
+        self.ask_about_tiles: Callable[[], bool] = lambda: True
+        """Asks before tiles are pasted into a map that would show others for them."""
         self.editor: MapEditor | None = None
         self._scene: Scene | WorldScene | None = None
         self.tool = Tool.SELECT
@@ -51,15 +51,12 @@ class Painter(QObject):
         self.layer = LAYER1
         self.both = False
         self.pattern = Pattern.single(0)
-        self.clipboard: Pattern | None = None
-        self.selection: tuple[int, int, int, int] | None = None
+        self.room: Stamp | None = None
+        """What the Room tool draws."""
         self._base: Layers | None = None
         """The layers as they were when the stroke began."""
         self._start = self._last = (0, 0)
         self._cells: set[int] = set()
-        self._selecting = False
-        self._placing = False
-        """After copying, a click with Select moves a box of that size instead of selecting."""
 
     # State
 
@@ -67,7 +64,9 @@ class Painter(QObject):
         """Work on a scene. A changed scene of the same map keeps the selection."""
         same = self._scene is not None and self._scene.map.number == scene.map.number
         self.editor, self._scene = editor, scene
-        self._base, self._selecting = None, False
+        self._base, self._selecting, self._carrying = None, False, False
+        if not same:
+            self._carried = self._pasted = None
         self.select(self.selection if same and self.usable else None)
 
     @property
@@ -102,7 +101,7 @@ class Painter(QObject):
         if tool is Tool.PICK and self.tool is not Tool.PICK:
             self._before_pick = self.tool
         if tool is not Tool.SELECT:
-            self._placing = False
+            self.placing = False
         self.tool = tool
         self._refresh()
 
@@ -116,21 +115,25 @@ class Painter(QObject):
         self.pattern = pattern
         if self.tool in (Tool.SELECT, Tool.PICK):
             self.tool = Tool.PENCIL
-            self._placing = False
+            self.placing = False
         self._refresh()
 
-    def select(self, area: tuple[int, int, int, int] | None) -> None:
-        self.selection = area
-        self._canvas.set_selection(area)
-        self._refresh()
+    def set_room(self, room: Stamp) -> None:
+        """Choose a room, and begin to draw such rooms."""
+        self.room = room
+        self.set_tool(Tool.ROOM)
 
     def _refresh(self) -> None:
         image, size = None, (1, 1)
-        if self._scene and self._scene.map.layer1 is not None and self.tool is Tool.PENCIL:
-            size = (self.pattern.width, self.pattern.height)
+        pattern = self.pattern if self.tool is Tool.PENCIL else None
+        if self.placing:
+            pattern = self.clipboard
+        if pattern and self.usable:
+            size = (pattern.width, pattern.height)
             if size[0] * size[1] <= _MOST_SHOWN:
-                image = pattern_image(self._scene, self.pattern)
-        self._canvas.set_brush(image, self.tool is not Tool.SELECT, size)
+                image = pattern_image(self._scene, pattern)
+        shown = self.placing or self.tool is not Tool.SELECT
+        self._canvas.set_brush(image, shown, size, whole=self.placing)
         self.changed.emit()
 
     # Mouse
@@ -143,12 +146,14 @@ class Painter(QObject):
             self._pick(x, y)
             return
         if self.tool is Tool.SELECT:
-            self._selecting = True
-            self.select(self._paste_area(x, y) if self._placing else (x, y, 1, 1))
-            self._choose(x, y)
+            self._press_select(x, y, keys)
+            return
+        if self.tool is Tool.ROOM and self.room is None:
+            self.hint.emit("There is no room for this tileset yet. See the Rooms page")
             return
         asked = False
-        for layer in self._targets(self.pattern):
+        brush = self.room.pattern if self.tool is Tool.ROOM else self.pattern
+        for layer in self._targets(brush):
             allowed, had_to_ask = self._may_edit(layer)
             if not allowed:
                 return
@@ -168,14 +173,21 @@ class Painter(QObject):
 
     def drag(self, x: int, y: int) -> None:
         if self._selecting:
-            self._placing = False
-            self.select(painting.between(self._start, (x, y), self._grid))
+            self._drag_select(x, y)
+            return
         if self._base is None or self.tool is Tool.FILL:
             return
         if self.tool is Tool.RECTANGLE:
             area = painting.between(self._start, (x, y), self._grid)
             self._cells = painting.block(*area, self._grid)
             self._show(area[:2])
+            return
+        if self.tool is Tool.ROOM:
+            sample, grid = self.room.pattern, self._grid
+            left, top, width, height = room_styles.dragged(self._start, (x, y), sample, grid)
+            self._cells = painting.block(left, top, width, height, grid)
+            self._show((left, top), room_styles.sized(sample, self.room.border, width, height))
+            self.hint.emit(f"{width} by {height} tiles")
             return
         size = self.pattern.width, self.pattern.height
         for point in painting.line(self._last, (x, y)):
@@ -185,7 +197,7 @@ class Painter(QObject):
         self._show()
 
     def release(self) -> None:
-        self._selecting = False
+        self._release_select()
         if self._base is None:
             return
         base, self._base = self._base, None
@@ -193,9 +205,9 @@ class Painter(QObject):
         changed = {layer: tiles for layer, tiles in now.items() if tiles != base[layer]}
         if not changed:
             return
-        name = {Tool.FILL: "Fill tiles", Tool.RECTANGLE: "Paint rectangle"}.get(self.tool)
+        name = _NAMES.get(self.tool, "Paint tiles")
         try:
-            self.editor.set_layers(self._scene.map.number, changed, name or "Paint tiles")
+            self.editor.set_layers(self._scene.map.number, changed, name)
         except WorkshopError as error:
             self._put(base)
             self.failed.emit(str(error))
@@ -204,7 +216,8 @@ class Painter(QObject):
 
     def cancel(self) -> None:
         """Take back a stroke that is not finished."""
-        self._selecting = False
+        self._selecting = self._held = False
+        self._put_back()
         if self._base is not None:
             base, self._base = self._base, None
             self._put(base)
@@ -215,11 +228,9 @@ class Painter(QObject):
         found = {layer: self._scene.layer(layer) for layer in (0, 1)}
         return {layer: tiles for layer, tiles in found.items() if tiles is not None}
 
-    def _show(self, corner: tuple[int, int] | None = None) -> None:
-        start = corner or self._start
-        self._put(
-            painting.paint(self._base, self.pattern, self.active, self._cells, start, self._grid)
-        )
+    def _show(self, corner: tuple[int, int] | None = None, pattern: Pattern | None = None) -> None:
+        brush, start = pattern or self.pattern, corner or self._start
+        self._put(painting.paint(self._base, brush, self.active, self._cells, start, self._grid))
 
     def _put(self, layers: Layers) -> None:
         for layer, tiles in layers.items():
@@ -248,81 +259,11 @@ class Painter(QObject):
         else:
             self._refresh()
 
-    # Copy and paste
-
-    def selected_pattern(self) -> Pattern | None:
-        if self.selection is None or not self._scene:
-            return None
-        layers = self._layers()
-        if self.active not in layers:
-            return None
-        return painting.copy(layers, self.selection, self.active, self.both, self._grid)
-
-    def copy(self) -> None:
-        pattern = self.selected_pattern()
-        if pattern:
-            self.clipboard = pattern
-            self._placing = self.tool is Tool.SELECT
-            self.changed.emit()
-            size = f"{pattern.width} by {pattern.height}"
-            self.hint.emit(f"Copied {size} tiles. Click where they should go, then paste (Ctrl+V)")
-
-    @property
-    def pastes_in_place(self) -> bool:
-        """Whether pasting fills the selected area, or else gives the pencil the tiles."""
-        return self.tool is Tool.SELECT and self.selection is not None
-
-    def paste(self) -> None:
-        if not self.clipboard or not self.usable:
-            return
-        if self.pastes_in_place:
-            self._paste_at(*self.selection[:2])
-        else:
-            self.set_tool(Tool.PENCIL)
-            self.set_pattern(self.clipboard)
-
-    def _paste_area(self, x: int, y: int) -> tuple[int, int, int, int]:
-        """Where the copied tiles go for a click. They stay whole, unless the map is smaller."""
-        grid = self._grid
-        width = min(self.clipboard.width, grid.width)
-        height = min(self.clipboard.height, grid.height)
-        return min(x, grid.width - width), min(y, grid.height - height), width, height
-
-    def _paste_at(self, x: int, y: int) -> None:
-        self.cancel()
-        for layer in self._targets(self.clipboard):
-            if not self._may_edit(layer)[0]:
-                return
-        area = self._paste_area(x, y)
-        before = self._layers()
-        cells = painting.block(*area, self._grid)
-        after = painting.paint(before, self.clipboard, self.active, cells, area[:2], self._grid)
-        self._placing = True
-        self.select(area)
-        changed = {layer: tiles for layer, tiles in after.items() if tiles != before[layer]}
-        if not changed:
-            return
-        try:
-            self.editor.set_layers(self._scene.map.number, changed, "Paste tiles")
-        except WorkshopError as error:
-            self.failed.emit(str(error))
-            return
-        self.edited.emit()
-
-    def deselect(self) -> None:
-        self._selecting = self._placing = False
-        self.select(None)
-
-    def select_all(self) -> None:
-        if not self.usable:
-            return
-        self.set_tool(Tool.SELECT)
-        self._placing = False
-        self.select((0, 0, *self._grid))
+    # Keys
 
     def escape(self) -> None:
         """Take back an unfinished stroke, or else go back to selecting."""
-        if self._base is not None:
+        if self._base is not None or self._carrying:
             self.cancel()
             return
         self.set_tool(Tool.SELECT)

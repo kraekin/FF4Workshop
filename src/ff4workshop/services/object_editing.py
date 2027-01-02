@@ -261,6 +261,15 @@ class ObjectEditor:
             self._store(number, [])
             self._take_list(number, b"\0")
 
+    def copy_all(self, number: int, like: int) -> None:
+        """Give a map its own copies of everything on another one on the same side."""
+        with self.session.step("Copy everything", number):
+            self._store(number, self._records(like))
+            data = self.session.entries("npcProperties")[self.maps.npc_list(like)]
+            high = int(self.maps.npc_list(like) >= HALF)
+            self._editor.set_property(number, "npcMSB", high)
+            self._take_list(number, data or b"\0")
+
     def _take_list(self, number: int, data: bytes) -> None:
         """Use a free list of characters for a map, and fill it."""
         taken = {self.maps.npc_list(other) for other in range(self.maps.count)}

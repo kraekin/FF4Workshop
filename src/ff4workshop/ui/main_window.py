@@ -25,12 +25,13 @@ from ff4workshop.ui.build_tool import BuildTool
 from ff4workshop.ui.cutscene_tool import CutsceneTool
 from ff4workshop.ui.data_tool import DataTool
 from ff4workshop.ui.fields import UndoKeys
-from ff4workshop.ui.kit import M, WindowState
+from ff4workshop.ui.kit import M, S, WindowState
 from ff4workshop.ui.main_menus import MainMenus
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES, MapView
 from ff4workshop.ui.music_tool import MusicTool
 from ff4workshop.ui.object_bar import ObjectBar
 from ff4workshop.ui.paint_bar import PaintBar
+from ff4workshop.ui.picture_bar import FIT
 from ff4workshop.ui.picture_tool import PictureTool
 from ff4workshop.ui.project_files import ProjectFiles
 from ff4workshop.ui.room import RoomButton, RoomDialog
@@ -145,8 +146,9 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         ]  # fmt: skip
         self.layer_toggles: list[QAction] = []
         self._field_only: dict[QAction, str] = {}
-        label = QLabel("Show")
-        label.setContentsMargins(M, 0, M, 0)
+        label = QLabel("Show:")
+        label.setProperty("role", "bar")
+        label.setContentsMargins(S, 0, S, 0)
         bar.addWidget(label)
         for item in toggles:
             if item is None:
@@ -175,14 +177,16 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
         zoom_out = self._action(
             "Zoom out", lambda: canvas.step_zoom(-1), QKeySequence.StandardKey.ZoomOut
         )
-        self.view_menu.addActions([zoom_in, zoom_out])
+        whole = self._action("Fit the map to the window", canvas.fit, "Ctrl+0")
+        self.view_menu.addActions([zoom_in, zoom_out, whole])
 
         gap = QWidget()
         gap.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         bar.addWidget(gap)
-        self.zoom = QComboBox(toolTip="Zoom (Ctrl+wheel on the map)")
-        self.zoom.activated.connect(lambda index: canvas.set_zoom(canvas.zooms[index]))
+        self.zoom = QComboBox(toolTip="Zoom (Ctrl+wheel on the map). Fit shows all of it (Ctrl+0)")
+        self.zoom.activated.connect(self._zoom_chosen)
         canvas.zoom_changed.connect(self._show_zoom)
+        canvas.fit_changed.connect(self._show_zoom)
         self._show_zoom()
         bar.addWidget(self.zoom)
         self._needs_rom.append(self.zoom)
@@ -190,25 +194,27 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
     def _show_zoom(self) -> None:
         """World maps can be shown smaller than field maps."""
         canvas = self.view.canvas
-        names = [f"{zoom * 100:.0f}%" for zoom in canvas.zooms]
+        names = [FIT, *(f"{zoom * 100:.0f}%" for zoom in canvas.zooms)]
         if names != [self.zoom.itemText(i) for i in range(self.zoom.count())]:
             self.zoom.clear()
             self.zoom.addItems(names)
-        self.zoom.setCurrentIndex(canvas.zooms.index(canvas.zoom))
+        fitting = canvas.fitting or canvas.zoom not in canvas.zooms
+        self.zoom.setCurrentIndex(0 if fitting else canvas.zooms.index(canvas.zoom) + 1)
+
+    def _zoom_chosen(self, index: int) -> None:
+        canvas = self.view.canvas
+        if index:
+            canvas.set_zoom(canvas.zooms[index - 1])
+        else:
+            canvas.fit()
 
     def _build_paint_bar(self) -> None:
         self.addToolBarBreak()
         self.paint_bar = PaintBar(self.view.painter, self)
         self.addToolBar(self.paint_bar)
         self.edit_menu.addSeparator()
-        self.edit_menu.addActions(
-            [
-                self.paint_bar.copy,
-                self.paint_bar.paste,
-                self.paint_bar.select_all,
-                self.paint_bar.deselect,
-            ]
-        )
+        self.edit_menu.addActions(self.paint_bar.edit_actions)
+        self.view.tile_actions = self.paint_bar.menu_actions
         self.object_bar = ObjectBar(self.view.objects, self)
         self.addToolBar(self.object_bar)
         self.edit_menu.addActions(self.object_bar.edit_actions)
@@ -283,10 +289,12 @@ class MainWindow(ProjectFiles, MainMenus, QMainWindow):
     def _undo(self) -> None:
         self.view.painter.cancel()
         self._show_change(self.session.undo())
+        self.view.painter.follow_undo()
 
     def _redo(self) -> None:
         self.view.painter.cancel()
         self._show_change(self.session.redo())
+        self.view.painter.follow_undo()
 
     def _show_change(self, place: object) -> None:
         if self.pictures.show_place(place) or self.animations.show_place(place):

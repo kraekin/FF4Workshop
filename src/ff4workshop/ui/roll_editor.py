@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ff4workshop.codecs.song import Channel
+from ff4workshop.services.sound.changes import clock_text
 from ff4workshop.ui.fields import ElidedLabel
 from ff4workshop.ui.kit import COLORS, L, M, S, WindowState, mark, set_margins
 from ff4workshop.ui.piano_roll import DRAW, SELECT, PianoRoll
@@ -26,7 +28,7 @@ _SNAPS = (
     ("Triplets of a half", 32), ("Triplets of a quarter", 16), ("Triplets of an eighth", 8),
     ("Triplets of a 16th", 4), ("Smallest", 3),
 )  # fmt: skip
-_CHANNELS = 8
+_CHANNELS, _BEATS = 8, 4
 
 
 class RollEditor(QWidget):
@@ -65,6 +67,8 @@ class RollEditor(QWidget):
         self.others.setToolTip("Also show the notes of the other channels")
         self.out = QToolButton(text="−", toolTip="Zoom out (Ctrl+wheel)")
         self.into = QToolButton(text="+", toolTip="Zoom in (Ctrl+wheel)")
+        self.measures = QPushButton("Measures", autoDefault=False)
+        self.measures.setToolTip("Copy, insert or remove measures in all channels at once")
         self.meter = QProgressBar(textVisible=False)
         self.meter.setMaximumWidth(120)
         self.room = mark(QLabel(), role="hint")
@@ -74,8 +78,6 @@ class RollEditor(QWidget):
 
     def _build(self) -> None:
         channels = set_margins(QHBoxLayout(), 0, S)
-        channels.addWidget(QLabel("Channel"))
-        channels.addSpacing(S)
         for number in range(_CHANNELS):
             cell = QWidget()
             row = set_margins(QHBoxLayout(cell), 0, S)
@@ -92,6 +94,7 @@ class RollEditor(QWidget):
             self.checks.append(check)
             self._cells.append(cell)
         channels.addStretch(1)
+        channels.addWidget(self.measures)
         tools = set_margins(QHBoxLayout(), 0, M)
         group = QButtonGroup(self)
         for button in (self.select, self.draw):
@@ -128,6 +131,7 @@ class RollEditor(QWidget):
         self.out.clicked.connect(lambda: self.roll.zoom(-1))
         self.into.clicked.connect(lambda: self.roll.zoom(1))
         self.roll.selected.connect(self._show_hint)
+        self.roll.left_out.connect(self._say_left_out)
         self.grid.setCurrentIndex(self.grid.findData(self._state.value("grid", 24, int)))
         self._set_grid()
         self._show_hint()
@@ -142,13 +146,35 @@ class RollEditor(QWidget):
     def silent(self) -> int:
         return sum(1 << i for i, check in enumerate(self.checks) if not check.isChecked())
 
+    @property
+    def view(self) -> tuple:
+        """Everything about how a song is shown, to show it like that again."""
+        state = self.roll.state
+        return (state.zoom, state.left, state.top, state.active, state.cursor, state.beats,
+                self.silent)  # fmt: skip
+
+    def set_view(self, view: tuple) -> None:
+        zoom, left, top, active, cursor, beats, silent = view
+        self.roll.set_active(active)
+        self.buttons[active].setChecked(True)
+        self.beats.setValue(beats)
+        for number, check in enumerate(self.checks):
+            check.setChecked(not silent >> number & 1)
+        self.roll.set_zoom(zoom)
+        self.roll.horizontalScrollBar().setValue(left)
+        self.roll.verticalScrollBar().setValue(top)
+        self.roll.set_cursor(cursor)
+        self._show_channel()
+
     def show_tune(self, channels: tuple, names: list[str], room: tuple[int, int], *, song: bool,
-                  new: bool) -> None:  # fmt: skip
+                  new: bool, blank: Channel | None = None) -> None:  # fmt: skip
         """Show the channels, their instruments, and how many bytes there are."""
+        self.roll.blank = blank
         self.roll.show_channels(channels, new=new)
         if new:
             for check in self.checks:
                 check.setChecked(True)
+            self.beats.setValue(_BEATS)
         for number, cell in enumerate(self._cells):
             there = number < len(channels)
             cell.setVisible(there)
@@ -202,17 +228,29 @@ class RollEditor(QWidget):
         self._show_hint()
 
     def _show_hint(self) -> None:
-        count = len(self.roll.state.selection)
-        if self.roll.state.channel is None:
-            text = "This channel is not used."
+        state = self.roll.state
+        count = len(state.selection)
+        if state.part:
+            first, last = (clock_text(at, state.beats) for at in state.part)
+            text = f"{first} to {last} in all channels. Ctrl+C copies, Measures has more."
+        elif state.channel is None and self.roll.tool == DRAW:
+            text = "This channel is not used yet. Click to write in it."
+        elif state.channel is None:
+            text = "This channel is not used yet. Choose Draw to write in it."
         elif count:
             notes = "1 note" if count == 1 else f"{count} notes"
             text = f"{notes} chosen. Arrow keys move, Del removes, Ctrl+C and Ctrl+V copy."
         elif self.roll.tool == DRAW:
             text = "Click to add a note. A right-click removes one."
         else:
-            text = "Drag around notes to choose them. A click sets the mark to play and paste at."
+            text = "Drag around notes, or along the numbers to choose measures."
+        mark(self.hint, role="hint")
         self.hint.setText(text)
+
+    def _say_left_out(self, count: int, total: int) -> None:
+        notes = "1 note" if count == 1 else f"{count} of {total} notes"
+        mark(self.hint, role="error")
+        self.hint.setText(f"{notes} left out, after the end. Add measures first.")
 
     def _set_grid(self) -> None:
         self.roll.set_grid(snap=self.grid.currentData())

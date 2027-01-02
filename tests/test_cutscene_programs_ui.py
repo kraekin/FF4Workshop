@@ -1,6 +1,9 @@
 """The cutscene window with those that have no timeline."""
 
+import os
 from threading import current_thread, main_thread
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 from PySide6.QtCore import QPoint, Qt

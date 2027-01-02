@@ -15,19 +15,18 @@ from PySide6.QtWidgets import (
 )
 
 from ff4workshop.codecs import brr
-from ff4workshop.codecs.song import INSTRUMENT as USES
-from ff4workshop.codecs.song import QUARTER, Channel
+from ff4workshop.codecs.song import Channel
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.data_refs import INSTRUMENT, MUSIC_PLACES, SONG, SOUND, DataRef
 from ff4workshop.rom.space import SAMPLE_COUNT
 from ff4workshop.services.sound.book import SoundBook, SoundPage
-from ff4workshop.services.sound.changes import BPM, EFFECT_TEMPO, clock_text
-from ff4workshop.services.sound.memory import OWN_SAMPLE
 from ff4workshop.ui.channel_panel import ChannelPanel
 from ff4workshop.ui.data_form import DataForm
 from ff4workshop.ui.kit import XL, L, M, WindowState, set_margins
 from ff4workshop.ui.listening import listener
 from ff4workshop.ui.music_files import MusicFiles
+from ff4workshop.ui.music_measures import MeasureTools
+from ff4workshop.ui.music_playing import MusicPlaying
 from ff4workshop.ui.piano_roll import DRAW, SELECT
 from ff4workshop.ui.picture_list import PictureList
 from ff4workshop.ui.player_bar import PlayerBar
@@ -64,6 +63,8 @@ class MusicWindow(QDialog):
         self.panel = ChannelPanel(self.editor.only, self.editor.unused)
         self.midi = QPushButton("Import MIDI...", autoDefault=False)
         self.midi.setToolTip("Replace this song with one from a MIDI file")
+        self.copy = QPushButton("Copy song to...", autoDefault=False)
+        self.copy.setToolTip("Make another song a copy of this one, to change it there")
         self.clear = QPushButton("Start empty", autoDefault=False)
         self.clear.setToolTip("Remove all notes, to write something new")
         self.replace = QPushButton("Replace from WAV...", autoDefault=False)
@@ -71,6 +72,10 @@ class MusicWindow(QDialog):
         self.new = QPushButton("Add from WAV...", autoDefault=False)
         self.restore = QPushButton("Restore original", autoDefault=False)
         self.files = MusicFiles(self)
+        self.playing = MusicPlaying(self)
+        self.measures = MeasureTools(self, self.editor.measures)
+        self._views: dict[DataRef, tuple] = {}
+        """How each song was shown last."""
         self._build()
         self._connect()
         self._state.restore(self, self._splitters)
@@ -105,7 +110,7 @@ class MusicWindow(QDialog):
         column = set_margins(QVBoxLayout(right), 0, M)
         column.addWidget(self.side, 1)
         row = set_margins(QHBoxLayout(), 0, M)
-        for button in (self.midi, self.clear, self.replace, self.new):
+        for button in (self.midi, self.copy, self.clear, self.replace, self.new):
             row.addWidget(button)
         row.addStretch(1)
         row.addWidget(self.restore)
@@ -116,26 +121,26 @@ class MusicWindow(QDialog):
         self.split.setSizes([240, 780, 340])
         left.setMinimumWidth(190)
         left.setMaximumWidth(420)
-        middle.setMinimumWidth(640)
+        middle.setMinimumWidth(672)
         right.setMinimumWidth(345)
         self._middle = middle
         layout = set_margins(QVBoxLayout(self), XL, L)
         layout.addWidget(self.split, 1)
         layout.addLayout(row)
         self._splitters = [self.split, self.parts, self.side]
-        self.setMinimumSize(1230, 700)
+        self.setMinimumSize(1262, 700)
         self.resize(1440, 900)
 
     def _connect(self) -> None:
         self.list.chosen.connect(self._chosen)
         self.uses.show_data.connect(self._go_to)
         self.form.wanted.connect(self.do)
-        self.player.play_wanted.connect(self.toggle)
+        self.player.play_wanted.connect(self.playing.toggle)
         self.player.save_wanted.connect(self.files.save)
-        self.player.start.clicked.connect(lambda: self._from_start())
+        self.player.start.clicked.connect(lambda: self.playing.from_start())
         self.roll.edited.connect(lambda channel, name: self._put(channel, name))
-        self.roll.heard.connect(self._hear)
-        self.roll.cursor_moved.connect(self._show_time)
+        self.roll.heard.connect(self.playing.hear)
+        self.roll.cursor_moved.connect(self.playing.show_time)
         self.roll.cursor_moved.connect(self.panel.set_cursor)
         self.roll.change_chosen.connect(self.panel.choose)
         self.roll.change_moved.connect(self.panel.move)
@@ -147,14 +152,13 @@ class MusicWindow(QDialog):
         self.editor.silent_changed.connect(listener().player.set_silent)
         self.editor.beats_changed.connect(lambda _: self._show_channel())
         self.midi.clicked.connect(self.files.import_song)
+        self.copy.clicked.connect(self.files.copy_song)
         self.replace.clicked.connect(lambda: self.files.import_instrument(add=False))
         self.new.clicked.connect(lambda: self.files.import_instrument(add=True))
         self.clear.clicked.connect(lambda: self.do(self.page.tune.clear, new=True))
         self.restore.clicked.connect(lambda: self.do(lambda: self.book.restore(self.ref), new=True))
-        listener().changed.connect(self._show_playing)
-        listener().ticked.connect(self._ticked)
         for key, work in (
-            ("Space", self.toggle), ("Home", self._from_start),
+            ("Space", self.playing.toggle), ("Home", self.playing.from_start),
             ("V", lambda: self.editor.set_tool(SELECT)), ("B", lambda: self.editor.set_tool(DRAW)),
         ):  # fmt: skip
             action = QAction(self)
@@ -174,6 +178,7 @@ class MusicWindow(QDialog):
     def refresh(self) -> None:
         """Show the project as it is now, after undo or a change in another window."""
         self.list.fill(self._shown)
+        self.playing.edited()
 
     def _go_to(self, ref: DataRef) -> None:
         if ref.kind in (SONG, SOUND, INSTRUMENT, MUSIC_PLACES):
@@ -183,6 +188,8 @@ class MusicWindow(QDialog):
 
     def _chosen(self) -> None:
         ref, new = self.list.ref, self.list.ref != self._shown
+        if new and self._shown and self.page and self.page.tune:
+            self._views[self._shown] = self.editor.view
         self._shown = ref
         if new:
             listener().stop(self)
@@ -195,6 +202,7 @@ class MusicWindow(QDialog):
         self.uses.setVisible(not rules)
         self.uses.go.setVisible(not rules)
         self.midi.setVisible(kind == SONG)
+        self.copy.setVisible(kind == SONG)
         self.clear.setVisible(kind in (SONG, SOUND))
         self.replace.setVisible(kind == INSTRUMENT)
         self.new.setVisible(kind == INSTRUMENT)
@@ -214,7 +222,7 @@ class MusicWindow(QDialog):
             self._show_tune(new=new)
         elif kind == INSTRUMENT:
             self._show_instrument()
-        self._show_time()
+        self.playing.show_time()
 
     def _show_middle(self, on: bool) -> None:
         """Without the middle, the form gets its room and not the list."""
@@ -232,7 +240,11 @@ class MusicWindow(QDialog):
     def _show_tune(self, *, new: bool = False) -> None:
         tune = self.page.tune
         names = [self.book.main_instrument(tune, i) for i in range(tune.count)]
-        self.editor.show_tune(tune.channels, names, tune.size, song=tune.is_song, new=new)
+        self.editor.show_tune(
+            tune.channels, names, tune.size, song=tune.is_song, new=new, blank=tune.new_channel()
+        )
+        if new and (view := self._views.get(self.ref)):
+            self.editor.set_view(view)
         self._show_channel(new=new)
 
     def _show_channel(self, *, new: bool = False) -> None:
@@ -256,77 +268,6 @@ class MusicWindow(QDialog):
             else "New instruments need the expanded ROM. See File > ROM size and free space"
         )  # fmt: skip
 
-    # Playing
-
-    def toggle(self) -> None:
-        listener().toggle(self._piece, self)
-
-    def _piece(self):
-        if self.page is None or self.ref.kind == MUSIC_PLACES:
-            return None
-        if self.page.tune is None:
-            return self.book.piece(self.ref)
-        cursor, silent = self.roll.state.cursor, self.editor.silent
-        start = cursor if cursor < self.page.tune.length else 0
-        try:
-            return self.page.tune.piece(start, silent)
-        except WorkshopError as error:
-            self.warn(error)
-            return None
-
-    def _from_start(self) -> None:
-        self.roll.horizontalScrollBar().setValue(0)
-        self.roll.set_cursor(0)
-        if listener().is_playing(self):
-            listener().stop()
-            self.toggle()
-
-    def _hear(self, pitch: int) -> None:
-        """Let a note be heard with the instrument of the channel, unless the song plays."""
-        if self.page.tune is None or listener().is_playing(self):
-            return
-        tune, channel = self.page.tune, self.roll.state.channel
-        code = None
-        for change in channel.changes if channel else ():
-            if change.code == USES and (code is None or change.at <= self.roll.state.cursor):
-                code = change.values[0]
-        slots = self.book.instruments.slots(tune.ref.index) if tune.is_song else []
-        if code is not None and 0 <= code - OWN_SAMPLE < len(slots):
-            number = slots[code - OWN_SAMPLE]
-            listener().play(self.book.instruments.piece(number, pitch), "note")
-
-    def _show_playing(self) -> None:
-        on = listener().is_playing(self)
-        self.player.show_playing(on)
-        if not on:
-            self.roll.set_playhead(None)
-            self._show_time()
-
-    def _ticked(self, tick: int) -> None:
-        if not listener().is_playing(self) or self.page is None or self.page.tune is None:
-            return
-        length = self.page.tune.length
-        shown = tick
-        if tick > length and self.page.tune.is_endless:
-            # The longest channel says where the song is.
-            longest = max((c for c in self.page.tune.channels if c), key=lambda c: c.length)
-            if longest.again is not None:
-                part = longest.length - longest.again
-                shown = longest.again + (tick - longest.again) % part
-        self.roll.set_playhead(shown)
-        self._show_time()
-
-    def _show_time(self, *_) -> None:
-        if self.page is None or self.page.tune is None:
-            self.player.time.setText("")
-            return
-        state = self.roll.state
-        at = state.playhead if state.playhead is not None else state.cursor
-        text = f"Measure {clock_text(at, state.beats)}"
-        if not self.page.tune.is_song:
-            text += f",  {at / (EFFECT_TEMPO * BPM * QUARTER / 60):.2f} s"
-        self.player.time.setText(text)
-
     # Changing
 
     def _put(self, channel: Channel, name: str, merge: object = None) -> None:
@@ -338,7 +279,8 @@ class MusicWindow(QDialog):
         self.do(lambda: tune.write_channel(number, tune.new_channel(), "Add a channel"))
 
     def _remove_channel(self, number: int) -> None:
-        self.do(lambda: self.page.tune.write_channel(number, None, "Remove a channel"))
+        tune = self.page.tune
+        self.do(lambda: tune.write(tune.without(number), "Remove a channel"))
 
     def do(self, work: Callable[[], object], *, new: bool = False) -> None:
         try:
@@ -348,6 +290,7 @@ class MusicWindow(QDialog):
         else:
             make_room(self, self.book.session)
         if new:
+            self._views.pop(self._shown, None)
             self._shown = None
             self.list.fill(self.list.ref)
         else:

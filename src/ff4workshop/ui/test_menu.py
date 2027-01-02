@@ -8,7 +8,7 @@ import ff4workshop
 from ff4workshop.services.events import Clause, Script
 from ff4workshop.services.world_rules import NAMES, Vehicle, vehicles
 from ff4workshop.ui.battle_dialog import BattleDialog
-from ff4workshop.ui.map_view import OBJECTS, MapView
+from ff4workshop.ui.map_view import OBJECTS, TILES, MapView
 from ff4workshop.ui.sheet_window import SheetWindow
 from ff4workshop.ui.story_window import StoryWindow
 from ff4workshop.ui.tester import Tester
@@ -79,6 +79,8 @@ class TestMenu(QMenu):
         menu = QMenu(self._window)
         if self._view.mode == OBJECTS and self._view.objects.usable:
             self._view.objects.fill_menu(menu, x, y)
+        elif self._view.mode == TILES and self._view.painter.usable:
+            self._fill_tile_menu(menu, x, y)
         here = menu.addAction(f"Test here ({x}, {y})")
         here.triggered.connect(lambda: self.test_here())
         if (world := self._view.scene.map.world) is not None:
@@ -92,6 +94,15 @@ class TestMenu(QMenu):
             self.open_story
         )
         return menu
+
+    def _fill_tile_menu(self, menu: QMenu, x: int, y: int) -> None:
+        painter = self._view.painter
+        if painter.selection is not None:
+            menu.addActions(self._view.tile_actions)
+        if painter.clipboard is not None:
+            menu.addAction("Paste here").triggered.connect(lambda: painter.paste_here(x, y))
+        if not menu.isEmpty():
+            menu.addSeparator()
 
     def _show_map_menu(self, x: int, y: int, place: QPoint) -> None:
         menu = self.map_menu(x, y)

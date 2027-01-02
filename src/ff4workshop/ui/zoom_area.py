@@ -2,7 +2,7 @@
 
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QWheelEvent
-from PySide6.QtWidgets import QAbstractScrollArea, QWidget
+from PySide6.QtWidgets import QAbstractScrollArea, QApplication, QWidget
 
 CELL = 16
 ZOOMS = (1, 2, 3, 4, 6)
@@ -39,7 +39,9 @@ class ZoomArea(QAbstractScrollArea):
             self.zoom_changed.emit(self.zoom)
 
     def set_zoom(self, zoom: float, around: QPoint | None = None) -> None:
-        zoom = min(max(zoom, self.zooms[0]), self.zooms[-1])
+        self._change_zoom(min(max(zoom, self.zooms[0]), self.zooms[-1]), around)
+
+    def _change_zoom(self, zoom: float, around: QPoint | None = None) -> None:
         if zoom == self.zoom:
             return
         around = around or self.viewport().rect().center()
@@ -53,9 +55,13 @@ class ZoomArea(QAbstractScrollArea):
         self.zoom_changed.emit(zoom)
 
     def step_zoom(self, direction: int, around: QPoint | None = None) -> None:
-        at = self.zooms.index(self.zoom) + direction
-        if 0 <= at < len(self.zooms):
-            self.set_zoom(self.zooms[at], around)
+        """Go to the next zoom. The one now can be between two of them."""
+        if direction > 0:
+            following = [zoom for zoom in self.zooms if zoom > self.zoom][:1]
+        else:
+            following = [zoom for zoom in self.zooms if zoom < self.zoom][-1:]
+        if following:
+            self.set_zoom(following[0], around)
 
     def show_cell(self, x: int, y: int) -> None:
         """Scroll to a tile, if it is not already in view."""
@@ -135,6 +141,14 @@ class ZoomArea(QAbstractScrollArea):
             step = event.angleDelta().y()
             if step:
                 self.step_zoom(1 if step > 0 else -1, event.position().toPoint())
+            event.accept()
+            return
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            # Some mice already turn the wheel sideways with Shift.
+            turned = event.angleDelta().y() or event.angleDelta().x()
+            bar = self.horizontalScrollBar()
+            lines = QApplication.wheelScrollLines() * turned / 120
+            bar.setValue(round(bar.value() - lines * bar.singleStep()))
             event.accept()
             return
         super().wheelEvent(event)

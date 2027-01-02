@@ -1,0 +1,176 @@
+{
+ "stamps": {
+  "0": [
+   {"name": "Large cloud", "map": 219, "area": [20, 0, 2, 2]},
+   {"name": "Small cloud", "map": 219, "area": [7, 3, 2, 1]}
+  ],
+  "1": [
+   {"name": "Stairs", "map": 366, "area": [26, 13, 1, 3]},
+   {"name": "Ruined statues", "map": 366, "area": [22, 22, 5, 3]}
+  ],
+  "2": [
+   {"name": "Wooden bridge", "map": 140, "area": [10, 5, 6, 4]},
+   {"name": "Wooden stairs", "map": 140, "area": [16, 6, 1, 4]},
+   {"name": "Rock with a cave entrance", "map": 140, "area": [3, 1, 5, 7]},
+   {"name": "Brazier", "map": 144, "area": [8, 8, 1, 3]}
+  ],
+  "3": [
+   {"name": "Tower with a door", "map": 36, "area": [5, 1, 3, 9]},
+   {"name": "Corner tower", "map": 36, "area": [1, 22, 2, 8]},
+   {"name": "Castle gate", "map": 36, "area": [15, 16, 2, 2]},
+   {"name": "Castle wall with windows", "map": 36, "area": [3, 23, 6, 5]}
+  ],
+  "4": [
+   {"name": "House", "map": 0, "area": [3, 23, 3, 4]},
+   {"name": "House with a dome", "map": 0, "area": [13, 21, 4, 4]},
+   {"name": "Large house", "map": 0, "area": [4, 8, 6, 4]},
+   {"name": "Inn", "map": 0, "area": [19, 23, 6, 4]},
+   {"name": "Weapon and armor shop", "map": 0, "area": [12, 13, 5, 4]},
+   {"name": "House with a tiled roof", "map": 1, "area": [10, 4, 3, 4]},
+   {"name": "Wide house with a tiled roof", "map": 4, "area": [22, 20, 4, 4]},
+   {"name": "Large inn with a tiled roof", "map": 4, "area": [6, 18, 11, 7]},
+   {"name": "Tree", "map": 5, "area": [4, 15, 1, 2]},
+   {"name": "Bushes", "map": 1, "area": [9, 22, 2, 1]},
+   {"name": "Forest", "map": 4, "area": [5, 28, 10, 4]},
+   {"name": "Waterfall", "map": 0, "area": [15, 8, 7, 5]},
+   {"name": "Garden with a moat", "map": 6, "area": [12, 16, 7, 6]},
+   {"name": "Wide steps", "map": 6, "area": [14, 23, 3, 2]}
+  ],
+  "5": [
+   {"name": "Bed", "map": 16, "area": [1, 10, 1, 2]},
+   {"name": "Inn beds on a carpet", "map": 11, "area": [1, 13, 6, 5]},
+   {"name": "Table with flowers", "map": 14, "area": [2, 5, 3, 3]},
+   {"name": "Table with four stools", "map": 24, "area": [10, 4, 3, 3]},
+   {"name": "Carpet", "map": 14, "area": [7, 4, 5, 2]},
+   {"name": "Fireplace", "map": 14, "area": [8, 2, 3, 2]},
+   {"name": "Kitchen", "map": 14, "area": [2, 2, 3, 2]},
+   {"name": "Bookshelves and a desk", "map": 13, "area": [1, 2, 6, 3]},
+   {"name": "Inn counter", "map": 16, "area": [12, 9, 5, 4]},
+   {"name": "Shop counter", "map": 11, "area": [13, 12, 4, 4]},
+   {"name": "Bar with shelves", "map": 24, "area": [2, 3, 7, 5]},
+   {"name": "Stairs up", "map": 24, "area": [1, 1, 1, 3]},
+   {"name": "Stairs down", "map": 25, "area": [1, 11, 1, 2]},
+   {"name": "Door", "map": 14, "area": [9, 8, 1, 3]}
+  ],
+  "6": [
+   {"name": "Throne with banners", "map": 44, "area": [7, 1, 3, 3]},
+   {"name": "Red carpet", "map": 44, "area": [6, 7, 5, 3]},
+   {"name": "Pillar", "map": 44, "area": [4, 6, 1, 3]},
+   {"name": "Broken pillar", "map": 63, "area": [5, 7, 1, 3]},
+   {"name": "Row of beds", "map": 49, "area": [3, 3, 5, 2]},
+   {"name": "Table with stools", "map": 49, "area": [9, 3, 3, 2]},
+   {"name": "Inn counter", "map": 76, "area": [12, 2, 5, 4]},
+   {"name": "Shop counter", "map": 76, "area": [18, 2, 5, 4]},
+   {"name": "Shelves", "map": 76, "area": [10, 2, 2, 2]},
+   {"name": "Prison cell", "map": 48, "area": [3, 0, 4, 7]},
+   {"name": "Stairs up", "map": 42, "area": [8, 0, 1, 3]},
+   {"name": "Wide stairs", "map": 71, "area": [4, 10, 3, 1]},
+   {"name": "Open gate", "map": 42, "area": [7, 14, 3, 2]}
+  ],
+  "7": [
+   {"name": "Crystal altar", "map": 74, "area": [9, 6, 5, 7]},
+   {"name": "Pillar", "map": 74, "area": [8, 4, 1, 4]},
+   {"name": "White pillar", "map": 74, "area": [5, 7, 2, 4]}
+  ],
+  "8": [
+   {"name": "Controls", "map": 302, "area": [4, 9, 5, 4]}
+  ],
+  "9": [
+   {"name": "Bookshelf", "map": 318, "area": [1, 2, 3, 2]},
+   {"name": "Bed", "map": 318, "area": [9, 3, 1, 2]},
+   {"name": "Table with stools", "map": 318, "area": [5, 5, 3, 2]},
+   {"name": "Window", "map": 318, "area": [4, 1, 1, 2]},
+   {"name": "House", "map": 316, "area": [9, 1, 5, 5]},
+   {"name": "Shop", "map": 316, "area": [18, 1, 7, 5]}
+  ],
+  "10": [
+   {"name": "Elevator", "map": 152, "area": [25, 1, 3, 4]},
+   {"name": "Glass column", "map": 152, "area": [17, 6, 2, 8]},
+   {"name": "Floor panel", "map": 152, "area": [14, 13, 2, 2]},
+   {"name": "Short stairs", "map": 152, "area": [7, 11, 2, 1]}
+  ],
+  "11": [
+   {"name": "Main computer", "map": 189, "area": [8, 9, 2, 2]},
+   {"name": "Stairs", "map": 183, "area": [9, 11, 1, 3]}
+  ],
+  "12": [
+   {"name": "Statue", "map": 357, "area": [2, 3, 1, 2]},
+   {"name": "Beam of light", "map": 357, "area": [7, 12, 1, 4]},
+   {"name": "Rock wall", "map": 346, "area": [16, 15, 7, 3]}
+  ],
+  "13": [
+   {"name": "Short stairs", "map": 126, "area": [7, 13, 2, 3]},
+   {"name": "Long stairs", "map": 132, "area": [13, 13, 2, 4]},
+   {"name": "Doorway", "map": 126, "area": [8, 8, 1, 2]}
+  ],
+  "14": [
+   {"name": "Wooden stairs", "map": 111, "area": [26, 10, 1, 4]},
+   {"name": "Wooden bridge", "map": 111, "area": [9, 22, 5, 2]},
+   {"name": "Plank bridge", "map": 111, "area": [9, 12, 4, 1]},
+   {"name": "Waterfall", "map": 111, "area": [11, 14, 1, 5]},
+   {"name": "Cave opening", "map": 111, "area": [2, 1, 1, 2]},
+   {"name": "Rocks", "map": 60, "area": [6, 10, 6, 2]}
+  ],
+  "15": [
+   {"name": "Crates", "map": 193, "area": [28, 11, 3, 3]},
+   {"name": "Barrels", "map": 193, "area": [10, 16, 1, 2]},
+   {"name": "Gangway", "map": 193, "area": [17, 6, 4, 1]}
+  ],
+  "16": [
+   {"name": "Castle", "map": 512, "area": [101, 156, 2, 2]},
+   {"name": "Castle with a town", "map": 512, "area": [100, 156, 4, 3]},
+   {"name": "Forest", "map": 512, "area": [88, 162, 3, 3]},
+   {"name": "Snowy peaks", "map": 512, "area": [107, 139, 4, 3]},
+   {"name": "Light grass", "map": 512, "area": [92, 150, 5, 3]},
+   {"name": "Waterfall", "map": 512, "area": [85, 138, 4, 3]}
+  ],
+  "17": [
+   {"name": "Castle", "map": 513, "area": [99, 81, 2, 2]},
+   {"name": "Mountain", "map": 513, "area": [71, 74, 5, 5]},
+   {"name": "Cracks in the ground", "map": 513, "area": [102, 70, 4, 2]}
+  ],
+  "18": [
+   {"name": "Crystal Palace", "map": 514, "area": [27, 19, 3, 5]},
+   {"name": "Crater", "map": 514, "area": [47, 6, 2, 2]},
+   {"name": "Large hill", "map": 514, "area": [50, 5, 5, 3]},
+   {"name": "Small hill", "map": 514, "area": [56, 10, 2, 2]}
+  ]
+ },
+ "rooms": {
+  "2": [
+   {"name": "Cave", "border": [3, 7, 3, 1], "both": false, "tiles": ["09 09 09 11 09 09 09", "09 09 04 19 03 09 09", "09 04 0e 21 0d 03 09", "4f 0c 16 29 15 0b 5f", "4f 14 1c 31 1b 13 5f", "4f 1c 49 49 49 1b 5f", "4e 02 49 49 49 00 46", "09 0a 49 49 49 08 09", "09 4e 01 01 01 46 09"]}
+  ],
+  "4": [
+   {"name": "House with a flat roof", "border": [1, 1, 1, 2], "both": false, "tiles": ["3c 41 3d", "44 6d 45", "48 53 4a", "50 4c 52"]},
+   {"name": "House with a tiled roof", "border": [1, 0, 1, 2], "both": false, "tiles": ["10 11 12", "50 4c 52", "50 4c 52"]},
+   {"name": "Pond", "border": [1, 1, 1, 1], "both": false, "tiles": ["24 25 26", "39 32 3a", "2c 2d 2e"]}
+  ],
+  "5": [
+   {"name": "House", "border": [1, 3, 1, 3], "both": false, "tiles": ["41 41 41", "41 40 41", "41 40 41", "41 01 41", "41 41 41", "40 40 40", "40 40 40"]}
+  ],
+  "6": [
+   {"name": "Castle room", "border": [1, 3, 1, 3], "both": false, "tiles": ["41 41 41", "41 40 41", "41 40 41", "41 01 41", "41 41 41", "40 40 40", "40 40 40"]}
+  ],
+  "7": [
+   {"name": "Crystal room", "border": [1, 4, 1, 1], "both": false, "tiles": ["00 01 02", "08 1f 0a", "08 27 0a", "08 2f 0a", "08 7f 0a", "10 11 12"]}
+  ],
+  "8": [
+   {"name": "Ship room", "border": [1, 3, 1, 1], "both": false, "tiles": ["59 0d 58", "21 15 4b", "21 1d 4b", "21 42 4b", "51 05 50"]}
+  ],
+  "9": [
+   {"name": "Library", "border": [1, 3, 1, 3], "both": true, "tiles": ["07 17 07", "27 34 27", "27 3c 27", "27 23 27", "07 17 07", "33 34 35", "3b 3c 3d"]}
+  ],
+  "10": [
+   {"name": "Tower room", "border": [1, 3, 1, 1], "both": false, "tiles": ["59 0d 58", "6a 15 4b", "6a 1d 4b", "6a 68 4b", "51 06 50"]}
+  ],
+  "11": [
+   {"name": "Chamber", "border": [1, 4, 1, 4], "both": true, "tiles": ["08 08 08", "08 0d 08", "08 15 08", "08 1d 08", "08 5f 08", "08 08 08", "1b 0f 1c", "23 17 24", "2b 1f 2c"]}
+  ],
+  "12": [
+   {"name": "Moon cave", "border": [2, 5, 2, 2], "both": false, "tiles": ["0c 37 14 36 0c", "37 15 1c 13 36", "0d 1d 24 1b 0b", "0d 25 2c 23 0b", "0d 2d 63 2b 0b", "0d 62 09 09 0b", "2f 05 09 03 2e", "0c 2f 04 2e 0c"]}
+  ],
+  "14": [
+   {"name": "Cave", "border": [1, 3, 1, 1], "both": false, "tiles": ["48 14 4a", "0d 09 0b", "0d 11 0b", "0d 01 0b", "16 04 3f"]}
+  ]
+ }
+}

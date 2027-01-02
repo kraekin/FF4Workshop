@@ -266,20 +266,54 @@ def check_length(channel: Channel) -> None:
         raise DataError(f"A channel can have {LONGEST:,} ticks, and this would be longer")
 
 
-def write_song(song: Song) -> bytes:
-    """Pack a song. Raises an error if it is too large for the sound chip."""
+def write_song(song: Song, old: bytes = b"") -> bytes:
+    """Pack a song. Raises an error if it is too large for the sound chip.
+
+    The channels that are also in the old entry are copied from it, which is much quicker.
+    """
     table, body = bytearray(), bytearray()
+    ready = _scripts(old) if old else {}
     for channel in filter(None, song.channels):
         check_length(channel)
     for channel in song.channels:
         at = SONG_START + 2 * CHANNELS + len(body)
         table += (at if channel else 0).to_bytes(2, "little")
         if channel:
-            body += write_channel(channel, at)
+            script = ready.get(channel)
+            body += moved(script, SONG_START, at) if script else write_channel(channel, at)
     size = len(table) + len(body)
+    if size > SONG_ROOM and ready:
+        return write_song(song)
     if size > SONG_ROOM:
         raise DataError(f"The song needs {size:,} bytes, and the game has room for {SONG_ROOM:,}")
     return size.to_bytes(2, "little") + bytes(table) + bytes(body)
+
+
+@lru_cache(maxsize=16)
+def _scripts(data: bytes) -> dict[Channel, bytes]:
+    """The script of each channel, as it is at the start of a song. Those that need more than
+    their own bytes are left out."""
+    script = data[2 : 2 + int.from_bytes(data[:2], "little")]
+    result = {}
+    starts = [int.from_bytes(script[i : i + 2], "little") - SONG_START for i in range(0, 16, 2)]
+    for first, channel in zip(starts, read_song(data).channels, strict=True):
+        if channel is None:
+            continue
+        # One that ends with an endless loop goes on into the next channel here.
+        stop = min(one for one in (*starts, len(script)) if one > first)
+        at, targets, code = first, [], 0
+        while at < stop and (code := script[at]) not in (END, JUMP) and code <= _LAST:
+            if code == LAST_TIME:
+                targets.append(int.from_bytes(script[at + 2 : at + 4], "little"))
+            at += 1 + size_of(code)
+        if at >= stop:
+            continue
+        if code == JUMP:
+            targets.append(int.from_bytes(script[at + 1 : at + 3], "little"))
+        end = at + 1 + size_of(code)
+        if all(first <= target - SONG_START < end for target in targets):
+            result[channel] = moved(script[first:end], SONG_START + first, SONG_START)
+    return result
 
 
 def moved(script: bytes, old: int, new: int) -> bytes:

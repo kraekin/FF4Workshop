@@ -65,6 +65,7 @@ class Timeline(QAbstractScrollArea):
         self._drag: _Drag | None = None
         self._rules = False
         """Whether the mouse holds the ruler."""
+        self._plays = False
         self.viewport().setMouseTracking(True)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
         self.setAccessibleName("Timeline")
@@ -73,7 +74,15 @@ class Timeline(QAbstractScrollArea):
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(700, _RULER + 9 * _ROW)
 
-    def show_moment(self, scene: Cutscene | None, time: int, choice: Choice) -> None:
+    def show_moment(
+        self, scene: Cutscene | None, time: int, choice: Choice, playing: bool = False
+    ) -> None:
+        """While it plays, the view goes along unless the user has scrolled away from the moment.
+
+        It goes along again once the moment is in view.
+        """
+        follow = playing and (not self._plays or self._in_view(self.time))
+        self._plays = playing
         if scene is not self.scene:
             self.scene = scene
             self.rows = rows(scene, self._labels) if scene else []
@@ -82,6 +91,9 @@ class Timeline(QAbstractScrollArea):
             self.choice = choice
             self._show_row()
         self.time = time
+        bar = self.horizontalScrollBar()
+        if follow and not bar.isSliderDown() and not self._in_view(time):
+            bar.setValue(bar.value() + round(self.x_of(time)) - _NAMES - _END)
         self.viewport().update()
 
     def names_changed(self) -> None:
@@ -90,11 +102,8 @@ class Timeline(QAbstractScrollArea):
             self.rows = rows(self.scene, self._labels)
             self.viewport().update()
 
-    def follow(self) -> None:
-        """Scroll so that the moment can be seen."""
-        bar, x = self.horizontalScrollBar(), self.x_of(self.time)
-        if not _NAMES <= x <= self.viewport().width() - _END:
-            bar.setValue(bar.value() + round(x) - _NAMES - _END)
+    def _in_view(self, time: int) -> bool:
+        return _NAMES <= self.x_of(time) <= self.viewport().width() - _END
 
     # Sizes
 

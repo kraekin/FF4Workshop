@@ -1,5 +1,6 @@
 """The map view: zooming, scrolling, selecting and overlays."""
 
+from collections.abc import Callable
 from dataclasses import replace
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt, QTimer, Signal
@@ -7,13 +8,14 @@ from PySide6.QtGui import (
     QColor,
     QContextMenuEvent,
     QImage,
+    QKeyEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
 )
 from PySide6.QtWidgets import QFrame, QWidget
 
-from ff4workshop.model.maps import MapObject, Npc
+from ff4workshop.model.maps import Grid, MapObject, Npc
 from ff4workshop.services.painting import LAYER1
 from ff4workshop.services.paths import Walk
 from ff4workshop.services.scene import Scene
@@ -21,15 +23,21 @@ from ff4workshop.services.world_rules import Vehicle
 from ff4workshop.services.world_scene import WorldScene
 from ff4workshop.ui import canvas_marks as marks
 from ff4workshop.ui.kit import COLORS
+from ff4workshop.ui.map_area import MapArea
 from ff4workshop.ui.map_picture import MapPicture, walking_image
 from ff4workshop.ui.world_picture import WorldPicture
-from ff4workshop.ui.zoom_area import Area, ZoomArea
+from ff4workshop.ui.zoom_area import Area
 
 _TICK_MS = 66
 _TICK_TIME = 4
+_ARROWS = {
+    Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0),
+    Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1),
+}  # fmt: skip
+_SIDES = {Qt.MouseButton.BackButton: -1, Qt.MouseButton.ForwardButton: 1}
 
 
-class MapCanvas(ZoomArea):
+class MapCanvas(MapArea):
     hovered = Signal(int, int)
     """The tile under the mouse, or -1, -1."""
     clicked = Signal(int, int)
@@ -41,6 +49,8 @@ class MapCanvas(ZoomArea):
     double_clicked = Signal(int, int)
     menu_wanted = Signal(int, int, QPoint)
     """A right click on a tile, and where on the screen it was."""
+    side_button = Signal(int)
+    """The button on the side of the mouse that goes back (-1) or forward (1)."""
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -55,6 +65,8 @@ class MapCanvas(ZoomArea):
         self.show_markers = False
         self.show_grid = False
         self.selected_object: MapObject | None = None
+        self.selected_group: tuple[MapObject, ...] = ()
+        """Several things that are selected at once. Then there is no selected object."""
         self.selected_cell: tuple[int, int] | None = None
         self._selection: Area | None = None
         self._problems: list[tuple[int, int]] = []
@@ -65,10 +77,12 @@ class MapCanvas(ZoomArea):
         self._walks: list[Walk] = []
         self._brush: QImage | None = None
         self._brush_size = (1, 1)
-        self._show_brush = False
+        self._show_brush = self._whole_brush = False
         self._hover: tuple[int, int] | None = None
         self._pressed: tuple[int, int] | None = None
         self._walking: QImage | None = None
+        self.arrow: Callable[[int, int], bool] | None = None
+        """Does something with an arrow key. If it returns False, the key scrolls."""
         self._show_walking = False
         self.vehicle = Vehicle.FOOT
         """Whose way the walking colours show on a world map."""
@@ -87,8 +101,11 @@ class MapCanvas(ZoomArea):
             for name, on in self._options.items():
                 setattr(self.picture, name, on)
         self.selected_object = self.selected_cell = None
+        self.selected_group = ()
         self._walking = None
         self._areas, self._chosen_area, self._places, self._walks = [], None, [], []
+        if self.fitting:
+            self._fit_now()
         self.refresh()
         self.update_scrollbars()
 
@@ -105,34 +122,46 @@ class MapCanvas(ZoomArea):
         view = QRect(area.topLeft() * zoom + origin, area.size() * zoom)
         self.viewport().update(self.viewport().rect() if self._show_walking else view)
 
-    def set_selection(self, area: Area | None) -> None:
-        """Outline an area."""
+    def set_selection(self, area: Area | None, *, keep: bool = False) -> None:
+        """Outline an area. keep leaves the outline of a tile, for later."""
         self._selection = area
-        self.selected_cell = None
+        if not keep:
+            self.selected_cell = None
         self.viewport().update()
 
-    def set_brush(self, image: QImage | None, shown: bool, size: tuple[int, int] = (1, 1)) -> None:
-        """Show what a click would paint, or only the tiles it would change."""
+    def set_brush(
+        self, image: QImage | None, shown: bool, size: tuple[int, int] = (1, 1),
+        *, whole: bool = False,
+    ) -> None:  # fmt: skip
+        """Show what a click would paint, or only the tiles it would change.
+
+        One that stays whole does not go past the edge of the map.
+        """
         self._brush, self._show_brush, self._brush_size = image, shown, size
+        self._whole_brush = whole
         self.viewport().update()
 
     def show_objects(self) -> None:
         """Draw the things on the map again, after they have changed in the scene."""
         self.selected_object = self.selected_cell = None
+        self.selected_group = ()
         self.picture.chosen_npc = None
         self.refresh()
 
     def show_moved(
-        self, item: MapObject, objects: tuple[MapObject, ...], cells: dict[int, int]
+        self, items: list[MapObject], objects: tuple[MapObject, ...], cells: dict[int, int]
     ) -> None:
-        """Draw one thing in another place, and the layer 1 tiles that change with it."""
+        """Draw things in another place, and the layer 1 tiles that change with them."""
         scene = self.picture.scene
         scene.show_objects(replace(scene.map, objects=objects))
         if cells:
             self.paint(LAYER1, cells)
-        if isinstance(item, Npc):
+        if any(isinstance(item, Npc) for item in items):
             self.refresh()
-        self.select_object(item)
+        if len(items) > 1:
+            self.select_group(items)
+        else:
+            self.select_object(items[0])
 
     def set_problems(self, cells: list[tuple[int, int]]) -> None:
         if cells != self._problems:
@@ -197,7 +226,7 @@ class MapCanvas(ZoomArea):
             self._timer.stop()
 
     def select_object(self, item: MapObject | None) -> None:
-        self.selected_object = item
+        self.selected_object, self.selected_group = item, ()
         self.selected_cell = (item.x, item.y) if item else None
         if self.picture:
             chosen = item.index if isinstance(item, Npc) else None
@@ -205,6 +234,10 @@ class MapCanvas(ZoomArea):
                 self.picture.chosen_npc = chosen
                 self.refresh()
         self.viewport().update()
+
+    def select_group(self, items: list[MapObject]) -> None:
+        self.select_object(None)
+        self.selected_group = tuple(items)
 
     def select_cell(self, x: int, y: int) -> None:
         self.select_object(None)
@@ -219,6 +252,9 @@ class MapCanvas(ZoomArea):
 
     def map_size(self) -> QSize:
         return self.picture.size * self.zoom if self.picture else QSize(0, 0)
+
+    def grid(self) -> Grid | None:
+        return self.picture.scene.map.grid if self.picture else None
 
     def centre_cell(self) -> tuple[int, int]:
         """The tile in the middle of the window."""
@@ -240,18 +276,36 @@ class MapCanvas(ZoomArea):
                 self.clicked.emit(*cell)
             else:
                 self.clicked_outside.emit()
+        elif event.button() in _SIDES:
+            self.side_button.emit(_SIDES[event.button()])
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
         point = event.position().toPoint()
         self.pull(point)
         cell = self.cell_at(point)
         if self._pressed and event.buttons() & Qt.MouseButton.LeftButton:
-            near = self.cell_near(point)
-            if near != self._pressed:
-                self._pressed = near
-                self.dragged.emit(*near)
+            self.follow_drag(point)
+            self.dragged_to(point)
         self._set_hover(cell)
         self.hovered.emit(*(cell or (-1, -1)))
+
+    def dragged_to(self, point: QPoint) -> None:
+        near = self.cell_near(point)
+        if self._pressed and near != self._pressed:
+            self._pressed = near
+            self.dragged.emit(*near)
+
+    @property
+    def hovered_cell(self) -> tuple[int, int] | None:
+        """The tile under the mouse."""
+        return self._hover
+
+    def _brush_area(self) -> Area:
+        (x, y), (width, height) = self._hover, self._brush_size
+        if self._whole_brush:
+            grid = self.grid()
+            x, y = max(min(x, grid.width - width), 0), max(min(y, grid.height - height), 0)
+        return x, y, width, height
 
     def _set_hover(self, cell: tuple[int, int] | None) -> None:
         if cell != self._hover:
@@ -265,6 +319,7 @@ class MapCanvas(ZoomArea):
             self.viewport().unsetCursor()
         elif event.button() == Qt.MouseButton.LeftButton and self._pressed:
             self._pressed = None
+            self.end_drag()
             self.released.emit()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:  # noqa: N802
@@ -278,7 +333,14 @@ class MapCanvas(ZoomArea):
         if cell := self.cell_at(event.pos()):
             # The menu takes the release of the left button, if it is still down.
             self._pressed = None
+            self.end_drag()
             self.menu_wanted.emit(*cell, event.globalPos())
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
+        way = _ARROWS.get(event.key())
+        plain = not event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
+        if not (way and plain and self.arrow and self.arrow(*way)):
+            super().keyPressEvent(event)
 
     def leaveEvent(self, event) -> None:  # noqa: N802
         self._set_hover(None)
@@ -321,11 +383,11 @@ class MapCanvas(ZoomArea):
             above = y == top and not any(o[1] == top for o in self._labels[:place])
             marks.paint_label(painter, self.cell_rect(x, y), name, above)
         if self._show_brush and self._hover and not self._pressed:
-            marks.paint_brush(
-                painter, self.area_rect((*self._hover, *self._brush_size)), self._brush
-            )
+            marks.paint_brush(painter, self.area_rect(self._brush_area()), self._brush)
         if self._selection:
             marks.outline(painter, self.area_rect(self._selection))
         elif self.selected_cell:
             marks.outline(painter, self.cell_rect(*self.selected_cell))
+        for item in self.selected_group:
+            marks.outline(painter, self.cell_rect(item.x, item.y))
         self._paint_walks(painter)

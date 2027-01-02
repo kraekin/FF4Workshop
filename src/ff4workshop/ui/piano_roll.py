@@ -9,10 +9,10 @@ from PySide6.QtGui import (
     QMouseEvent,
 )
 
-from ff4workshop.codecs.song import AGAIN, Note
+from ff4workshop.codecs.song import AGAIN, QUARTER, Note
 from ff4workshop.services.sound.score import SHORTEST, put_notes, real_time
+from ff4workshop.ui.roll_drag import DragRoll
 from ff4workshop.ui.roll_picture import KEYS, PITCHES, RULER, TOP, change_at
-from ff4workshop.ui.roll_view import RollView
 
 SELECT, DRAW = range(2)
 _EDGE = 6
@@ -21,11 +21,15 @@ _KEYS = QKeySequence.StandardKey
 _Button, _Held = Qt.MouseButton, Qt.KeyboardModifier
 
 
-class PianoRoll(RollView):
+class PianoRoll(DragRoll):
     edited = Signal(object, str)
     """The active channel as it should be, and a name for undo."""
-    heard = Signal(int)
-    """A note to let the user hear."""
+    heard = Signal(int, int)
+    """A note to let the user hear, and when it is in the channel."""
+    left_out = Signal(int, int)
+    """How many of the pasted notes did not fit, and how many there are."""
+    measures_wanted = Signal(str)
+    """Copy, paste or clear, for all channels."""
     channel_wanted = Signal(int)
     change_chosen = Signal(object)
     change_moved = Signal(int, int)
@@ -36,7 +40,6 @@ class PianoRoll(RollView):
         self.length = 24
         """Ticks of the next note that is drawn."""
         self._copied: tuple[Note, ...] = ()
-        self._pressed = QPoint()
         self._from = (0, 0)
         self._kept: frozenset[Note] = frozenset()
         self._before: tuple[Note, ...] = ()
@@ -76,15 +79,18 @@ class PianoRoll(RollView):
         self._pressed = spot
         if spot.x() < KEYS:
             if spot.y() >= TOP:
-                self.heard.emit(state.pitch(spot.y()))
+                at = real_time(state.channel, state.cursor) if state.channel else None
+                self.heard.emit(state.pitch(spot.y()), at or 0)
             return
         if spot.y() < RULER:
             self._drag = "cursor"
+            self.set_part(None)
             self.set_cursor(self._snapped(state.tick(spot.x())))
             return
         if spot.y() < TOP:
             self._press_lane(spot)
             return
+        self.set_part(None)
         self._find_shift(spot)
         tick, pitch = self._place(spot)
         note = self._note_at(state.active, tick, pitch) if state.channel else None
@@ -111,7 +117,7 @@ class PianoRoll(RollView):
         elif note not in state.selection:
             state.selection = frozenset({note})
         self.selected.emit()
-        self.heard.emit(note.pitch)
+        self.heard.emit(note.pitch, note.at)
         if note not in state.selection:
             return
         end = state.x(note.end + state.shift)
@@ -123,12 +129,12 @@ class PianoRoll(RollView):
 
     def _start_note(self, tick: float, pitch: int) -> None:
         state = self.state
-        if state.channel is None:
+        if self.channel_to_draw is None:
             return
         note = Note(self._snapped(tick, down=True), max(SHORTEST, self.length), pitch)
         self._drag, self._from = "draw", (note.at, pitch)
         state.selection, state.moved = frozenset(), (note,)
-        self.heard.emit(pitch)
+        self.heard.emit(pitch, note.at)
 
     def _press_nothing(self, tick: float, pitch: int, adding: bool) -> None:
         state = self.state
@@ -155,12 +161,16 @@ class PianoRoll(RollView):
         self.viewport().update()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802
-        spot, state = event.position().toPoint(), self.state
-        if not self._drag:
+        spot = event.position().toPoint()
+        if self._drag:
+            self._follow(spot)
+        else:
             self._show_shape(spot)
-            return
-        if self._drag == "cursor":
-            self.set_cursor(self._snapped(state.tick(spot.x())))
+
+    def _drag_to(self, spot: QPoint) -> None:
+        state = self.state
+        if self._drag in ("cursor", "range"):
+            self._drag_part(spot)
             return
         if self._drag == "change":
             if state.dragged is not None or abs(spot.x() - self._pressed.x()) > 3:
@@ -172,6 +182,17 @@ class PianoRoll(RollView):
         else:
             self._drag_notes(spot)
         self.viewport().update()
+
+    def _drag_part(self, spot: QPoint) -> None:
+        """Along the ruler. This chooses whole beats in all channels."""
+        if self._drag == "cursor" and abs(spot.x() - self._pressed.x()) < 5:
+            return
+        self._drag = "range"
+        places = sorted(max(0.0, self.state.tick(x)) for x in (self._pressed.x(), spot.x()))
+        start, end = int(places[0] // QUARTER) * QUARTER, -int(-places[1] // QUARTER) * QUARTER
+        self.state.selection = frozenset()
+        self.set_cursor(start)
+        self.set_part((start, max(end, start + QUARTER)))
 
     def _drag_notes(self, spot: QPoint) -> None:
         state = self.state
@@ -193,6 +214,10 @@ class PianoRoll(RollView):
             )
             return
         steps = max(steps, -self._before[0].at)
+        if state.channel.again is not None:
+            # A channel that repeats does not get longer, so notes would be lost after its end.
+            room = state.channel.length - max(note.end for note in self._before)
+            steps = min(steps, max(0, room) // state.snap * state.snap)
         up = pitch - self._from[1]
         pitches = [note.pitch for note in self._before]
         up = max(-min(pitches), min(PITCHES - 1 - max(pitches), up))
@@ -248,9 +273,9 @@ class PianoRoll(RollView):
 
     def _put(self, old, new, name: str) -> None:
         """Ask for a change, with the new notes selected once it is made."""
-        state = self.state
-        changed = put_notes(state.channel, set(old), new)
-        if changed == state.channel:
+        state, channel = self.state, self.channel_to_draw
+        changed = put_notes(channel, set(old), new)
+        if changed == channel:
             return
         now = frozenset(new)
         state.selection = frozenset(n for n in changed.notes if n in now or (n.at, n.pitch) in
@@ -259,44 +284,60 @@ class PianoRoll(RollView):
         self.selected.emit()
 
     def remove_notes(self) -> None:
-        if self.state.selection:
+        if self.state.part:
+            self.measures_wanted.emit("clear")
+        elif self.state.selection:
             self._put(self.state.selection, (), "Remove notes")
 
     def select_all(self) -> None:
+        self.state.part = None
         self.state.selection = frozenset(self.state.channel.notes if self.state.channel else ())
         self.viewport().update()
         self.selected.emit()
 
     def copy(self) -> None:
-        if self.state.selection:
+        if self.state.part:
+            self._copied = ()
+            self.measures_wanted.emit("copy")
+        elif self.state.selection:
             self._copied = tuple(sorted(self.state.selection))
 
     @property
     def can_paste(self) -> bool:
-        return bool(self._copied) and self.state.channel is not None
+        return bool(self._copied) and self.channel_to_draw is not None
 
     def paste(self) -> None:
         """Put the copied notes at the mark, and the mark after them.
 
         In a part that is heard again they go to the place that it repeats.
         """
+        if not self._copied:
+            self.measures_wanted.emit("paste")
         if not self.can_paste:
             return
+        channel = self.channel_to_draw
         first = self._copied[0].at // self.state.snap * self.state.snap
         cursor = self.state.cursor
-        real = real_time(self.state.channel, cursor)
+        real = real_time(channel, cursor)
         away = 0 if real is None else cursor - real
         shift = cursor - away - first
         new = [replace(note, at=note.at + shift) for note in self._copied]
-        self._put((), new, "Paste notes")
-        self.set_cursor(self._snapped(max(note.end for note in new) + away))
+        last = channel.length - SHORTEST
+        fits = [n for n in new if channel.again is None or n.at <= last]
+        self._put((), fits, "Paste notes")
+        if fits:
+            self.set_cursor(self._snapped(max(note.end for note in fits) + away))
+        if len(fits) < len(new):
+            self.left_out.emit(len(new) - len(fits), len(new))
 
     def shift_notes(self, ticks: int, pitches: int) -> None:
         notes = self.state.selection
         if not notes:
             return
         new = [replace(n, at=n.at + ticks, pitch=n.pitch + pitches) for n in notes]
-        if all(n.at >= 0 and 0 <= n.pitch < PITCHES for n in new):
+        channel = self.state.channel
+        end = None if channel.again is None else channel.length
+        if all(n.at >= 0 and 0 <= n.pitch < PITCHES and (end is None or n.end <= end) for n in new):
             self._put(notes, new, "Move notes")
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802
@@ -307,8 +348,10 @@ class PianoRoll(RollView):
         }  # fmt: skip
         if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
             self.remove_notes()
-        elif event.key() == Qt.Key.Key_Escape and (self.state.selection or self._drag):
-            self.state.selection = frozenset()
+        elif event.key() == Qt.Key.Key_Escape and (
+            self.state.selection or self.state.part or self._drag
+        ):
+            self.state.selection, self.state.part = frozenset(), None
             self._drop_drag()
             self.viewport().update()
             self.selected.emit()

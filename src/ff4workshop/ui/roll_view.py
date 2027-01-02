@@ -43,6 +43,7 @@ class RollView(QAbstractScrollArea):
         state.show(channels)
         if new:
             state.selection, state.cursor, state.playhead = frozenset(), 0, None
+            state.part = None
             state.active = next((i for i, one in enumerate(channels) if one), 0)
             state.zoom = 2.0 if 0 < state.length < 2 * QUARTER * 4 else 0.6
         self._keep_selection()
@@ -101,24 +102,42 @@ class RollView(QAbstractScrollArea):
         paint(painter, self.state, event.rect(), self.viewport().rect())
         painter.end()
 
-    def set_playhead(self, tick: int | None, *, follow: bool = True) -> None:
-        state, port = self.state, self.viewport()
+    def _in_view(self, tick: int) -> bool:
+        return KEYS <= self.state.x(tick) < self.viewport().width() - 20
+
+    def set_playhead(self, tick: int | None) -> None:
+        """Show what is heard now. The view goes along, unless the user has scrolled away from it.
+
+        It goes along again once the playhead is in view.
+        """
+        state, port, bar = self.state, self.viewport(), self.horizontalScrollBar()
         if tick == state.playhead:
             return
+        follow = state.playhead is None or self._in_view(state.playhead)
         for one in (state.playhead, tick):
             if one is not None:
                 port.update(int(state.x(one)) - 2, 0, 6, port.height())
         state.playhead = tick
-        if tick is not None and follow and self._drag is None:
-            x = state.x(tick)
-            if not KEYS <= x < port.width() - 20:
-                bar = self.horizontalScrollBar()
-                bar.setValue(bar.value() + int(x) - KEYS - 20)
+        busy = self._drag is not None or bar.isSliderDown()
+        if tick is not None and follow and not busy and not self._in_view(tick):
+            bar.setValue(bar.value() + int(state.x(tick)) - KEYS - 20)
 
     def set_cursor(self, tick: int) -> None:
         self.state.cursor = max(0, tick)
         self.viewport().update()
         self.cursor_moved.emit(self.state.cursor)
+
+    def set_part(self, part: tuple[int, int] | None) -> None:
+        """Choose a part of the song in all channels."""
+        if part != self.state.part:
+            self.state.part = part
+            self.viewport().update()
+            self.selected.emit()
+
+    def set_zoom(self, zoom: float) -> None:
+        self.state.zoom = zoom
+        self._set_bars()
+        self.viewport().update()
 
     def set_grid(self, *, snap: int | None = None, beats: int | None = None) -> None:
         if snap:

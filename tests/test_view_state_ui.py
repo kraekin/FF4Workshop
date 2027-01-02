@@ -12,11 +12,12 @@ from test_ui import window  # noqa: F401
 from ff4workshop.model.maps import FIRST_WORLD_MAP, Chest, Door, EventTrigger, Npc
 from ff4workshop.services.painting import LAYER1, LAYER2, Pattern
 from ff4workshop.services.world_rules import Vehicle
-from ff4workshop.ui import event_tools, map_view, room, shared_question
+from ff4workshop.ui import event_tools, map_opening, map_view, room, shared_question
 from ff4workshop.ui.main_window import MainWindow
 from ff4workshop.ui.map_list import MapList
 from ff4workshop.ui.map_picture import walking_image
 from ff4workshop.ui.map_view import EVENTS, OBJECTS, TILES
+from ff4workshop.ui.new_room_dialog import Wanted
 from ff4workshop.ui.painter import Tool
 from ff4workshop.ui.shared_question import SEPARATE
 
@@ -146,7 +147,7 @@ def test_a_map_with_one_layer(view, monkeypatch):
 def test_a_character_cannot_go_on_a_world_map(view, monkeypatch):
     monkeypatch.setattr(view.objects, "_ask_about_list", lambda: pytest.fail("Asked"))
     mode(view, OBJECTS)
-    view.objects.clipboard = (view.maps.characters(2)[0], 2)
+    view.objects.clipboard = ((view.maps.characters(2)[0],), 2)
     view.open_map(FIRST_WORLD_MAP)
     view.last_cell = (100, 100)
     view.window_.object_bar.paste.trigger()
@@ -229,7 +230,7 @@ def rows(tree) -> list:
 
 
 def test_the_map_list_after_undo_from_another_map(view, monkeypatch):
-    monkeypatch.setattr(map_view, "choose_room", lambda *_: 2)
+    monkeypatch.setattr(map_opening, "choose_room", lambda *_: Wanted(27, 2))
     fresh = MapList()
 
     def check():
@@ -282,7 +283,7 @@ def test_expanding_the_rom_removes_the_mark(view, monkeypatch):
     view.open_map(FIRST_WORLD_MAP)
     mode(view, OBJECTS)
     door = next(o for o in view.scene.map.objects if isinstance(o, Door) and o.to_map == 111)
-    view.objects.clipboard = (door, FIRST_WORLD_MAP)
+    view.objects.clipboard = ((door,), FIRST_WORLD_MAP)
     view.last_cell = (door.x + 20, door.y + 5)
     view.objects.paste()
     assert view.canvas._problems
@@ -309,7 +310,7 @@ def test_a_chest_is_refused_the_same_way(view):
         (n, o) for n in range(256) if view.maps.is_used(n)
         for o in view.maps.get(n).objects if isinstance(o, Chest)
     )  # fmt: skip
-    view.objects.clipboard = (chest, number)
+    view.objects.clipboard = ((chest,), number)
     view.open_map(FIRST_WORLD_MAP)
     view.last_cell = (100, 100)
     view.objects.paste()

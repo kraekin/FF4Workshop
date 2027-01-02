@@ -137,25 +137,25 @@ def assert_pasted(before: bytes, after: bytes, source, target, size) -> None:
     assert after == expected
 
 
-def test_copy_then_click_then_paste(window):
+def test_copied_tiles_follow_the_mouse_until_a_click(window):
     painter, control = window.view.painter, Qt.KeyboardModifier.ControlModifier
     drag(window, (7, 9), (10, 12))
     assert painter.selection == (7, 9, 4, 4)
     before = layer(window)
     key(window, Qt.Key.Key_C, control)
     assert "Copied 4 by 4" in window.statusBar().currentMessage()
+    assert painter.placing and window.view.canvas._brush is not None
     drag(window, (20, 20))
-    assert painter.selection == (20, 20, 4, 4)
-    assert layer(window) == before
-    key(window, Qt.Key.Key_V, control)
+    assert painter.selection == (20, 20, 4, 4) and not painter.placing
     assert painter.tool is Tool.SELECT
     once = layer(window)
     assert_pasted(before, once, (7, 9), (20, 20), (4, 4))
     assert_shown(window)
-    # The box can go straight to the next place. Near the edge it stays whole.
+    # Ctrl+V takes them up again. Near the edge they stay whole.
+    window.paint_bar.paste.trigger()
+    assert painter.placing and layer(window) == once
     drag(window, (31, 2))
     assert painter.selection == (28, 2, 4, 4)
-    key(window, Qt.Key.Key_V, control)
     assert layer(window) != once
     window.undo.trigger()
     assert layer(window) == once
@@ -184,8 +184,8 @@ def test_pasting_on_another_map(window):
     window.paint_bar.copy.trigger()
     window.view.open_map(other)
     assert painter.selection is None
+    # The tiles still follow the mouse here.
     drag(window, (3, 3))
-    window.paint_bar.paste.trigger()
     tiles = layer(window, other)
     assert b"".join(tiles[y * 32 + 3 : y * 32 + 7] for y in range(3, 7)) == copied
 
@@ -197,10 +197,10 @@ def test_pasting_both_layers_asks_about_the_shared_one(window, monkeypatch):
     window.paint_bar.copy.trigger()
     before = window.view.editor.layers(OWN)
     drag(window, (20, 20))
-    window.paint_bar.paste.trigger()
     assert window.view.editor.layers(OWN) == before
     monkeypatch.setattr(shared_question, "ask_shared", lambda *args: SEPARATE)
     window.paint_bar.paste.trigger()
+    drag(window, (20, 20))
     assert_pasted(before[LAYER1], layer(window), (7, 9), (20, 20), (4, 4))
     assert_pasted(before[LAYER2], layer(window, which=LAYER2), (7, 9), (20, 20), (4, 4))
     assert_shown(window)
@@ -355,14 +355,16 @@ def test_stamps(window, monkeypatch):
     view.painter.set_tool(Tool.SELECT)
     drag(window, (4, 4), (6, 5))
     monkeypatch.setattr(QInputDialog, "getText", lambda *args, **kw: ("Corner", True))
+    ready = stamps.stamps.count()
     stamps.save.click()
-    assert stamps.stamps.count() == 1
-    stamps.stamps.itemClicked.emit(stamps.stamps.item(0))
+    # Below a heading of its own.
+    assert stamps.stamps.count() == ready + 2
+    stamps.stamps.itemClicked.emit(stamps.stamps.item(1))
     assert (view.painter.pattern.width, view.painter.pattern.height) == (3, 2)
-    stamps.stamps.setCurrentRow(0)
+    stamps.stamps.setCurrentRow(1)
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.StandardButton.Yes)
     stamps.remove.click()
-    assert stamps.stamps.count() == 0
+    assert stamps.stamps.count() == ready
 
 
 def test_lost_triggers_are_marked_and_stop_the_export(window, monkeypatch):

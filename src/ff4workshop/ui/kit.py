@@ -83,6 +83,10 @@ def _arrow_icons() -> dict[str, str]:
                  'stroke-linecap="round" stroke-linejoin="round"/>',
         "check_off": '<polyline points="3,7.5 6,10.5 11,4" fill="none" stroke="%s" stroke-width="2" '
                      'stroke-linecap="round" stroke-linejoin="round"/>' % COLORS["text_off"],
+        "more": '<polyline points="2.5,2.5 7,7 2.5,11.5" fill="none" stroke="#ffffff" stroke-width="2" '
+                'stroke-linecap="round" stroke-linejoin="round"/>'
+                '<polyline points="7.5,2.5 12,7 7.5,11.5" fill="none" stroke="#ffffff" stroke-width="2" '
+                'stroke-linecap="round" stroke-linejoin="round"/>',
         "dot": '<circle cx="7" cy="7" r="3" fill="#ffffff"/>',
     }
     for name, body in extra.items():
@@ -169,6 +173,9 @@ QPushButton[flat="true"], QToolButton[autoRaise="true"] {{ background: transpare
 QPushButton[flat="true"]:hover, QToolButton[autoRaise="true"]:hover {{ background: {c['hover']}; }}
 
 QToolBar QToolButton {{ padding: 0 10px; background: transparent; border: 1px solid transparent; }}
+QToolBar#main_toolbar, QToolBar#paint_toolbar, QToolBar#object_toolbar {{ spacing: 2px; }}
+QToolBar#main_toolbar QToolButton, QToolBar#paint_toolbar QToolButton,
+QToolBar#object_toolbar QToolButton {{ padding: 0 3px; }}
 QToolBar QToolButton:hover {{ background: {c['hover']}; }}
 QToolBar QToolButton:checked {{ background: {acc_sel}; border-color: {accent}; }}
 QToolBar QToolButton:disabled {{ background: transparent; }}
@@ -263,6 +270,10 @@ QMenu::item {{ padding: 6px 24px 6px 12px; border-radius: 4px; }}
 QMenu::item:selected {{ background: {c['hover']}; }}
 QMenu::item:disabled {{ color: {c['text_off']}; background: transparent; }}
 QMenu::separator {{ height: 1px; background: {c['border']}; margin: 4px 6px; }}
+/* Opens what does not fit. Qt draws its arrow in black. */
+QToolButton#qt_toolbar_ext_button {{ qproperty-icon: url({ico['more']}); padding: 0;
+    background: {accent}; border: none; border-radius: 4px; }}
+QToolButton#qt_toolbar_ext_button:hover {{ background: {acc_hover}; }}
 QToolBar::handle {{ width: 0; height: 0; image: none; }}
 QToolBar {{ background: {c['window']}; border: none; border-bottom: 1px solid {c['border']};
     padding: 4px; spacing: 4px; }}
@@ -273,6 +284,7 @@ QStatusBar::item {{ border: none; }}
 /* ---- Semantic labels: setProperty("role", "...") -------------------- */
 QLabel[role="title"] {{ font-size: 15pt; font-weight: 600; }}
 QLabel[role="heading"] {{ font-size: 11pt; font-weight: 600; }}
+QLabel[role="bar"] {{ color: {accent}; font-weight: 700; }}
 QLabel[role="hint"] {{ color: {c['text_dim']}; }}
 QLabel[role="error"] {{ color: {c['danger']}; }}
 QLabel[role="success"] {{ color: {c['success']}; }}

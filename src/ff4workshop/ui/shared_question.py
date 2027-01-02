@@ -90,6 +90,30 @@ def ask_shared(
     )
 
 
+def ask_other_tiles(parent: QWidget, maps: Maps, game_map: GameMap) -> str | None:
+    """Ask before tiles of another tileset go on a map. Return EVERYWHERE to paste them anyway,
+    or SEPARATE to build a tileset with them instead."""
+    box = QMessageBox(QMessageBox.Icon.Warning, "FF4Workshop", "", parent=parent)
+    box.setText("The copied tiles are from another tileset.")
+    box.setInformativeText(
+        f"This map has the tileset {maps.tileset_name(game_map.graphics)}, so other tiles will "
+        "show in their places."
+        + ("" if game_map.world is not None
+           else " To use tiles of both here, build a tileset of your own.")
+    )  # fmt: skip
+    roles = QMessageBox.ButtonRole
+    paste = box.addButton("Paste anyway", roles.AcceptRole)
+    build = None
+    if game_map.world is None:
+        build = box.addButton("Build a tileset...", roles.ActionRole)
+    cancel = box.addButton(QMessageBox.StandardButton.Cancel)
+    box.setDefaultButton(cancel)
+    cancel.setMinimumWidth(cancel.sizeHint().width() + 2 * L)
+    box.exec()
+    clicked = box.clickedButton()
+    return EVERYWHERE if clicked is paste else SEPARATE if build and clicked is build else None
+
+
 def ask_shared_characters(parent: QWidget, maps: Maps, users: list[int]) -> str | None:
     """Ask before changing a list of characters that several maps show."""
     box = QMessageBox(QMessageBox.Icon.Question, "FF4Workshop", "", parent=parent)

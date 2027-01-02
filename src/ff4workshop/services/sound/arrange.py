@@ -173,8 +173,8 @@ def guess_grid(midi: Midi) -> int:
 
 
 def measures(midi: Midi) -> int:
-    size = midi.beats * midi.division
-    return max(1, -(-midi.length // int(size)))
+    size = max(1, int(midi.beats * midi.division))
+    return max(1, -(-midi.length // size))
 
 
 _OFFSETS: dict[Sample, int] = {}

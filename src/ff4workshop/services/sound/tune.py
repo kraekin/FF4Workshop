@@ -36,6 +36,8 @@ from ff4workshop.model.data_refs import SONG, SOUND, DataRef
 from ff4workshop.project.session import Session
 from ff4workshop.services.sound.memory import OWN_SAMPLE, song_memory
 from ff4workshop.services.sound.player import Piece
+from ff4workshop.services.sound.score import add_change, set_again
+from ff4workshop.services.sound.settings import FOR_ALL
 
 SONGS, SAMPLES = "songScripts", "songSamples"
 SCRIPTS, POINTERS = "soundEffectScripts", "soundEffectPointers"
@@ -109,7 +111,8 @@ class Tune:
     def write(self, channels: Channels, name: str, merge: object = None) -> None:
         with self.session.step(name, self.ref, merge=merge and (self.ref, merge)):
             if self.is_song:
-                self._put_song(write_song(Song(channels)))
+                old = self.session.entries(SONGS)[self.ref.index]
+                self._put_song(write_song(Song(channels), old))
             else:
                 old = effect_parts(self.session)
                 before = self.channels
@@ -151,12 +154,32 @@ class Tune:
         ]  # fmt: skip
         if self.is_song:
             changes.append(Change(0, ECHO))
+        if self.is_song and not others:
+            # Without a tempo a song would stand still.
+            changes = [
+                Change(0, TEMPO, bytes((0, 0, 110))), Change(0, ECHO_VOLUME, bytes((70,))),
+                Change(0, ECHO_SOUND, bytes((70, 0))), *changes,
+            ]  # fmt: skip
         channel = Channel((), tuple(changes), length)
         if longest and longest.again is not None:
-            from ff4workshop.services.sound.score import set_again
-
             channel = set_again(channel, longest.again)
         return channel
+
+    def without(self, number: int) -> Channels:
+        """All channels but one. What it sets for the whole song goes to another one."""
+        channels = list(self.channels)
+        gone, channels[number] = channels[number], None
+        others = [i for i, channel in enumerate(channels) if channel]
+        if gone is None or not others:
+            return tuple(channels)
+        # Best is one that repeats in the same way.
+        to = max(others, key=lambda i: (channels[i].again == gone.again, channels[i].length))
+        new = channels[to]
+        for change in gone.changes:
+            if change.code in FOR_ALL and change.at <= new.length:
+                new, _ = add_change(new, change)
+        channels[to] = new
+        return tuple(channels)
 
     # The whole
 
@@ -193,17 +216,10 @@ class Tune:
 
     def clear(self) -> None:
         """A new and empty song."""
-        start = [
-            Change(0, TEMPO, bytes((0, 0, 110))), Change(0, ECHO_VOLUME, bytes((70,))),
-            Change(0, ECHO_SOUND, bytes((70, 0))),
-        ]  # fmt: skip
         empty: Channels = (None,) * self.count
         with self.session.step("Clear the song" if self.is_song else "Clear the sound", self.ref):
             self.write(empty, "")
-            first = self.new_channel()
-            if self.is_song:
-                first = Channel((), (*start, *first.changes), first.length)
-            self.write((first, *empty[1:]), "")
+            self.write((self.new_channel(), *empty[1:]), "")
 
     # Room
 

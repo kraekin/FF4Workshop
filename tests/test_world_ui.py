@@ -95,11 +95,11 @@ def test_a_world_opens_at_an_entrance(window):
 
 def test_each_kind_of_map_keeps_its_zoom(window):
     canvas = window.view.canvas
-    assert window.zoom.count() == len(WORLD_ZOOMS) and window.zoom.currentText() == "100%"
+    assert window.zoom.count() == 1 + len(WORLD_ZOOMS) and window.zoom.currentText() == "100%"
     canvas.set_zoom(0.25)
     assert window.zoom.currentText() == "25%"
     window.view.open_map(KAIPO)
-    assert window.zoom.currentText() == "200%" and window.zoom.itemText(0) == "100%"
+    assert window.zoom.currentText() == "200%" and window.zoom.itemText(1) == "100%"
     window.view.open_map(MOON)
     assert canvas.zoom == 0.25 and window.zoom.currentText() == "25%"
     for zoom in WORLD_ZOOMS:
@@ -130,8 +130,13 @@ def test_copying_between_a_room_and_a_world(window):
     assert {layer for layer, _ in view.painter.clipboard.layers} == {LAYER1, LAYER2}
     room = view.editor.layers(KAIPO)[LAYER1]
     view.open_map(OVERWORLD)
-    view.painter.select((254, 254, 1, 1))
-    view.painter.paste()
+    before = tiles(window)
+    asked = []
+    view.painter.ask_about_tiles = lambda: bool(asked.append(1)) or len(asked) > 1
+    view.painter.paste_here(254, 254)
+    assert tiles(window) == before
+    view.painter.paste_here(254, 254)
+    assert len(asked) == 2
     world = tiles(window)
     for row in range(3):
         assert world[(253 + row) * 256 + 253 :][:3] == room[(4 + row) * 32 + 4 :][:3]

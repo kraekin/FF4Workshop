@@ -74,10 +74,26 @@ class SoundBook:
     def _listed(self, ref: DataRef) -> str:
         """The name. A sound without one gets that of an attack, or the list says very little."""
         name = self.name(ref)
+        if ref.kind == SONG and self.is_free(ref.index):
+            return f"{name}, free"
         if ref.kind != SOUND or self.labels.own("soundNames", ref.index):
             return name
         attacks = self.uses(ref).get(ATTACKS)
         return f"{name}, {attacks[0].text}" if attacks else name
+
+    def is_free(self, song: int) -> bool:
+        """If a song has no notes and plays nowhere, so that it can become a new one."""
+        # Its size comes first, and then where each channel starts. 0 is none.
+        starts = self.session.entries("songScripts")[song][2:18]
+        return not any(starts) and not self.uses(DataRef(SONG, song))
+
+    def copy_song(self, song: int, to: int) -> None:
+        """Put a song with its instruments in place of another one."""
+        old, new = (Tune(self.session, DataRef(SONG, i)) for i in (song, to))
+        with self.session.step("Copy a song", new.ref):
+            self.instruments.put_slots(new, self.instruments.slots(song), "")
+            new.write(old.channels, "")
+            self.rename(new.ref, f"{self.name(old.ref)} (copy)")
 
     def rename(self, ref: DataRef, text: str) -> None:
         text = text.strip()

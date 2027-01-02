@@ -24,7 +24,8 @@ class ObjectBar(QToolBar):
         self.setObjectName("object_toolbar")
         self.setMovable(False)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
-        label = QLabel("Add")
+        label = QLabel("Add:")
+        label.setProperty("role", "bar")
         label.setContentsMargins(M, 0, M, 0)
         self.addWidget(label)
         self.add: dict[type, QAction] = {}
@@ -39,6 +40,10 @@ class ObjectBar(QToolBar):
         self.copy = self._action("Copy", keys.Copy, tools.copy)
         self.paste = self._action("Paste", keys.Paste, tools.paste)
         self.delete = self._action("Delete", keys.Delete, tools.delete)
+        self.all = QAction("Select &all", self)
+        self.all.setShortcut(keys.SelectAll)
+        self.all.triggered.connect(lambda: tools.choose_all())
+        parent.addAction(self.all)
         self._escape = QAction(self)
         self._escape.setShortcut("Esc")
         self._escape.triggered.connect(lambda: tools.cancel())
@@ -54,7 +59,7 @@ class ObjectBar(QToolBar):
 
     @property
     def edit_actions(self) -> list[QAction]:
-        return [self.copy, self.paste, self.delete]
+        return [self.copy, self.paste, self.delete, self.all]
 
     def set_active(self, on: bool) -> None:
         """Only in Objects mode, so that its keys do nothing elsewhere."""
@@ -72,7 +77,8 @@ class ObjectBar(QToolBar):
             why = tools.why_not(kind)
             action.setEnabled(on and not why)
             action.setToolTip(why or self._tips[kind])
-        chosen = on and tools.selected is not None
+        chosen = on and bool(tools.chosen)
+        self.all.setEnabled(usable)
         for action, verb, key in (
             (self.copy, "Copy", "Ctrl+C"), (self.delete, "Delete", "Del"),
         ):  # fmt: skip

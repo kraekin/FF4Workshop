@@ -26,7 +26,9 @@ TOWN = 9
 def made(rom):
     def make(name: str) -> Session:
         checks = [c for sheet in json.loads(_TEXT)["sheets"] for c in sheet["checks"]]
-        start = next(c["start"] for c in checks if c["id"] == f"m15/{name}")
+        start = next(
+            c["start"] for c in checks if c["id"].split("/") in (["m15", name], ["m22", name])
+        )
         return sample(Session.new(rom, "Test"), start["edit"]).session
 
     return make
@@ -76,6 +78,24 @@ def test_a_new_sound(made):
     assert None not in notes and [round(b - a) for a, b in zip(notes, notes[1:], strict=False)] == [
         4, 3, 5,
     ]  # fmt: skip
+
+
+def test_measures_from_another_song(made):
+    session = made("mixed")
+    tune = Tune(session, DataRef(SONG, TOWN))
+    assert tune.length == 2304 + 768 and {c.again for c in tune.channels if c} <= {0}
+    console = WithSound(build_rom(session), bytes(base_memory(session)))
+    for song in (TOWN, 13, TOWN):
+        console.play(song)
+        check(console, session, song)
+
+
+def test_a_copy_of_a_song(made):
+    session = made("free")
+    console = WithSound(build_rom(session), bytes(base_memory(session)))
+    for song in (56, TOWN, 56):
+        console.play(song)
+        check(console, session, song)
 
 
 def test_music_in_the_program(made):

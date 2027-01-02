@@ -79,18 +79,18 @@ def test_every_page_opens(window, part):  # noqa: F811
 
 def test_playing(app, window):  # noqa: F811
     music = shown(window, THEME)
-    music.toggle()
+    music.playing.toggle()
     assert music.player.play.text() == "Stop"
     wait(app, lambda: (music.roll.state.playhead or 0) > 100)
-    music.toggle()
+    music.playing.toggle()
     assert music.player.play.text() == "Play" and music.roll.state.playhead is None
     music.roll.set_cursor(960)
-    music.toggle()
+    music.playing.toggle()
     wait(app, lambda: (music.roll.state.playhead or 0) >= 960)
     # Another page stops it, and so does closing the window.
     music.show_one(POP)
     assert not listener().player.is_playing
-    music.toggle()
+    music.playing.toggle()
     music.close()
     assert not listener().player.is_playing
 
@@ -294,7 +294,7 @@ def test_sound_of_an_animation(app, window):  # noqa: F811
     assert not listener().player.is_playing
     # It does not interrupt what plays elsewhere.
     music = shown(window, THEME)
-    music.toggle()
+    music.playing.toggle()
     player.set_playing(True)
     at = time.monotonic() + 3
     wait(app, lambda: time.monotonic() > at)

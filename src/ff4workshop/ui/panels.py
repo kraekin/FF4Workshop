@@ -18,6 +18,7 @@ from ff4workshop.services.details import Details
 from ff4workshop.services.events import Events
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
+from ff4workshop.services.ready_made import ReadyMade
 from ff4workshop.services.scene import Scene
 from ff4workshop.services.stamps import StampLibrary
 from ff4workshop.services.world_scene import WorldScene
@@ -25,6 +26,7 @@ from ff4workshop.ui.kit import M, set_margins
 from ff4workshop.ui.map_form import Apply, MapForm
 from ff4workshop.ui.object_form import ObjectForm
 from ff4workshop.ui.object_tools import ObjectTools
+from ff4workshop.ui.room_list import RoomList
 from ff4workshop.ui.side_panels import DetailsPanel, ObjectList, ScriptList
 from ff4workshop.ui.stamp_list import StampList
 from ff4workshop.ui.tile_form import TileForm
@@ -53,15 +55,40 @@ class TopPanel(QStackedWidget):
         column = set_margins(QVBoxLayout(page), 0, M)
         column.addWidget(holder, 1)
         column.addWidget(self.more_tiles)
-        self.stamps = StampList()
-        self.stamps.set_library(StampLibrary(Path(QSettings().fileName()).parent / "stamps.json"))
+        self.stamps, self.rooms = StampList(), RoomList()
+        folder = Path(QSettings().fileName()).parent
+        self.stamps.set_library(StampLibrary(folder / "stamps.json"))
+        self.rooms.set_library(StampLibrary(folder / "rooms.json"))
+        self._tiles_page = page
         self.tabs = QTabWidget()
         self.tabs.addTab(page, "Tiles")
         self.tabs.addTab(self.stamps, "Stamps")
+        self.tabs.addTab(self.rooms, "Rooms")
         self.objects = ObjectList()
         self.scripts = ScriptList()
         for widget in (self.tabs, self.objects, self.scripts):
             self.addWidget(widget)
+
+    def set_ready(self, ready: ReadyMade) -> None:
+        for page in (self.stamps, self.rooms):
+            page.set_ready(ready)
+
+    def set_scene(self, scene: Scene | WorldScene) -> None:
+        self.palette_view.set_scene(scene)
+        self.more_tiles.setVisible(scene.map.world is None)
+        self.stamps.set_scene(scene)
+        self.rooms.set_scene(scene)
+
+    def set_can_save(self, on: bool) -> None:
+        for page in (self.stamps, self.rooms):
+            page.set_can_save(on)
+
+    def show_rooms(self, on: bool) -> None:
+        """Turn to the page with rooms, or from it back to the tiles."""
+        if on:
+            self.tabs.setCurrentWidget(self.rooms)
+        elif self.tabs.currentWidget() is self.rooms:
+            self.tabs.setCurrentWidget(self._tiles_page)
 
 
 class BottomPanel(QStackedWidget):

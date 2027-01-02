@@ -88,6 +88,7 @@ class MidiDialog(QDialog):
         self.setWindowTitle("Import a MIDI file")
         self._instruments, self._midi = instruments, midi
         self._worker: Worker | None = None
+        self._closed = False
         self._made: tuple[Plan, Result, str] | None = None
         """What came out, and why the game cannot have it."""
         self.result_song: Result | None = None
@@ -215,7 +216,7 @@ class MidiDialog(QDialog):
 
     def _make(self) -> None:
         """Packing a long song takes a moment, so the window does not wait for it."""
-        if self._worker is not None or self.is_ready:
+        if self._worker is not None or self._closed or self.is_ready:
             return
         plan = self.plan
 
@@ -225,12 +226,16 @@ class MidiDialog(QDialog):
 
         def done(made: tuple[Result, str]) -> None:
             self._worker = None
+            if self._closed:
+                return
             self._made = plan, *made
             self._say(*made)
             self._make()
 
         def failed(error: str) -> None:
             self._worker = None
+            if self._closed:
+                return
             self._made = None
             self.problem.setText(error.splitlines()[0] + ".")
             self.problem.show()
@@ -296,6 +301,8 @@ class MidiDialog(QDialog):
             self.accept()
 
     def done(self, result: int) -> None:
+        self._closed = True
+        self._timer.stop()
         if any(listener().is_playing(owner) for owner in (self, *self.rows)):
             listener().stop()
         super().done(result)

@@ -50,6 +50,8 @@ class RollState:
     left: int = 0
     top: int = 0
     band: QRect | None = None
+    part: tuple[int, int] | None = None
+    """The measures that are chosen in all channels."""
     _starts: dict[int, list[int]] = field(default_factory=dict)
 
     @property
@@ -242,6 +244,12 @@ def _marks(painter: QPainter, state: RollState, size: QRect) -> None:
             _line(painter, state.x(channel.again), size, colour, "Repeats from here", dashed=True)
         text = "Goes back" if channel.again is not None else "Ends"
         _line(painter, state.x(channel.length), size, colour, text)
+    if state.part is not None:
+        fill = QColor(ACCENT)
+        left, right = map(state.x, state.part)
+        for top, height, strength in ((0, RULER, 110), (RULER, size.height() - RULER, 28)):
+            fill.setAlpha(strength)
+            painter.fillRect(QRectF(left, top, right - left, height), fill)
     cursor = state.x(state.cursor)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(QColor(COLORS["text"]))

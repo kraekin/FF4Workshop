@@ -191,6 +191,11 @@ class Session:
         return self._undo[-1].name if self._undo else None
 
     @property
+    def last_mark(self) -> Any:
+        """What the last step was marked with, so that steps in a row can be one together."""
+        return self._undo[-1].merge if self._undo else None
+
+    @property
     def redo_name(self) -> str | None:
         return self._redo[-1].name if self._redo else None
 

@@ -248,11 +248,9 @@ class CutsceneWindow(QDialog):
         scene, time, playing = self.scene, self.player.time, self.player.playing
         self.stage.marks = not playing
         self.stage.show_moment(scene, time, self.choice)
-        self.timeline.show_moment(scene, time, self.choice)
-        if playing:
-            self.timeline.follow()
-            return
-        self._show_chosen()
+        self.timeline.show_moment(scene, time, self.choice, playing)
+        if not playing:
+            self._show_chosen()
 
     def _show_chosen(self) -> None:
         self.buttons.show_state(self.scene, self.choice, self.player.time)

@@ -2,8 +2,8 @@
 
 from dataclasses import replace
 
-from PySide6.QtCore import QSignalBlocker, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -63,6 +63,7 @@ class ChannelPanel(QWidget):
         self.menu = QMenu(self.add)
         self.add.setMenu(self.menu)
         self.remove = QPushButton("Remove", autoDefault=False)
+        self.remove.setToolTip("Remove the chosen command (Del)")
         self.values = EntryForm(_LABELS)
         self._build()
 
@@ -83,6 +84,9 @@ class ChannelPanel(QWidget):
         column.addWidget(self.values)
         self.list.currentRowChanged.connect(self._choose)
         self.remove.clicked.connect(self._remove)
+        delete = QShortcut(QKeySequence(Qt.Key.Key_Delete), self.list)
+        delete.setContext(Qt.ShortcutContext.WidgetShortcut)
+        delete.activated.connect(self.remove.click)
         self.form.wanted.connect(lambda work: work())
         self.values.wanted.connect(lambda work: work())
         self._fill_menu(song=True)
@@ -93,7 +97,9 @@ class ChannelPanel(QWidget):
         for kind in kinds(song=song):
             if kind.group not in groups:
                 groups[kind.group] = self.menu.addMenu(kind.group)
+                groups[kind.group].setToolTipsVisible(True)
             action = groups[kind.group].addAction(kind.name)
+            action.setToolTip(kind.tip)
             action.triggered.connect(lambda _=False, k=kind: self.add_kind(k))
 
     @property

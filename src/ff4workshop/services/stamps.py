@@ -1,12 +1,13 @@
-"""Blocks of tiles kept for later. They belong to a tileset, not to a project."""
+"""Blocks of tiles and rooms kept for later. They belong to a tileset, not to a project."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ff4workshop.errors import DataError
 from ff4workshop.project.files import write_atomic
 from ff4workshop.services.painting import Pattern
+from ff4workshop.services.room_styles import Border, check
 
 
 @dataclass(frozen=True)
@@ -14,6 +15,10 @@ class Stamp:
     name: str
     graphics: int
     pattern: Pattern
+    border: Border | None = None
+    """Only for a room. The pattern is then its sample."""
+    ready: bool = False
+    """Whether it comes with the program."""
 
 
 class StampLibrary:
@@ -32,9 +37,11 @@ class StampLibrary:
         """The stamps kept under any of these. See stamp_keys in own_graphics.py."""
         return [stamp for stamp in self.all() if stamp.graphics in keys]
 
-    def add(self, name: str, graphics: int, pattern: Pattern) -> Stamp:
+    def add(
+        self, name: str, graphics: int, pattern: Pattern, border: Border | None = None
+    ) -> Stamp:
         stamps = self.all()
-        stamp = Stamp(name.strip() or "Stamp", graphics, pattern)
+        stamp = Stamp(name.strip() or ("Room" if border else "Stamp"), graphics, pattern, border)
         self._write([*stamps, stamp])
         return stamp
 
@@ -47,7 +54,7 @@ class StampLibrary:
     def rename(self, stamp: Stamp, name: str) -> None:
         stamps = self.all()
         if stamp in stamps and name.strip():
-            stamps[stamps.index(stamp)] = Stamp(name.strip(), stamp.graphics, stamp.pattern)
+            stamps[stamps.index(stamp)] = replace(stamp, name=name.strip())
             self._write(stamps)
 
     def _write(self, stamps: list[Stamp]) -> None:
@@ -57,6 +64,7 @@ class StampLibrary:
                 "tileset": stamp.graphics,
                 "size": [stamp.pattern.width, stamp.pattern.height],
                 "layers": [[layer, tiles.hex()] for layer, tiles in stamp.pattern.layers],
+                **({"border": stamp.border} if stamp.border else {}),
             }
             for stamp in stamps
         ]
@@ -66,4 +74,8 @@ class StampLibrary:
 def _read(item: dict) -> Stamp:
     layers = tuple((layer, bytes.fromhex(tiles)) for layer, tiles in item["layers"])
     width, height = item["size"]
-    return Stamp(item["name"], item["tileset"], Pattern(width, height, layers))
+    pattern = Pattern(width, height, layers)
+    border = tuple(map(int, item["border"])) if "border" in item else None
+    if border:
+        check(pattern, border)
+    return Stamp(item["name"], item["tileset"], pattern, border)

@@ -1068,6 +1068,12 @@ next to the player of the editor, which gives the same registers and sound (`tes
   animations keep these three at `$7E:F412` until they are sent.
 - **Loading:** nothing is sent if all instruments of a song are there already. Song 0 is not loaded if `$1E05` is
   0. The world plays its own song on foot, so entry 0 of the vehicles is not used.
+- **Repeats of channels:** in nearly all songs the longest channel says how long the song is and where it repeats.
+  Shorter channels repeat a part that fits into that a whole number of times. Only songs 27, 49 and 66 have a
+  channel that does not. So channels can be written out to the length of the song without a change that can be
+  heard. (Checked by comparing all notes and settings of every song)
+- **Commands for the whole song:** tempo, volume and sound of the echo, and the pitch of the noise count for all
+  channels, in whichever they are. A song without a tempo stands still.
 - **Octaves:** instruments sound higher or lower than their pitch says. Pitch 69 is an A at 440 Hz only for 6
   and 8. It is an octave higher for 1, 2, 4 and 7, an octave lower for 3, 5 and 11, and two lower for 9. The
   drums are mostly played at pitch 69. (Measured, all but the harp)

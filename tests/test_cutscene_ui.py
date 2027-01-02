@@ -206,6 +206,35 @@ def test_playing(app, cutscenes):
     assert not player.playing
 
 
+def test_scrolling_away_while_it_plays(app, cutscenes):
+    cutscenes.refresh(cutscenes.book.new(_SCENES["giant"](), "Giant"))
+    player, timeline = cutscenes.player, cutscenes.timeline
+    timeline.zoom_by(100, 0)
+    bar = timeline.horizontalScrollBar()
+    assert bar.maximum() > 1000
+
+    def play_on(screens: int) -> None:
+        time = player.time
+        wait(app, lambda: player.time > time + screens)
+        assert player.playing
+
+    # The start of playing brings the moment into view, also when it was elsewhere.
+    bar.setValue(bar.maximum())
+    player.set_playing(True)
+    play_on(5)
+    assert bar.value() < 200
+    for place in (bar.maximum(), bar.maximum() // 2):
+        bar.setValue(place)
+        play_on(20)
+        assert bar.value() == place
+    # Once the moment is in view again, the view goes along.
+    bar.setValue(round(timeline.x_of(player.time)) + bar.value() - timeline.viewport().width() + 60)
+    before = bar.value()
+    play_on(30)
+    assert bar.value() > before
+    assert timeline._in_view(player.time)
+
+
 def test_a_change_while_it_plays(app, cutscenes):
     number = cutscenes.book.new(_SCENES["arrival"](), "Arrival")
     cutscenes.refresh(number)

@@ -4,7 +4,8 @@ from collections.abc import Callable
 from dataclasses import replace
 
 from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtWidgets import QMessageBox, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget
 
 from ff4workshop.errors import WorkshopError
 from ff4workshop.model.maps import GameMap, MapObject
@@ -17,30 +18,37 @@ from ff4workshop.services.events import Events
 from ff4workshop.services.export import PoolUse, room_for
 from ff4workshop.services.map_editing import MapEditor
 from ff4workshop.services.maps import Maps
-from ff4workshop.services.new_rooms import EmptyRoom, NewRooms
 from ff4workshop.services.object_editing import ObjectEditor
 from ff4workshop.services.painting import Pattern, differences
+from ff4workshop.services.ready_made import ReadyMade
 from ff4workshop.services.scene import Scene, open_scene
 from ff4workshop.services.world_rules import PLACES
 from ff4workshop.services.world_scene import WorldScene
 from ff4workshop.ui.event_panel import EventPanel
 from ff4workshop.ui.event_tools import EventTools
-from ff4workshop.ui.kit import M
+from ff4workshop.ui.kit import M, set_margins
 from ff4workshop.ui.map_canvas import MapCanvas
+from ff4workshop.ui.map_history import HistoryButtons, MapHistory
+from ff4workshop.ui.map_keeping import MapKeeping
 from ff4workshop.ui.map_list import MapList
 from ff4workshop.ui.map_mouse import EVENTS, OBJECTS, TILES, MapMouse  # noqa: F401
+from ff4workshop.ui.map_opening import MapOpening
 from ff4workshop.ui.map_selection import MapSelection
-from ff4workshop.ui.new_room_dialog import choose_room
 from ff4workshop.ui.object_tools import ObjectTools
 from ff4workshop.ui.painter import Painter
 from ff4workshop.ui.panels import BottomPanel, TopPanel
 from ff4workshop.ui.script_drawer import ScriptDrawer
 from ff4workshop.ui.script_place import ScriptPlace
-from ff4workshop.ui.shared_question import SharedLayouts
+from ff4workshop.ui.shared_question import (
+    EVERYWHERE,
+    SEPARATE,
+    SharedLayouts,
+    ask_other_tiles,
+)
 from ff4workshop.ui.tileset_windows import TilesetWindows
 
 
-class MapView(MapMouse, MapSelection, QWidget):
+class MapView(MapOpening, MapKeeping, MapMouse, MapSelection, QWidget):
     map_opened = Signal(int)
     status = Signal(str)
     menu_wanted = Signal(int, int, QPoint)
@@ -65,11 +73,15 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.last_cell: tuple[int, int] | None = None
         """The tile that was clicked last on this map."""
         self.list = MapList()
+        self.history = MapHistory(self.open_map, self)
+        self.places = HistoryButtons(self.history, lambda number: self.maps.name(number))
         self.canvas = MapCanvas()
         self.scripts = EventTools(self)
         self.drawer = ScriptDrawer(self.scripts)
         self.top = TopPanel()
         self.painter = Painter(self.canvas, self.may_paint)
+        self.painter.ask_about_tiles = self._tiles_may_go
+        self.canvas.arrow = self._arrow
         self.objects = ObjectTools(self)
         self.bottom = BottomPanel(self.edit, self.objects)
         self.details = self.bottom.details
@@ -82,7 +94,9 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.tilesets = TilesetWindows(self, self.edit)
         self._shared = SharedLayouts(self)
         self._left_at: dict[int, tuple[int, int]] = {}
-        """The tile in the middle of the window when each world map was shown last."""
+        """The tile in the middle of the window when each map was shown last."""
+        self.tile_actions: list[QAction] = []
+        """What the right-click menu has for the selected tiles."""
         self._build()
         self._connect()
 
@@ -96,8 +110,16 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.right.addWidget(self.top)
         self.right.addWidget(self.bottom)
         self.right.setSizes([460, 340])
+        self.left = QWidget()
+        column = set_margins(QVBoxLayout(self.left), 0, M)
+        column.addWidget(self.places)
+        column.addWidget(self.list, 1)
+        self.new_room = QPushButton("New room...")
+        self.new_room.setToolTip("Make an empty room, or a copy of a map")
+        self.new_room.clicked.connect(self.make_room)
+        column.addWidget(self.new_room)
         self.across = QSplitter(Qt.Orientation.Horizontal, childrenCollapsible=False)
-        for widget, width in ((self.list, 170), (self.middle, 480), (self.right, 306)):
+        for widget, width in ((self.left, 170), (self.middle, 480), (self.right, 306)):
             widget.setMinimumWidth(width)
             self.across.addWidget(widget)
         self.across.setStretchFactor(1, 1)
@@ -116,6 +138,7 @@ class MapView(MapMouse, MapSelection, QWidget):
 
     def _connect(self) -> None:
         self.list.chosen.connect(self.open_map)
+        self.canvas.side_button.connect(self.history.go)
         self.canvas.clicked.connect(self._cell_clicked)
         self.canvas.dragged.connect(self._dragged)
         self.canvas.released.connect(self._released)
@@ -128,9 +151,7 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.canvas.hovered.connect(self._hovered)
         self.top.palette_view.picked.connect(self._palette_picked)
         self.top.more_tiles.clicked.connect(lambda: self.build_wanted.emit())
-        self.top.stamps.picked.connect(self.painter.set_pattern)
-        self.top.stamps.save_wanted.connect(self.save_stamp)
-        self.top.stamps.failed.connect(self._failed)
+        self._connect_keeping()
         self.bottom.map_form.open_map.connect(self.open_map)
         self.bottom.map_form.room_wanted.connect(self.make_room_here)
         for form in (self.bottom.tile_form, self.bottom.world_tile_form):
@@ -163,33 +184,15 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.editor = MapEditor(self.maps)
         original = Session.new(session.rom, "Original")
         self.checks = Checks(self.maps, Maps(original))
+        self.top.set_ready(ReadyMade(Maps(original)))
         self.bottom.set_project(self.maps, self.editor)
         self._shared.forget()
         self._left_at.clear()
+        self.history.forget()
         self.scene = None
         self.objects.load(ObjectEditor(self.maps, self.events, self.editor))
         self.scripts.load(EventEditor(self.events, self.objects.editor), Events(Maps(original)))
         self.list.load(self.maps)
-
-    def open_map(self, number: int) -> None:
-        if self.scene and self.scene.map.number == number:
-            return
-        self.painter.cancel()
-        self.objects.cancel()
-        if self.scene and self.scene.map.world is not None:
-            self._left_at[self.scene.map.number] = self.canvas.centre_cell()
-        self.last_cell = None
-        self._show_scene(self.maps.get(number))
-        self.tilesets.map_changed()
-        if self.scene.map.world is not None:
-            first = next(((o.x, o.y) for o in self.scene.map.objects), (0, 0))
-            place = self._left_at.get(number, first)
-            self.canvas.centre_on(*place)
-            self.bottom.world_form.show_tile(*place)
-        self.bottom.show_map()
-        self.scripts.open(None)
-        self.list.select(number)
-        self.map_opened.emit(number)
 
     def _show_scene(self, game_map: GameMap) -> None:
         """Draw a map from the start, after opening it or a change to how it looks."""
@@ -204,9 +207,8 @@ class MapView(MapMouse, MapSelection, QWidget):
         if game_map.world is not None:
             places = PLACES[game_map.world]
             self.canvas.set_places([(p.x, p.y, p.width, p.height) for p in places])
-        self.top.palette_view.set_scene(self.scene)
-        self.top.more_tiles.setVisible(game_map.world is None)
-        self.top.stamps.set_scene(self.scene)
+        self.top.set_scene(self.scene)
+        self._offer_room()
         self._list_objects()
         self.painter.load(self.editor, self.scene)
         if self.mode != TILES:
@@ -292,12 +294,13 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.canvas.set_problems(list({(item.x, item.y): 0 for item in self._problems}))
 
     def show_moved(
-        self, item: MapObject, objects: tuple[MapObject, ...], cells: dict[int, int]
+        self, items: list[MapObject], objects: tuple[MapObject, ...], cells: dict[int, int]
     ) -> None:
-        """Show something in another place while it is dragged. The project stays as it is."""
-        self.canvas.show_moved(item, objects, cells)
-        self.top.objects.show_place(item.x, item.y)
-        self.bottom.object_form.show_place(item.x, item.y)
+        """Show things in another place while they are dragged. The project stays as it is."""
+        self.canvas.show_moved(items, objects, cells)
+        if len(items) == 1:
+            self.top.objects.show_place(items[0].x, items[0].y)
+            self.bottom.object_form.show_place(items[0].x, items[0].y)
         self._check()
 
     # Editing
@@ -328,14 +331,17 @@ class MapView(MapMouse, MapSelection, QWidget):
         self.layer_needed.emit(layer)
         return self._shared.may_paint(layer)
 
-    def make_room_here(self) -> None:
-        """Turn an empty map number into a room, which starts empty or as a copy of another."""
-        number, rooms = self.scene.map.number, NewRooms(self.editor, self.objects.editor)
-        wanted = choose_room(self, self.maps)
-        if isinstance(wanted, EmptyRoom):
-            self.edit(lambda: rooms.make_empty(number, wanted))
-        elif wanted is not None:
-            self.edit(lambda: rooms.make(number, wanted))
+    def _tiles_may_go(self) -> bool:
+        """Whether tiles of another tileset may be pasted here."""
+        answer = ask_other_tiles(self, self.maps, self.scene.map)
+        if answer == SEPARATE:
+            self.build_wanted.emit()
+        return answer == EVERYWHERE
+
+    def _arrow(self, across: int, down: int) -> bool:
+        """Move what is selected. False if the key should scroll."""
+        tools = {TILES: self.painter, OBJECTS: self.objects}
+        return self.mode in tools and tools[self.mode].nudge(across, down)
 
     def map_room(self) -> PoolUse:
         """The room where this map's first layer is stored."""
@@ -345,7 +351,8 @@ class MapView(MapMouse, MapSelection, QWidget):
     def _painter_changed(self) -> None:
         pattern = self.painter.pattern
         self.top.palette_view.show_pattern(pattern)
-        self.top.stamps.set_can_save(self.painter.selection is not None)
+        self.top.set_can_save(self.painter.selection is not None)
+        self._follow_tool()
         self.bottom.map_form.set_brush_tile(pattern.tile)
 
     def _palette_picked(self, pattern: Pattern) -> None:
@@ -353,20 +360,9 @@ class MapView(MapMouse, MapSelection, QWidget):
         if pattern.tile is not None:
             self.bottom.show_tile(pattern.tile)
 
-    def save_stamp(self) -> None:
-        pattern = self.painter.selected_pattern()
-        if pattern:
-            self.top.stamps.add(pattern)
-
     def close_windows(self) -> None:
         self.tilesets.close()
         self.script_place.move_back()
-
-    def go_to(self, number: int, x: int, y: int) -> None:
-        self.open_map(number)
-        self.last_cell = (x, y)
-        self.canvas.select_cell(x, y)
-        self.canvas.show_cell(x, y)
 
     def set_mode(self, mode: int) -> None:
         self.painter.cancel()

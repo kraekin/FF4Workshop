@@ -76,6 +76,14 @@ class MainMenus:
         edit.addActions([self.undo, self.redo])
 
         self.view_menu = self.menuBar().addMenu("&View")
+        places = self.view.places
+        maps = self.menuBar().addMenu("Ma&p")
+        maps.setToolTipsVisible(True)
+        self.new_room = self._action("&New room...", self.view.make_room)
+        maps.addAction(self.new_room)
+        maps.addSeparator()
+        maps.addActions([places.back, places.forward])
+        maps.addMenu(places.menu)
         data = self.menuBar().addMenu("&Game data")
         data.addAction(self._action("&Dialogue and text...", self.texts.open, "Ctrl+T"))
         data.addAction(self._action("S&witches and events...", self.switches.open, "Ctrl+K"))

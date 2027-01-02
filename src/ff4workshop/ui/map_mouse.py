@@ -46,7 +46,7 @@ class MapMouse:
         if self.mode == OBJECTS:
             self.objects.put_back()
             found = self.objects_at(x, y)
-            if self.canvas.selected_object not in found:
+            if not any(item in found for item in self.objects.chosen):
                 self.show_object(found[0] if found else None)
         else:
             if self.mode == TILES:

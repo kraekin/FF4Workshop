@@ -5,6 +5,7 @@ from ff4workshop.services.details import describe, describe_map
 from ff4workshop.services.events import Script
 from ff4workshop.services.game_triggers import map_for
 from ff4workshop.services.object_editing import counterpart
+from ff4workshop.services.object_groups import describe_group
 from ff4workshop.ui.map_mouse import EVENTS, OBJECTS, TILES
 
 
@@ -39,6 +40,13 @@ class MapSelection:
             self.top.scripts.select(item)
             scripts = self.events.on_map(self.scene.map)
             self.scripts.open(next((script for script in scripts if script.source == item), None))
+
+    def show_group(self, items: list[MapObject]) -> None:
+        """Select several things on the map."""
+        self.canvas.select_group(items)
+        self.top.objects.select(None)
+        self.bottom.show_details(describe_group(items))
+        self.objects.changed.emit()
 
     def _show_again(
         self,

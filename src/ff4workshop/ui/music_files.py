@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from PySide6.QtWidgets import QDialog
 
 from ff4workshop.errors import WorkshopError
-from ff4workshop.model.data_refs import INSTRUMENT, DataRef
+from ff4workshop.model.data_refs import INSTRUMENT, SONG, DataRef
 from ff4workshop.services.sound.arrange import Result
 from ff4workshop.services.sound.instruments import Sample
 from ff4workshop.services.sound.midi import read_midi
@@ -16,6 +16,7 @@ from ff4workshop.services.sound.wav import read_recording
 from ff4workshop.ui.instrument_dialog import InstrumentDialog
 from ff4workshop.ui.listening import listener
 from ff4workshop.ui.midi_dialog import MidiDialog
+from ff4workshop.ui.song_copy import SongCopyDialog
 
 if TYPE_CHECKING:
     from ff4workshop.ui.music_window import MusicWindow
@@ -63,6 +64,7 @@ class MusicFiles:
         dialog = MidiDialog(self._window, self._window.book.instruments, midi, path.stem)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.put_song(dialog.result_song, dialog.name.text())
+        dialog.deleteLater()
 
     def put_song(self, result: Result, name: str) -> None:
         """Put it in place of the song that is shown."""
@@ -76,6 +78,20 @@ class MusicFiles:
 
         self._window.do(work, new=True)
 
+    def copy_song(self) -> None:
+        """Copy the song that is shown to another one, and show that one."""
+        window = self._window
+        dialog = SongCopyDialog(window, window.book, window.ref.index)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.copy_to(dialog.target.currentData())
+        dialog.deleteLater()
+
+    def copy_to(self, song: int) -> None:
+        window, done = self._window, []
+        window.do(lambda: done.append(window.book.copy_song(window.ref.index, song)))
+        if done:
+            window.show_one(DataRef(SONG, song))
+
     # Instruments
 
     def import_instrument(self, *, add: bool) -> None:
@@ -87,6 +103,7 @@ class MusicFiles:
         dialog = InstrumentDialog(self._window, session, recording, path.stem, add=add)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.put_instrument(dialog.sample, dialog.name.text() if add else None)
+        dialog.deleteLater()
 
     def put_instrument(self, sample: Sample, name: str | None = None) -> None:
         """Add it if it has a name, or put it in place of the one that is shown."""

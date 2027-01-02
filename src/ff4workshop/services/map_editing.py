@@ -82,12 +82,17 @@ class MapEditor:
         self._look_up()
         return list(self._uses[self._place(number, layer)])
 
-    def set_layers(self, number: int, layers: Layers, name: str = "Paint tiles") -> None:
-        """Change whole layers as one step. Other maps that share a layout change too."""
-        if (world := world_of(number)) is not None:
-            self.worlds.set_tiles(world, layers[LAYER1], name)
-            return
-        with self._session.step(name, number):
+    def set_layers(
+        self, number: int, layers: Layers, name: str = "Paint tiles", merge: object = None
+    ) -> None:
+        """Change whole layers as one step. Other maps that share a layout change too.
+
+        Changes in a row with the same value for merge are one step together.
+        """
+        with self._session.step(name, number, merge):
+            if (world := world_of(number)) is not None:
+                self.worlds.set_tiles(world, layers[LAYER1], name)
+                return
             for layer, tiles in layers.items():
                 table, index = self._place(number, layer)
                 self._session.set_entry(table, index, self._packed(table, index, tiles))
